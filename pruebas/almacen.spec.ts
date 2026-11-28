@@ -53,7 +53,8 @@ const tablas = () => ({
     { empresa_id: U, almacen_id: PN2, articulo_id: ACEITE, cantidad: 20 },   // hay 30: completo
   ],
   'almacen.bajar': [],
-  ajustes: [],
+  ajustes: [{ empresa_id: U, modulo: 'almacen', centro_id: null, clave: 'gestores_relevo',
+    valor: { rotacion: { 'Mañana': 'Noche', 'Noche': 'Tarde', 'Tarde': 'Mañana' }, semanas: { '2026-11-09': { 'Mañana': [GEST], 'Tarde': [], 'Noche': [] } }, dias: {} } }],
   'almacen.precios': [],
   'almacen.stock': [
     { empresa_id: U, articulo_id: GUANTE, almacen_id: GEN, cantidad: 10 }, { empresa_id: U, articulo_id: GUANTE, almacen_id: PN2, cantidad: 4 },
@@ -162,6 +163,33 @@ test('stock: un artículo «sin aviso» no sale en Para pedir pero sí en la lis
   await page.getByRole('dialog', { name: 'Lista de pedido' }).getByRole('button', { name: 'Cerrar' }).click();
   await page.getByRole('button', { name: 'Artículos parados' }).click();
   await expect(page.getByRole('dialog', { name: 'Artículos parados' }).locator('.fila', { hasText: 'Trapos de algodón' })).toContainText('nunca ha salido');
+});
+
+test('ajustes: gestores y relevos por semana (con rotación), cambio de un día y nuevo gestor', async ({ page }) => {
+  const err = vigilar(page);
+  const ll = await abrir(page, 'ajustes');
+  const sec = page.getByRole('region', { name: 'Gestores y relevos' });
+  await expect(sec).toContainText('Mañana → Noche');
+  const fila = sec.locator('.fila', { hasText: 'Gestor Uno' });   // por la rotación, el relevo en el que esté esta semana
+  const relevo = (await fila.locator('b').textContent())!;
+  await fila.click();
+  const v = page.getByRole('dialog', { name: new RegExp(`^${relevo} · semana del`) });
+  await v.getByLabel('Gestor Uno').uncheck();
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  const g = posts(ll, '/rest/v1/rpc/guardar_ajuste')[0] as { p_clave: string; p_valor: { semanas: Record<string, Record<string, string[]>> } };
+  expect(g.p_clave).toBe('gestores_relevo');
+  expect(Object.keys(g.p_valor.semanas)).toHaveLength(2);   // la de antes y esta
+  expect(Object.values(g.p_valor.semanas).some((w) => Array.isArray(w[relevo]) && w[relevo].length === 0)).toBe(true);
+  await sec.getByRole('button', { name: '+ Gestor' }).click();
+  await page.getByRole('dialog', { name: 'Nuevo gestor' }).getByLabel('Quién').selectOption({ label: 'Operario 37' });
+  await page.getByRole('dialog', { name: 'Nuevo gestor' }).getByRole('button', { name: 'Añadir' }).click();
+  expect(posts(ll, '/rest/v1/gestores')[0]).toMatchObject({ persona_id: OP37, empresa_id: U });
+  expect(err).toEqual([]);
+});
+
+test('solo lectura no ve los ajustes', async ({ page }) => {
+  await abrir(page, 'stock', LECTURA);
+  await expect(page.locator('.lateral-nav button', { hasText: 'Ajustes' })).toHaveCount(0);
 });
 
 test('apuntar escribiendo: el lector hace las tarjetas, se elige lo que no conoce y aprende la palabra', async ({ page }) => {

@@ -46,9 +46,13 @@ select almacen.guardar_ajuste('b0b0b0b0-0000-0000-0000-000000000001', 'gestores_
 select almacen.guardar_ajuste('b0b0b0b0-0000-0000-0000-000000000001', 'informe_pistones', '{"nombre":"Persona Inventada"}');
 select pruebas.ok((select count(*) = 2 from nucleo.ajustes where modulo = 'almacen'), 'guarda los relevos y el informe');
 select pruebas.falla($q$select almacen.guardar_ajuste('b0b0b0b0-0000-0000-0000-000000000001', 'pistones', '[1]')$q$, 'tiene que ser un objeto');
+insert into almacen.gestores (persona_id, empresa_id) values ('b0b0b0b0-0000-0000-0000-0000000000f1', 'b0b0b0b0-0000-0000-0000-000000000001');
+select pruebas.ok((select count(*) = 1 from almacen.gestores), 'el encargado añade un gestor');
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000b0c1', true);
 select pruebas.falla($q$select almacen.poner_aviso('b0b0b0b0-0000-0000-0000-0000000000d1', false)$q$, 'solo lectura no quita avisos');
 select pruebas.falla($q$select almacen.guardar_ajuste('b0b0b0b0-0000-0000-0000-000000000001', 'informe_pistones', '{}')$q$, 'ni toca el informe');
+delete from almacen.gestores;
+select pruebas.ok((select count(*) = 1 from almacen.gestores), 'ni quita gestores');
 reset role;
 select pruebas.ok(exists (select 1 from nucleo.rol_permisos rp join nucleo.roles r on r.id = rp.rol_id where r.codigo = 'encargado' and rp.permiso = 'almacen.sap.apuntar'), 'el encargado lleva SAP');
 rollback;

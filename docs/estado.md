@@ -692,6 +692,10 @@ Decidido por Cristian (22/11):
   + rotación, la copia lo trae—, relevo, artículo, para dónde). Permiso nuevo `almacen.sap.apuntar` (encargado). No se copian las
   «cifras arriba» de la vieja: en el repaso Cristian decidió quitarlas. Ronda de consumos: con Aceites (trozo 3).
 
+- **Regla (28/11, Cristian): cada lista o ajuste nuevo trae su pantalla para cambiarlo sin programar.** Apartado **Almacén → Ajustes**
+  (encargado y administrador): de momento **gestores y relevos** (semana guardada + rotación, cambios de un día, rotación, añadir y quitar
+  gestores; 0041 da a `almacen.dotacion.editar` la lista de gestores). Con Pistones se añaden diámetros, motivos, destinos, pesos y chatarra.
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

@@ -671,3 +671,4 @@ div.fila { cursor: default; }
 .fila-boton select { flex: 1; min-width: 0; }
 .botones-eleccion { display: flex; flex-wrap: wrap; gap: 6px; }
 .botones-eleccion .boton { max-width: 100%; white-space: normal; }
+.semana-txt { flex: 1; text-align: center; }

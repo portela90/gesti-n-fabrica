@@ -46,3 +46,7 @@ on conflict (codigo) do nothing;
 insert into nucleo.rol_permisos (rol_id, permiso)
 select id, 'almacen.sap.apuntar' from nucleo.roles where codigo = 'encargado' and empresa_id is null
 on conflict do nothing;
+
+-- la lista de gestores de relevo también la cambia quien tiene «almacen.dotacion.editar» (encargado), desde Almacén → Ajustes
+create policy cambiar_gestores on almacen.gestores for all to authenticated
+  using (nucleo.tiene_permiso('almacen.dotacion.editar', empresa_id)) with check (nucleo.tiene_permiso('almacen.dotacion.editar', empresa_id));
