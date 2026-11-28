@@ -672,3 +672,11 @@ div.fila { cursor: default; }
 .botones-eleccion { display: flex; flex-wrap: wrap; gap: 6px; }
 .botones-eleccion .boton { max-width: 100%; white-space: normal; }
 .semana-txt { flex: 1; text-align: center; }
+.fila-destino { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 8px; }
+.fila-destino input:not([type]) { flex: 1 1 220px; min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--linea); background: var(--sup); font-size: 15px; }
+.check.peq.en-linea { display: inline-flex; margin: 0 10px 0 0; min-height: 32px; }
+.aviso-suelto { width: 100%; border: 1px solid var(--linea); border-radius: 12px; background: var(--sup); margin: 0 0 8px; }
+.aviso-suelto.aviso-bad { box-shadow: inset 4px 0 0 var(--mal); }
+.aviso-suelto.aviso-warn { box-shadow: inset 4px 0 0 #d97706; }
+.dentro-plegable { padding: 12px 14px; }
+.tabla-inventario th, .tabla-inventario td:first-child { white-space: nowrap; }

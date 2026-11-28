@@ -696,6 +696,20 @@ Decidido por Cristian (22/11):
   (encargado y administrador): de momento **gestores y relevos** (semana guardada + rotación, cambios de un día, rotación, añadir y quitar
   gestores; 0041 da a `almacen.dotacion.editar` la lista de gestores). Con Pistones se añaden diámetros, motivos, destinos, pesos y chatarra.
 
+- **Trozo 2a PISTONES hecho (28/11), falta aplicar 0042 y la copia:** apartado **Almacén → Pistones**: «Registrar cambio» (fecha, operario
+  con «No se sabe», gestor/relevo, inyectora y cantidad, Ø con botones —propone el último de esa máquina—, qué ha sido del usado, motivo
+  —avisa una vez si falta—, descontar del almacén de su nave) → `almacen.apuntar_cambio_piston` (cambio + salida a la vez; borrar uno borra
+  el otro). Stock por Ø (consumo 60 días, dura, mín. sugerido ×1,5). Plegados: **Pistones usados** (zona por nave, para recuperar, en el
+  taller, chatarra; retirar en 2 pasos, enviar/recibir con rebaje, chatarrería con kg y €, sacado de un eje, pesar cajones, recuento,
+  deshacer; cuentas de `puEstado` en `src/almacen/pistones.ts`), **Cambios de pistón** (periodo, por Ø/máquina/motivo, borrar) y **SAP**
+  (pendientes / ya / todos, marcar, Excel; pérdidas incluidas). «⋯ Más»: informe diario (correo, WhatsApp, copiar, Excel para SAP, marcar
+  enviado) y Ajustes. Un consumo suelto de pistón se manda a «Registrar cambio». En Hoy: «N pistones sin pasar a SAP» y «Urge recuperar».
+  **Ajustes → Pistones**: diámetros, motivos, destinos (zona / queda en el eje), rebaje, taller, plazo, familia, €/kg y peso por Ø.
+  Migración **0042** (`almacen.pistones`, `almacen.sap`, `almacen.usados`, `apuntar_cambio_piston`, `apuntar_usados`); copia ampliada
+  (ajustes de la vieja la primera vez, cambios, marcas de SAP de cambios y pérdidas, eventos de usados con naves y máquinas nuevas).
+  Pruebas: BD 84 (37) y 88; pantallas `pistones.spec.ts` (7). Pendiente para Ejes: la cuarentena sale de los cambios (ROTURA,
+  AGARROTADO o «queda en el eje»). No hecho: «Recuento de fin de mes» y «Repartir por almacén» de pistones (usar Inventario y Reponer).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

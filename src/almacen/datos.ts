@@ -50,6 +50,8 @@ export interface Catalogo {
   /** Filas de «bajar a planta» quitadas o con cantidad cambiada para un día. */
   bajar: Bajar[];
   ajustes: { origen: string | null; prevision: { nivel: 90 | 95 | 99; plazo: number; cobertura: number }; gestores: Relevos };
+  /** Todos los ajustes del almacén tal cual (clave → valor), para las partes que tienen los suyos (pistones…). */
+  ajustesCrudos: Map<string, unknown>;
   /** Precios (solo los ve quien tiene permiso de precios; si no, vacío). */
   precios: Map<string, { precio: number | null; recuperado: number | null }>;
   /** Movimientos de los últimos 13 meses (para consumos, «lo que sueles apuntar» y la ficha). */
@@ -109,6 +111,7 @@ export async function cargarCatalogo(emp: string): Promise<Catalogo> {
     ajustes: { origen: typeof ajs.get('origen_reposicion') === 'string' ? (ajs.get('origen_reposicion') as string) : null,
       prevision: { nivel: ([90, 95, 99].includes(Number(pv.nivel)) ? Number(pv.nivel) : 95) as 90 | 95 | 99, plazo: Number(pv.plazo ?? 7), cobertura: Number(pv.cobertura ?? 7) },
       gestores: { rotacion: {}, semanas: {}, dias: {}, ...((ajs.get('gestores_relevo') ?? {}) as Partial<Relevos>) } },
+    ajustesCrudos: ajs,
     precios: new Map(((pc.error ? [] : pc.data ?? []) as { articulo_id: string; precio: number | null; precio_recuperado: number | null }[])
       .map((x) => [x.articulo_id, { precio: x.precio == null ? null : Number(x.precio), recuperado: x.precio_recuperado == null ? null : Number(x.precio_recuperado) }])),
   };

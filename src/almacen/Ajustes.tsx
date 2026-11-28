@@ -1,9 +1,11 @@
 // Almacén → Ajustes (decidido por Cristian el 28/11: cada lista o ajuste, con su pantalla, para cambiarlo sin programar).
-// De momento: los gestores de relevo y quién está en cada relevo (una semana guardada y las siguientes por la rotación).
+// Gestores de relevo (una semana guardada y las siguientes por la rotación) y pistones (diámetros, motivos, destinos del usado,
+// a qué Ø se rebaja cada uno al recuperarlo, taller, plazo y chatarra).
 // Lo cambian el encargado y el administrador (almacen.dotacion.editar).
 import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
+import { CONF_VACIA, type ConfPistones, type Destino } from './pistones';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -13,6 +15,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
     <>
       <p className="nota" style={{ marginTop: 0 }}>Aquí se cambian las listas y ajustes del almacén sin tener que programar. Todo queda en el historial.</p>
       <GestoresRelevos c={c} recargar={recargar} />
+      <AjustesPistones c={c} recargar={recargar} />
     </>
   );
 }
@@ -155,5 +158,78 @@ function Rotacion({ c, alCerrar, alGuardar }: { c: Catalogo; alCerrar: () => voi
           <select value={rot[u]} onChange={(e) => setRot((x) => ({ ...x, [u]: e.target.value }))}>
             {RELEVOS.map((v) => <option key={v} value={v}>{v === u ? `${v} (igual)` : v}</option>)}</select></label>))}
     </Ventana>
+  );
+}
+
+const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'destino';
+
+/** Pistones: las listas que en la vieja estaban escritas en el programa. */
+function AjustesPistones({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = { ...CONF_VACIA, ...((c.ajustesCrudos.get('pistones') ?? {}) as Partial<ConfPistones>) };
+  const ch = (c.ajustesCrudos.get('chatarra') ?? {}) as { eur_kg_ref?: number; pesos?: Record<string, number> };
+  const [diam, setDiam] = useState(ini.diametros.join('\n'));
+  const [motivos, setMotivos] = useState(ini.motivos.join('\n'));
+  const [destinos, setDestinos] = useState<Destino[]>(ini.destinos);
+  const [rebaje, setRebaje] = useState<Record<string, string[]>>(ini.rebaje);
+  const [taller, setTaller] = useState(ini.taller ?? '');
+  const [plazo, setPlazo] = useState(String(ini.plazo_defecto ?? 28));
+  const [familia, setFamilia] = useState(ini.familia);
+  const [eurKg, setEurKg] = useState(ch.eur_kg_ref != null ? String(ch.eur_kg_ref) : '');
+  const [pesos, setPesos] = useState<Record<string, string>>(Object.fromEntries(Object.entries(ch.pesos ?? {}).map(([k, v]) => [k, String(v)])));
+  const lineas = (t: string) => [...new Set(t.split('\n').map((x) => x.trim()).filter(Boolean))];
+  const D = lineas(diam);
+  async function guardar() {
+    if (!D.length) return aviso('Pon al menos un diámetro.');
+    if (destinos.some((x) => !x.nombre.trim())) return aviso('Cada destino del usado necesita un nombre.');
+    const conf: ConfPistones = { familia, diametros: D, motivos: lineas(motivos), destinos: destinos.map((x) => ({ ...x, nombre: x.nombre.trim() })),
+      rebaje: Object.fromEntries(D.map((d) => [d, (rebaje[d] ?? []).filter((x) => D.includes(x))])), taller: taller || null, plazo_defecto: Number(plazo) || 28 };
+    const r1 = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'pistones', p_valor: conf });
+    const r2 = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'chatarra', p_valor: {
+      eur_kg_ref: Number(eurKg.replace(',', '.')) || null, pesos: Object.fromEntries(Object.entries(pesos).filter(([, v]) => Number(v.replace(',', '.')) > 0).map(([k, v]) => [k, Number(v.replace(',', '.'))])) } });
+    const e = r1.error ?? r2.error;
+    if (e) return aviso(textoError(e.message));
+    aviso('Ajustes de pistones guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Pistones">
+      <h2 className="titulo-ir">Pistones</h2>
+      <div className="fila-campos">
+        <label className="campo"><span>Diámetros (uno por línea, en orden)</span><textarea rows={6} value={diam} onChange={(e) => setDiam(e.target.value)} /></label>
+        <label className="campo"><span>Motivos del cambio (uno por línea)</span><textarea rows={6} value={motivos} onChange={(e) => setMotivos(e.target.value)} /></label>
+      </div>
+      <div className="campo"><span>Qué se puede hacer con el pistón usado</span>
+        {destinos.map((x, i) => (
+          <div key={i} className="fila-destino">
+            <input aria-label={`Destino ${i + 1}`} value={x.nombre} onChange={(e) => setDestinos((l) => l.map((y, k) => (k === i ? { ...y, nombre: e.target.value, codigo: y.codigo || slug(e.target.value) } : y)))} />
+            <label className="check peq"><input type="checkbox" checked={!!x.zona} onChange={(e) => setDestinos((l) => l.map((y, k) => (k === i ? { ...y, zona: e.target.checked || undefined } : y)))} />va a la zona de usados</label>
+            <label className="check peq"><input type="checkbox" checked={!!x.en_eje} onChange={(e) => setDestinos((l) => l.map((y, k) => (k === i ? { ...y, en_eje: e.target.checked || undefined } : y)))} />queda en el eje</label>
+            <button type="button" className="enlace" onClick={() => setDestinos((l) => l.filter((_, k) => k !== i))}>Quitar</button>
+          </div>))}
+        <button type="button" className="boton sec peq" onClick={() => setDestinos((l) => [...l, { codigo: '', nombre: '' }])}>+ Destino</button>
+      </div>
+      <div className="campo"><span>Al recuperarlo, a qué diámetros se puede rebajar cada uno (el primero marcado es el habitual)</span>
+        <div className="tabla-scroll"><table className="tabla-inventario"><tbody>{D.map((d) => (
+          <tr key={d}><td><b>{d}</b></td><td>{D.filter((x) => x !== d).map((x) => (
+            <label key={x} className="check peq en-linea"><input type="checkbox" checked={(rebaje[d] ?? []).includes(x)}
+              onChange={(e) => setRebaje((r) => ({ ...r, [d]: e.target.checked ? [...(r[d] ?? []), x] : (r[d] ?? []).filter((y) => y !== x) }))} />{x}</label>))}
+            {!(rebaje[d] ?? []).length && <small className="suave"> no se recupera</small>}</td></tr>))}</tbody></table></div>
+      </div>
+      <div className="fila-campos">
+        <label className="campo"><span>Taller que los recupera</span><select value={taller} onChange={(e) => setTaller(e.target.value)}><option value="">—</option>
+          {c.proveedores.filter((p) => !p.baja || p.id === taller).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+        <label className="campo"><span>Plazo si el proveedor no lo dice (días)</span><input inputMode="numeric" value={plazo} onChange={(e) => setPlazo(e.target.value)} /></label>
+        <label className="campo"><span>Familia de los pistones</span><select value={familia} onChange={(e) => setFamilia(e.target.value)}>
+          {c.familias.map((f) => <option key={f.id} value={f.codigo}>{f.nombre}</option>)}</select></label>
+      </div>
+      <div className="campo"><span>Chatarra: precio de referencia (€/kg) y peso de un pistón de cada Ø (kg, si se sabe)</span>
+        <div className="fila-campos">
+          <label className="campo"><span>€/kg</span><input inputMode="decimal" value={eurKg} onChange={(e) => setEurKg(e.target.value)} /></label>
+          {D.map((d) => <label key={d} className="campo"><span>{d}</span><input inputMode="decimal" value={pesos[d] ?? ''} placeholder="kg" onChange={(e) => setPesos((p) => ({ ...p, [d]: e.target.value }))} /></label>)}
+        </div>
+        <small className="nota">Si no pones el peso, sale de los viajes a la chatarrería (kilos ÷ pistones). El €/kg, de lo que pagan; si no, este de referencia.</small>
+      </div>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de pistones</button>
+    </section>
   );
 }

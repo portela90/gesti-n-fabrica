@@ -103,6 +103,9 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
   const elegirTipo = (t: Mov['tipo']) => { setTipo(t); setAvisado(null); if (!editar) ponerAlmacenes(t, art); };
 
   const a = c.articulos.find((x) => x.id === art);
+  // los pistones se apuntan como cambio de pistón (Almacén → Pistones), no como consumo suelto
+  const famPiston = c.familias.find((f) => f.codigo === ((c.ajustesCrudos.get('pistones') as { familia?: string } | undefined)?.familia ?? ''))?.id;
+  const esDePiston = !!a && !!famPiston && a.familia_id === famPiston;
   const n = Number(String(cant).replace(',', '.'));
   const hay = art && desde ? stockDe(c, art, desde) - (editar ? signo(editar, desde) : 0) : 0;
   const teorico = art && desde && tipo === 'ajuste' ? stockEnFecha(c, art, desde, fecha) - (editar?.tipo === 'ajuste' ? editar.cantidad : 0) : 0;
@@ -123,6 +126,7 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
     if (!(String(cant).trim() !== '' && Number.isFinite(n) && (tipo === 'ajuste' ? n >= 0 : n > 0))) return setError(tipo === 'ajuste' ? 'Pon cuántos hay de verdad (0 o más).' : 'Pon una cantidad mayor que 0.');
     if (tipo === 'traslado' && (!hasta || hasta === desde)) return setError('Elige a qué almacén va (distinto del de salida).');
     if (para === 'varias' && varias.length < 2) return setError('Marca al menos dos máquinas (o elige una sola).');
+    if (tipo === 'salida' && !editar && esDePiston) return setError('Un pistón se apunta con «Registrar cambio» en Almacén → Pistones (así queda el motivo, el usado y SAP).');
     const cantidad = tipo === 'ajuste' ? Math.round((n - teorico) * 1000) / 1000 : n;
     const rara = tipo === 'ajuste' || editar ? null : cantidadRara(c, { tipo, articulo_id: art, almacen_id: desde, cantidad: n });
     const falta = tipo === 'salida' && !persona && !noSeSabe && !editar ? 'No has dicho quién se lo lleva (si no se sabe, pulsa «No se sabe»).' : null;
@@ -166,6 +170,7 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
             <button key={t} type="button" className={'segmento' + (tipo === t ? ' activo' : '')} aria-pressed={tipo === t} onClick={() => elegirTipo(t)}>{TIPOS[t]}</button>))}
         </div>)}
       <label className="campo"><span>Fecha</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
+      {tipo === 'salida' && esDePiston && !editar && <p className="aviso-linea">Es un pistón: apúntalo con «Registrar cambio» en Almacén → Pistones.</p>}
       {tipo === 'salida' && <>
         {/* consumo en el orden de la vieja (21/11): fecha, operario, gestor y relevo, artículo y para dónde */}
         <div className="campo"><span>Quién se lo lleva</span>

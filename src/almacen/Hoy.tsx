@@ -6,6 +6,8 @@ import { Icono, ICONOS } from '../componentes/basicos';
 import { alm, avisa, cantPedir, enEnvases, fCorta, fmt, hoy, llegaEl, MESES, nivel, nombreDe, almCorto, signo, TIPOS, type Catalogo } from './datos';
 import { paraBajar, prevision } from './reponer';
 import { FormMovimiento, type Inicial } from './Movimientos';
+import { usePistones } from './Pistones';
+import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
 interface Aviso { clave: string; nivel: 'bad' | 'warn' | 'info'; texto: string; detalle?: string; boton: string; accion: () => void }
 
@@ -20,6 +22,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const [ocultos, setOcultos] = useState(leerOcultos);
   const [notas, setNotas] = useState(0);
   const apunta = puede('almacen.movimiento.apuntar');
+  const { P } = usePistones(c);
   useEffect(() => {
     if (!apunta) return;
     alm().from('notas').select('id').eq('empresa_id', empresa!.id).then(({ data }) => setNotas((data ?? []).length));
@@ -49,6 +52,14 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
       boton: 'Ver previsión', accion: () => ir('/m/almacen/prevision') }] as Aviso[] : []),
     ...(notas ? [{ clave: 'notas-' + h, nivel: 'info', texto: `${notas} nota${notas > 1 ? 's' : ''} sin procesar en Apuntar`, boton: 'Apuntar', accion: () => ir('/m/almacen/apuntar') }] as Aviso[] : []),
   ];
+  // pistones: lo que falta pasar a SAP (a quien lo lleva) y «urge recuperar»
+  if (P) {
+    const pend = pendientesSap(c, P);
+    if (pend.total && puede('almacen.sap.apuntar')) avisos.push({ clave: 'sap', nivel: 'warn', texto: `${pend.total} ${pend.total > 1 ? 'pistones' : 'pistón'} sin pasar a SAP`, boton: 'Pistones', accion: () => ir('/m/almacen/pistones') });
+    const E = estadoUsados(c, P);
+    if (E) urgeRecuperar(c, P, E).forEach((u) => avisos.push({ clave: 'urge-' + u.d, nivel: 'bad', texto: `Urge recuperar: falta ${u.d} y hay usados de ${u.fuentes.map((f) => f.d).join(', ')}`,
+      boton: 'Pistones', accion: () => ir('/m/almacen/pistones') }));
+  }
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);
   const nOcultos = avisos.length - visibles.length;
