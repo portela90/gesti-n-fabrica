@@ -102,3 +102,5 @@ antes del trozo 1.
   con lo que le prepara la app) hasta que sepa si su empresa puede dar ese permiso.
 - Calendario 2027 del fin de semana: lo mete Cristian más adelante desde la app; luego comprobar con el Excel (ver `docs/estado.md`).
 - El revisor de Supabase avisa de funciones de las apps viejas que se pueden llamar sin entrar: no tocado (son de COLADA).
+
+- 28/11: Cristian pidió «Pega tú los archivos en Supabase». Desde entonces Claude puede aplicar migraciones y copias con execute_sql **cuando él lo pida para esos archivos** (sigue haciendo falta su «sí» cada vez). Verificar siempre después.
