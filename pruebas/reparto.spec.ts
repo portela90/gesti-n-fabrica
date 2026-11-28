@@ -107,6 +107,7 @@ test('+ Trabajo: el operario elige la máquina', async ({ page }) => {
   await expect(page.getByLabel('Máquina (si es en una)').locator('option')).toHaveText(['Ninguna', 'F7', 'F53 · Inyectora']);
   await page.getByLabel('Máquina (si es en una)').selectOption({ label: 'F53 · Inyectora' });
   await page.locator('.fila', { hasText: 'Derrame de aceite' }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/crear_trabajo'))).toBe(true);
   expect(sim.find((l) => l.ruta.includes('/rpc/crear_trabajo'))!.cuerpo).toMatchObject({ p_tarea: 'h1', p_activo: 'a53' });
   await expect(page.getByLabel('Para quién')).toHaveCount(0);
 });

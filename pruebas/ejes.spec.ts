@@ -156,3 +156,99 @@ test('Ejes en el móvil más estrecho: nada se aplasta ni se sale', async ({ pag
   await page.getByText(/^Ejes en cuarentena/).click();
   expect(await desbordes(page), 'cuarentena').toEqual([]);
 });
+
+// ----- Tanda 2: recuento, revisión, costes y análisis -----
+test('cuentas: costes por albarán o precio, ahorro de los recuperados y pistones perdidos en el taller', async () => {
+  const { datosCostes, diametroDeTexto, buscarCodigo, analisis } = await import('../src/almacen/ejes');
+  const t = tablas();
+  const reps = [...t['almacen.eje_reparaciones'],
+    rep('r6', 'e1', { resultado: 'ok', recibido: antes(5), importe: 150, albaran: 'A-1' }),
+    rep('r7', 'e2', { resultado: 'ok', recibido: antes(4), albaran: 'A-1', nook: true }),
+    rep('r8', 'e2', { desperfecto: 'PISTÓN AGARROTADO Ø90', enviado: antes(3) })];
+  const cuar = [{ ...t['almacen.eje_cuarentena'][0], id: 'q2', resuelta: 'recuperado', resuelta_en: antes(2) }];
+  const D = { modelos: t['almacen.eje_modelos'], ejes: t['almacen.ejes'], reps, cuarentena: cuar, conf: t.ajustes[0].valor } as never;
+  const X = datosCostes(D, '12m', [{ fecha: antes(1), maquina: F27, d: 'Ø 80', n: 2, eur: 20 }], ['Ø 80', 'Ø 90'], (d) => (d === 'Ø 90' ? 12 : 10));
+  expect(X.recib.length).toBe(2);
+  expect(X.coste).toBe(350);                    // 150 del albarán + 200 del precio del modelo
+  expect(X.recu.length).toBe(1); expect(X.ahorro).toBe(200);
+  expect(X.nSal).toBe(2); expect(X.eurSal).toBe(20);
+  expect(X.perd).toMatchObject([{ eje: '2.7.A-2', d: 'Ø 90', eur: 12 }]);
+  expect(X.taller.length).toBe(3);              // r3, r5 y r8 siguen abiertas
+  expect(diametroDeTexto('agarrotado 80', ['Ø 80', 'Ø 80 esp'])).toBe('Ø 80');
+  expect(diametroDeTexto('agarrotado 80 esp', ['Ø 80', 'Ø 80 esp'])).toBe('Ø 80 esp');
+  expect(buscarCodigo(D, '27a3').eje?.id).toBe('e3');
+  expect(buscarCodigo(D, '2.7.A-9')).toMatchObject({ eje: null, numero: 9 });
+  const A = analisis(D);
+  expect(A.albaranes).toMatchObject([{ alb: 'A-1', n: 2, nk: 1 }]);
+});
+
+test('recuento: lo que veo vuelve a planta (cierra la reparación) y lo del taller abre una', async ({ page }) => {
+  const err = vigilar(page);
+  const ll = await abrir(page);
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: '⋯ Más' }).click();
+  await page.getByRole('button', { name: 'Recuento de ejes' }).click();
+  const v = page.getByRole('dialog', { name: 'Recuento de ejes' });
+  await v.getByRole('group', { name: 'Dónde está 2.7.A-3' }).getByRole('button', { name: 'Lo veo' }).click();
+  await v.getByRole('group', { name: 'Dónde está 2.7.A-2' }).getByRole('button', { name: 'En taller' }).click();
+  await expect(v.getByRole('status').first()).toContainText(/Cuadra|Sobran|Faltan/);
+  await v.getByLabel('Número del eje nuevo').fill('9');
+  await v.getByRole('button', { name: 'Añadir' }).click();
+  await expect(v.getByText('2.7.A-9')).toBeVisible();
+  await v.getByRole('button', { name: 'Guardar recuento' }).click();
+  await expect(v).toBeHidden();
+  const parches = () => llamadas(ll, 'PATCH', '/rest/v1/eje_reparaciones');
+  await expect.poll(() => parches().length).toBeGreaterThan(0);
+  expect(parches()).toContainEqual(expect.objectContaining({ resultado: 'ok', recuento: true }));
+  await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/eje_reparaciones').length).toBeGreaterThan(0);
+  expect(llamadas(ll, 'POST', '/rest/v1/eje_reparaciones')[0]).toMatchObject({ eje_id: 'e2', desperfecto: 'SIN DATOS (RECUENTO)', recuento: true });
+  await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/ejes').length).toBeGreaterThan(0);
+  expect(llamadas(ll, 'POST', '/rest/v1/ejes')[0]).toMatchObject({ codigo: '2.7.A-9', obs: 'Alta en recuento' });
+  expect(llamadas(ll, 'PATCH', '/rest/v1/ejes')).toContainEqual(expect.objectContaining({ estado: 'reparacion', maquina_id: null }));
+  expect(err).toEqual([]);
+});
+
+test('revisión: empezar, marcar por código grabado y avisar de un código ya revisado', async ({ page }) => {
+  const err = vigilar(page);
+  const t = tablas();
+  (t.ajustes[0].valor as Record<string, unknown>).revision_desde = hoy();
+  t['almacen.ejes'][0] = { ...t['almacen.ejes'][0], revisado: new Date().toISOString() };
+  const ll = await simular(page, { dentro: true, sesion, tablas: t, rpc });
+  await page.goto('./#/m/almacen/ejes');
+  await page.getByText(/ejes en planta/).waitFor();
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: '⋯ Más' }).click();
+  await page.getByRole('button', { name: 'Revisar ejes por código' }).click();
+  const v = page.getByRole('dialog', { name: 'Revisar ejes' });
+  await expect(v.getByText(/1 de 5 revisados/)).toBeVisible();
+  await v.getByLabel('Código del eje').fill('2.7.A-1');
+  await v.getByRole('button', { name: 'Revisado', exact: true }).click();
+  await expect(v.getByText(/YA ESTÁ REVISADO/)).toBeVisible();
+  await v.getByLabel('Código del eje').fill('27a3');
+  await v.getByRole('button', { name: 'Revisado', exact: true }).click();
+  await expect(v.getByText(/lo he pasado a planta/)).toBeVisible();
+  await expect.poll(() => llamadas(ll, 'PATCH', '/rest/v1/ejes').length).toBeGreaterThan(0);
+  expect(llamadas(ll, 'PATCH', '/rest/v1/ejes')[0]).toMatchObject({ estado: 'planta', contado: hoy() });
+  await v.getByLabel('Código del eje').fill('2.7.A-9');
+  await v.getByRole('button', { name: 'Revisado', exact: true }).click();
+  await v.getByRole('button', { name: 'Dar de alta 2.7.A-9' }).click();
+  await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/ejes').length).toBeGreaterThan(0);
+  await v.getByRole('button', { name: 'Empezar otra revisión' }).click();
+  await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste').length).toBeGreaterThan(0);
+  expect(llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_clave: 'ejes', p_valor: { revision_desde: hoy(), agarrotado: 'PISTÓN AGARROTADO' } });
+  expect(err).toEqual([]);
+});
+
+test('costes y análisis a 320 px: cifras, Excel y nada se sale', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await abrir(page);
+  await page.getByText(/^Costes de reparación y ahorro/).click();
+  await expect(page.getByText('En el taller ahora')).toBeVisible();
+  expect(await desbordes(page), 'costes').toEqual([]);
+  await page.getByText(/^Análisis de reparaciones/).click();
+  await expect(page.getByText('Ejes con más reparaciones')).toBeVisible();
+  expect(await desbordes(page), 'análisis').toEqual([]);
+  await page.getByRole('button', { name: '⋯ Más' }).click();
+  await page.getByRole('button', { name: 'Recuento de ejes' }).click();
+  expect(await desbordes(page), 'recuento').toEqual([]);
+});

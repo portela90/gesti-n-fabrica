@@ -721,8 +721,17 @@ Decidido por Cristian (22/11):
   `src/almacen/ejes.ts`. Migración **0043** (`eje_modelos`, `ejes`, `eje_reparaciones`, `eje_cuarentena`; la cuarentena sale sola de un
   cambio de pistón con motivo de cuarentena o «queda en el eje», y se junta con una a mano de esa máquina en ±7 días; ajuste «ejes»).
   Copia ampliada (modelos con sus inyectoras «F62-15-16», ejes, reparaciones, cuarentena abierta/recuperada/preparada, ajuste).
-  Pruebas: BD 84 (45) y 89; `ejes.spec.ts` (7). **Tanda 2 pendiente:** recuento y revisión, costes y análisis, planos, albarán con foto,
-  previsión de ejes.
+  Pruebas: BD 84 (45) y 89; `ejes.spec.ts` (7).
+- **Ejes, tanda 2a hecha (28/11, solo pantallas, sin migración):** «⋯ Más» → **Recuento de ejes** (modelo a modelo: Lo veo / En máquina /
+  En taller / Preparado / Dar de baja, alta de uno que no sale, cuadre con las máquinas del grupo; al guardar cierra o anula las
+  reparaciones abiertas y apunta `contado`) y **Revisar ejes por código** (empezar revisión = ajuste `ejes.revision_desde`; escribir el
+  código grabado —da igual puntos y guiones—, avisa si ya estaba revisado —dos ejes con el mismo código—, pasa a planta, «puesto en la
+  F..» o «es repuesto», alta si no existe; cuadre por grupo con «está en el taller / en máquina / baja»). Plegados **Costes de
+  reparación y ahorro** (este mes / mes pasado / año / 12 meses: coste = importe del albarán o precio del modelo; ahorro = cuarentenas
+  recuperadas en planta; pistones salvados = usados «saca» × valor del Ø; perdidos en el taller = enviados con desperfecto «agarrotado»;
+  por modelo y por mes; Excel de 7 hojas y copiar resumen) y **Análisis de reparaciones** (por mes del año, los 10 ejes que más van,
+  plazo y NO-OK por albarán). Cuentas en `src/almacen/ejes.ts`, pantallas en `src/almacen/EjesRecuento.tsx`; `ejes.spec.ts` (11).
+  **Pendiente (tanda 2b):** planos de ejes, leer albarán con foto, previsión de ejes (mínimo e ideal por Poisson).
 
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser

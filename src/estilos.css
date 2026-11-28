@@ -684,3 +684,21 @@ div.fila { cursor: default; }
 .fila-recibir input:not([type]) { width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--linea); margin: 0 0 6px; }
 .fila.aviso-bad { box-shadow: inset 4px 0 0 var(--mal); } .fila.aviso-warn { box-shadow: inset 4px 0 0 #d97706; }
 .fila > .chapa { white-space: normal; text-align: center; max-width: 40%; }
+/* ---------- Ejes: recuento, revisión y costes ---------- */
+.cuadre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--linea); background: var(--sup); }
+.cuadre p { margin: 0 0 6px; } .cuadre p:last-child { margin: 0; }
+.cuadre-ok { border-color: var(--bien); color: var(--bien); background: color-mix(in srgb, var(--bien) 10%, transparent); }
+.cuadre-mal { border-color: var(--mal); color: var(--mal); background: color-mix(in srgb, var(--mal) 10%, transparent); font-weight: 600; }
+.cuadre-ojo { border-color: #d97706; background: color-mix(in srgb, #d97706 10%, transparent); }
+.lista-recuento { display: grid; gap: 8px; margin: 8px 0; }
+.recuento-eje { display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--linea); min-width: 0; }
+.recuento-eje.marcado { border-color: var(--bien); }
+.recuento-eje.cambia { border-color: #d97706; background: color-mix(in srgb, #d97706 8%, transparent); }
+.recuento-eje.es-baja { border-color: var(--mal); background: color-mix(in srgb, var(--mal) 8%, transparent); }
+.recuento-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.recuento-cab small { color: var(--suave); }
+.recuento-linea { border-top: 1px solid var(--linea); padding-top: 6px; }
+.boton-plano { appearance: none; border: 0; background: none; font: inherit; color: inherit; width: 100%; padding: 0; text-align: left; cursor: pointer; min-height: 32px; }
+.boton-texto { appearance: none; border: 0; background: none; font: inherit; font-size: 14px; color: var(--acento); text-decoration: underline; cursor: pointer; padding: 6px 2px; justify-self: end; }
+.fila-boton.envuelve { flex-wrap: wrap; justify-content: space-between; }
+.fila-boton input { flex: 1; min-width: 0; }

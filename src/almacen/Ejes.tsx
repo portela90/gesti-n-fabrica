@@ -9,6 +9,8 @@ import {
   abiertaDe, abiertas, avisosEjes, cargarEjes, cuarentenaDeGrupo, ESTADOS, estadoGrupos, grupo, laborables, limPedido, modelosDeMaquina, nombreGrupo, plazoTaller,
   repsDe, tasaRecup, textoPedirTaller, ejeEnMaquina, type Cuarentena, type DatosEjes, type Eje, type EstadoEje, type Modelo,
 } from './ejes';
+import { AnalisisEjes, CostesEjes, RecuentoEjes, RevisarEjes } from './EjesRecuento';
+import { usePistones } from './Pistones';
 
 export function useEjes(c: Catalogo | null) {
   const { empresa } = useSesion();
@@ -28,12 +30,13 @@ async function hacer(pasos: (() => PromiseLike<{ error: { message: string } | nu
   return true;
 }
 
-export function Ejes({ c }: { c: Catalogo; recargar: () => void }) {
+export function Ejes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
   const { puede } = useSesion();
   const { D, cargar } = useEjes(c);
+  const { P } = usePistones(c);
   const [q, setQ] = useState('');
   const [ficha, setFicha] = useState<Eje | null>(null);
-  const [ventana, setVentana] = useState<'enviar' | 'recibir' | 'pedir' | 'cuarentena' | 'nuevo' | null>(null);
+  const [ventana, setVentana] = useState<'enviar' | 'recibir' | 'pedir' | 'cuarentena' | 'nuevo' | 'recuento' | 'revisar' | null>(null);
   const [mas, setMas] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const apunta = puede('almacen.movimiento.apuntar');
@@ -60,6 +63,8 @@ export function Ejes({ c }: { c: Catalogo; recargar: () => void }) {
         <button type="button" className="boton sec peq" onClick={() => setVentana('pedir')}>Pedir al taller que traiga</button>
         <button type="button" className="boton sec peq" onClick={() => setVentana('cuarentena')}>Poner eje en cuarentena</button>
         <button type="button" className="boton sec peq" onClick={() => setVentana('nuevo')}>Nuevo eje</button>
+        <button type="button" className="boton sec peq" onClick={() => setVentana('recuento')}>Recuento de ejes</button>
+        <button type="button" className="boton sec peq" onClick={() => setVentana('revisar')}>Revisar ejes por código</button>
       </div>}
       {A.sinNumero > 0 && <button type="button" className="linea-aviso-ir aviso-suelto aviso-bad" onClick={() => setAbierto('cuarentena')}><span>{A.sinNumero} eje{A.sinNumero > 1 ? 's' : ''} en cuarentena sin número</span><span className="fila-flecha" aria-hidden="true">›</span></button>}
       {A.revisar > 0 && <button type="button" className="linea-aviso-ir aviso-suelto aviso-warn" onClick={() => setAbierto('revisar')}><span>{A.revisar} llegado{A.revisar > 1 ? 's' : ''} del taller por revisar</span><span className="fila-flecha" aria-hidden="true">›</span></button>}
@@ -88,6 +93,8 @@ export function Ejes({ c }: { c: Catalogo; recargar: () => void }) {
         <div className="lista">{D.ejes.filter((e) => !e.marcado && e.estado !== 'baja').map((e) => (
           <div key={e.id} className="fila"><span className="fila-txt"><b>{e.codigo}</b><small>{ESTADOS[e.estado]}</small></span>
             {apunta && <button type="button" className="boton sec peq" onClick={async () => { if (await hacer([() => alm().from('ejes').update({ marcado: true }).eq('id', e.id)])) { aviso('Marcado como grabado'); listo(); } }}>Ya grabado</button>}</div>))}</div>))}
+      {plegable('costes', 'Costes de reparación y ahorro', () => <CostesEjes c={c} D={D} P={P} />)}
+      {plegable('analisis', 'Análisis de reparaciones', () => <AnalisisEjes D={D} alAbrir={setFicha} />)}
       <p className="nota">De los ejes con pistón agarrotado, se recupera en planta un {Math.round(tasaRecup(D) * 100)} % (se ajusta con lo que vas marcando).</p>
 
       {ficha && <FichaEje c={c} D={D} e={D.ejes.find((x) => x.id === ficha.id) ?? ficha} alCerrar={() => setFicha(null)} alCambiar={listo} />}
@@ -95,6 +102,8 @@ export function Ejes({ c }: { c: Catalogo; recargar: () => void }) {
       {ventana === 'recibir' && <RecibirTaller D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
       {ventana === 'pedir' && <PedirTaller c={c} D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
       {ventana === 'cuarentena' && <PonerCuarentena c={c} D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
+      {ventana === 'recuento' && <RecuentoEjes c={c} D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
+      {ventana === 'revisar' && <RevisarEjes c={c} D={D} alCerrar={() => setVentana(null)} alCambiar={listo} alEmpezar={recargar} />}
       {ventana === 'nuevo' && <NuevoEje D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
     </>
   );

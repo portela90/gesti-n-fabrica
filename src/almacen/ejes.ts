@@ -117,3 +117,117 @@ export function textoPedirTaller(D: DatosEjes, ejes: Eje[]) {
   const mod = (e: Eje) => D.modelos.find((m) => m.id === e.modelo_id);
   return `Hola, por favor traednos estos ejes reparados:\n${ejes.map((e) => `- ${e.codigo}${mod(e)?.referencia ? ` (${mod(e)!.referencia})` : ''}${abiertaDe(D, e.id)?.enviado ? ` · enviado el ${abiertaDe(D, e.id)!.enviado!.split('-').reverse().join('/')}` : ''}`).join('\n')}\nGracias.`;
 }
+
+// ===== Tanda 2: cambiar de estado dejando las reparaciones coherentes (recuento y revisión), costes y análisis =====
+export type Paso = () => PromiseLike<{ error: { message: string } | null }>;
+/** Los «devueltos» cuentan como en el taller en el recuento y la revisión. */
+export const estR = (e: Eje): EstadoEje => (e.estado === 'devuelto' ? 'reparacion' : e.estado);
+/** Pasos para pasar un eje a otro estado (como cambiarEstadoEje de la vieja). */
+export function pasosEstado(D: DatosEjes, e: Eje, nu: 'planta' | 'preparado' | 'reparacion' | 'baja', f: string, extra: Record<string, unknown>, emp: string, yo: string | null, porque: string): Paso[] {
+  const ant = estR(e), ab = abiertaDe(D, e.id), P: Paso[] = [];
+  const cambio: Record<string, unknown> = { ...extra };
+  if (ant !== nu) {
+    cambio.estado = nu;
+    if (nu !== 'planta') { cambio.maquina_id = null; cambio.maquina_desde = null; }
+    if (nu === 'baja' && ab) P.push(() => alm().from('eje_reparaciones').update({ resultado: 'anulada', recibido: f, obs: `Baja en ${porque}` }).eq('id', ab.id));
+    if (nu === 'planta' && ab) P.push(() => alm().from('eje_reparaciones').update(ant === 'reparacion' || ant === 'revisar' ? { resultado: 'ok', recibido: f, recuento: true } : { resultado: 'anulada', recibido: f }).eq('id', ab.id));
+    if (nu === 'reparacion') {
+      if (ab && !ab.enviado) P.push(() => alm().from('eje_reparaciones').update({ enviado: f }).eq('id', ab.id));
+      if (!ab) P.push(() => alm().from('eje_reparaciones').insert({ empresa_id: emp, eje_id: e.id, alta: f, enviado: f, desperfecto: `SIN DATOS (${porque.toUpperCase()})`, recuento: true, creado_por: yo }));
+    }
+    if (nu === 'preparado') {
+      if (!ab) P.push(() => alm().from('eje_reparaciones').insert({ empresa_id: emp, eje_id: e.id, alta: f, desperfecto: `SIN DATOS (${porque.toUpperCase()})`, recuento: true, creado_por: yo }));
+      else if (ab.enviado) P.push(() => alm().from('eje_reparaciones').update({ enviado: null }).eq('id', ab.id));
+    }
+  }
+  if (Object.keys(cambio).length) P.push(() => alm().from('ejes').update(cambio).eq('id', e.id));
+  return P;
+}
+
+/** Quita espacios, puntos y guiones para comparar códigos grabados («2.3.C-4» = «23C4»). */
+export const codN = (c: string) => c.toUpperCase().replace(/[\s.\-_]/g, '');
+export const revisado = (D: DatosEjes, e: Eje) => !!(D.conf.revision_desde && e.revisado && e.revisado.slice(0, 10) >= D.conf.revision_desde);
+/** Busca un eje por el código grabado; si no está, el modelo al que se parece y el número. */
+export function buscarCodigo(D: DatosEjes, raw: string): { eje: Eje | null; modelo: Modelo | null; numero: number | null } {
+  const n = codN(raw), eje = D.ejes.find((z) => codN(z.codigo) === n) ?? null;
+  if (eje) return { eje, modelo: null, numero: null };
+  const m = vivos(D).slice().sort((a, b) => b.codigo.length - a.codigo.length).find((x) => n.startsWith(codN(x.codigo))) ?? null;
+  const num = m ? parseInt(n.slice(codN(m.codigo).length), 10) : NaN;
+  return { eje: null, modelo: m, numero: num > 0 ? num : null };
+}
+/** Cuadre de un grupo: los que hay en planta sin ver/revisar frente a las máquinas que lo llevan. d > 0 sobran, d < 0 faltan. */
+export function cuadreGrupo(D: DatosEjes, m: Modelo, final: (e: Eje) => EstadoEje, visto: (e: Eje) => boolean) {
+  const ids = new Set(grupo(D, m).map((x) => x.id)), M = maquinasGrupo(D, m);
+  const es = D.ejes.filter((e) => ids.has(e.modelo_id));
+  const sinVer = es.filter((e) => final(e) === 'planta' && !visto(e));
+  return { maquinas: M, sinVer: sinVer.length, d: sinVer.length - M };
+}
+
+export const precioModelo = (D: DatosEjes, id: string | undefined) => { const m = D.modelos.find((x) => x.id === id); return m?.precio_reparacion && m.precio_reparacion > 0 ? m.precio_reparacion : 0; };
+export const modeloDeEje = (D: DatosEjes, eje: string) => D.ejes.find((e) => e.id === eje)?.modelo_id;
+/** Coste de una reparación: el importe del albarán si lo hay; si no, el precio del modelo. */
+export function costeRep(D: DatosEjes, r: Reparacion) {
+  if (r.importe && r.importe > 0) return { v: r.importe, o: 'albarán' };
+  const p = precioModelo(D, modeloDeEje(D, r.eje_id));
+  return p ? { v: p, o: 'precio del modelo' } : { v: 0, o: 'sin precio' };
+}
+export type Periodo = 'mes' | 'mesant' | 'ano' | '12m';
+export function periodo(k: Periodo, h = hoy()) {
+  const y = h.slice(0, 4), m = h.slice(0, 7);
+  if (k === 'mes') return { d: `${m}-01`, h, t: 'Este mes' };
+  if (k === 'mesant') { const p = new Date(`${m}-01T12:00`); p.setDate(0); const f = p.toISOString().slice(0, 10); return { d: `${f.slice(0, 7)}-01`, h: f, t: 'El mes pasado' }; }
+  if (k === 'ano') return { d: `${y}-01-01`, h, t: `Año ${y}` };
+  const d = new Date(`${h}T12:00`); d.setDate(d.getDate() - 365); return { d: d.toISOString().slice(0, 10), h, t: 'Últimos 12 meses' };
+}
+/** El Ø de un pistón que viene escrito en el desperfecto («AGARROTADO Ø90»), entre los diámetros de los ajustes. */
+export function diametroDeTexto(t: string | null, diametros: string[]) {
+  const x = /\b(50|60|70|80|90|100)\s*(e\b|esp\b)?/i.exec(String(t ?? '').replace(/[øØ]/g, ' '));
+  if (!x) return null;
+  const c = diametros.filter((d) => new RegExp(`\\b${x[1]}\\b`).test(d));
+  return (x[2] ? c.find((d) => /esp/i.test(d)) : c.find((d) => !/esp/i.test(d))) ?? c[0] ?? null;
+}
+export interface Salvado { fecha: string; maquina: string | null; d: string; n: number; eur: number }
+export interface Perdido { fecha: string; eje: string; modelo: string | undefined; d: string | null; eur: number; desperfecto: string }
+export interface PorX { rep: number; coste: number; rec: number; ahorro: number }
+/** Costes de reparación y ahorro por recuperar en planta (como datosIC de la vieja). valorPiston: € de un pistón de ese Ø. */
+export function datosCostes(D: DatosEjes, k: Periodo, salvados: Salvado[], diametros: string[], valorPiston: (d: string) => number, h = hoy()) {
+  const P = periodo(k, h), en = (f: string | null) => !!f && f >= P.d && f <= P.h;
+  const reps = D.reps.filter((r) => r.resultado !== 'anulada');
+  const recib = reps.filter((r) => r.resultado === 'ok' && en(r.recibido)).map((r) => ({ r, mod: modeloDeEje(D, r.eje_id), c: costeRep(D, r) }));
+  const env = reps.filter((r) => en(r.enviado));
+  const taller = reps.filter((r) => r.enviado && !r.resultado).map((r) => ({ r, mod: modeloDeEje(D, r.eje_id), c: costeRep(D, r) }));
+  const recu = D.cuarentena.filter((q) => q.resuelta === 'recuperado' && en(q.resuelta_en ?? q.fecha)).map((q) => ({ q, f: q.resuelta_en ?? q.fecha, mod: q.modelos[0], ah: precioModelo(D, q.modelos[0]) }));
+  const vacio = (): PorX => ({ rep: 0, coste: 0, rec: 0, ahorro: 0 });
+  const porMod = new Map<string, PorX>(), porMes = new Map<string, PorX>();
+  const de = (M: Map<string, PorX>, k2: string) => { if (!M.has(k2)) M.set(k2, vacio()); return M.get(k2)!; };
+  recib.forEach((x) => { const a = de(porMod, x.mod ?? '—'), b = de(porMes, x.r.recibido!.slice(0, 7)); a.rep++; a.coste += x.c.v; b.rep++; b.coste += x.c.v; });
+  recu.forEach((x) => { const a = de(porMod, x.mod ?? '—'), b = de(porMes, x.f.slice(0, 7)); a.rec++; a.ahorro += x.ah; b.rec++; b.ahorro += x.ah; });
+  const sinPrecio = [...new Set([...recib.filter((x) => !x.c.v).map((x) => x.mod), ...recu.filter((x) => !x.ah).map((x) => x.mod), ...taller.filter((x) => !x.c.v).map((x) => x.mod)])]
+    .filter(Boolean).map((id) => D.modelos.find((m) => m.id === id)?.codigo ?? '').filter(Boolean);
+  const sal = salvados.filter((s) => en(s.fecha));
+  const perd: Perdido[] = reps.filter((r) => en(r.enviado) && /agarr/i.test(r.desperfecto ?? '')).map((r) => {
+    const d = diametroDeTexto(r.desperfecto, diametros);
+    return { fecha: r.enviado!, eje: D.ejes.find((e) => e.id === r.eje_id)?.codigo ?? '', modelo: modeloDeEje(D, r.eje_id), d, eur: d ? valorPiston(d) : 0, desperfecto: r.desperfecto ?? '' };
+  }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const nEnv = env.length, pctPlanta = recu.length + nEnv ? Math.round((recu.length / (recu.length + nEnv)) * 1000) / 10 : null;
+  const suma = <T,>(L: T[], f: (x: T) => number) => L.reduce((s, x) => s + f(x), 0);
+  return { P, recib, env, taller, recu, pctPlanta, porMod, porMes, sinPrecio, sal, nSal: suma(sal, (x) => x.n), eurSal: suma(sal, (x) => x.eur), perd, eurPerd: suma(perd, (x) => x.eur),
+    coste: suma(recib, (x) => x.c.v), ahorro: suma(recu, (x) => x.ah), costeTaller: suma(taller, (x) => x.c.v) };
+}
+export type DatosCostes = ReturnType<typeof datosCostes>;
+
+const diasEntre = (a: string, b: string) => Math.round((new Date(`${b}T12:00`).getTime() - new Date(`${a}T12:00`).getTime()) / 864e5);
+/** Análisis de reparaciones (como analisisEjes de la vieja): por mes del año, los ejes que más van y plazo/calidad por albarán. */
+export function analisis(D: DatosEjes, h = hoy()) {
+  const all = D.reps.filter((r) => r.enviado && r.resultado !== 'anulada'), ano = h.slice(0, 4);
+  const meses = new Map<number, { e: number; r: number }>();
+  const mes = (n: number) => { if (!meses.has(n)) meses.set(n, { e: 0, r: 0 }); return meses.get(n)!; };
+  all.forEach((r) => { if (r.enviado!.startsWith(ano)) mes(+r.enviado!.slice(5, 7)).e++; if (r.resultado === 'ok' && r.recibido?.startsWith(ano)) mes(+r.recibido.slice(5, 7)).r++; });
+  const pe = new Map<string, { n: number; d: number; u: string }>();
+  all.forEach((r) => { const x = pe.get(r.eje_id) ?? { n: 0, d: 0, u: '' }; x.n++; x.d += diasEntre(r.enviado!, r.resultado && r.recibido ? r.recibido : h); if (r.enviado! > x.u) x.u = r.enviado!; pe.set(r.eje_id, x); });
+  const top = [...pe.entries()].sort((a, b) => b[1].n - a[1].n || b[1].d - a[1].d).slice(0, 10).map(([id, x]) => ({ eje: D.ejes.find((e) => e.id === id), ...x }));
+  const pa = new Map<string, { n: number; d: number; nk: number; f: string }>();
+  all.filter((r) => r.albaran && r.resultado).forEach((r) => { const x = pa.get(r.albaran!) ?? { n: 0, d: 0, nk: 0, f: '' }; x.n++; x.d += diasEntre(r.enviado!, r.recibido ?? r.enviado!); if (r.nook) x.nk++; if ((r.recibido ?? '') > x.f) x.f = r.recibido ?? ''; pa.set(r.albaran!, x); });
+  const albaranes = [...pa.entries()].sort((a, b) => b[1].f.localeCompare(a[1].f)).slice(0, 15).map(([alb, x]) => ({ alb, ...x }));
+  return { ano, meses: [...meses.entries()].sort((a, b) => a[0] - b[0]), top, albaranes };
+}
