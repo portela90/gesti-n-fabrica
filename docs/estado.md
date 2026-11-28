@@ -696,7 +696,7 @@ Decidido por Cristian (22/11):
   (encargado y administrador): de momento **gestores y relevos** (semana guardada + rotación, cambios de un día, rotación, añadir y quitar
   gestores; 0041 da a `almacen.dotacion.editar` la lista de gestores). Con Pistones se añaden diámetros, motivos, destinos, pesos y chatarra.
 
-- **Trozo 2a PISTONES hecho (28/11), falta aplicar 0042 y la copia:** apartado **Almacén → Pistones**: «Registrar cambio» (fecha, operario
+- **Trozo 2a PISTONES hecho, 0042 y copia APLICADAS por Claude con el «sí» de Cristian (28/11; 136 cambios, 132 marcas SAP de cambios + 12 de pérdidas = las de la vieja, 4 pendientes, 5 apuntes de usados):** apartado **Almacén → Pistones**: «Registrar cambio» (fecha, operario
   con «No se sabe», gestor/relevo, inyectora y cantidad, Ø con botones —propone el último de esa máquina—, qué ha sido del usado, motivo
   —avisa una vez si falta—, descontar del almacén de su nave) → `almacen.apuntar_cambio_piston` (cambio + salida a la vez; borrar uno borra
   el otro). Stock por Ø (consumo 60 días, dura, mín. sugerido ×1,5). Plegados: **Pistones usados** (zona por nave, para recuperar, en el
