@@ -1,5 +1,5 @@
--- Copia del Almacén de la app vieja a la nueva (Fase 3, trozo 1; decidido por Cristian el 22/11). SIN DATOS: lee la vieja
--- (public.docs, colecciones alm_cat y alm_mov, en este mismo Supabase) y escribe en nucleo.* y almacen.*. No toca la vieja.
+-- Copia del Almacén de la app vieja a la nueva (Fase 3, trozos 1 y 2; decidido por Cristian el 22/11). SIN DATOS: lee la vieja
+-- (public.docs, colecciones alm_cat, alm_mov, alm_pist y alm_inc, en este mismo Supabase) y escribe en nucleo.* y almacen.*. No toca la vieja.
 -- Se puede repetir (cada semana y el día del cambio): lo ya copiado se reconoce por almacen.equivalencias y movimientos.origen.
 -- Reglas:
 --  · La vieja manda en artículos, fichas, precios, dotación, proveedores, almacenes y máquinas (en paralelo solo se apunta en la vieja).
@@ -233,6 +233,121 @@ begin
   insert into r_resumen select 11, 'Aviso: máquinas de los movimientos que no están en la nueva (el movimiento se copia sin esa máquina)', count(distinct m), string_agg(distinct m, ', ')
     from r_mov r, jsonb_array_elements_text(case when jsonb_typeof(r.i->'maqs') = 'array' then r.i->'maqs' when coalesce(r.i->>'maq', '') <> '' then jsonb_build_array(r.i->>'maq') else '[]' end) m
    where not exists (select 1 from nucleo.activos x where x.empresa_id = v_emp and x.codigo = m);
+
+  -- =====================================================================================
+  -- PISTONES (trozo 2a, 28/11): ajustes, cambios, marcas de SAP y zona de usados
+  -- =====================================================================================
+  -- las listas de la vieja (escritas en su código) pasan a ser el ajuste «pistones»; solo la primera vez (luego se cambian en Ajustes)
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'almacen', 'pistones', jsonb_build_object(
+    'familia', 'piston',
+    'diametros', '["Ø 50", "Ø 60", "Ø 70", "Ø 70 esp", "Ø 80", "Ø 90", "Ø 90 esp", "Ø 100", "Ø 100 esp"]'::jsonb,
+    'motivos', '["DESGASTE", "ROTURA", "FUGA DE AGUA", "PISTÓN AGARROTADO", "CAMBIO REF", "CAMBIO PREVENTIVO", "PRUEBAS", "TRABAJANDO SIN PISTONWAX"]'::jsonb,
+    'destinos', '[{"codigo": "zona", "nombre": "Zona de pistones usados", "zona": true},
+                  {"codigo": "eje", "nombre": "Queda puesto en el eje (agarrotado)", "en_eje": true},
+                  {"codigo": "desechado", "nombre": "Desechado"},
+                  {"codigo": "no_esta", "nombre": "No está en la zona de usados ni en el eje"}]'::jsonb,
+    'rebaje', '{"Ø 60": [], "Ø 70": ["Ø 60"], "Ø 80": ["Ø 70", "Ø 60"], "Ø 90": ["Ø 80", "Ø 70", "Ø 60"], "Ø 100": ["Ø 90", "Ø 80", "Ø 70", "Ø 60"],
+                "Ø 100 esp": ["Ø 90 esp"]}'::jsonb,
+    'taller', (select nueva from almacen.equivalencias e where e.empresa_id = v_emp and e.clase = 'proveedor' and e.vieja = c->'ajustes'->>'taller'),
+    'plazo_defecto', 28))
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'almacen', 'chatarra', jsonb_strip_nulls(jsonb_build_object('eur_kg_ref', coalesce((c->'ajustes'->>'chatEurKg')::numeric, 7.84))))
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  -- a quién se manda el informe diario y hasta cuándo se mandó (la vieja manda mientras se apunte en ella)
+  if c->'ajustes'->'infP' is not null or c->'ajustes'->>'ultInfPist' is not null then
+    insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+    values (v_emp, null, 'almacen', 'informe_pistones', jsonb_strip_nulls(jsonb_build_object('nombre', c->'ajustes'->'infP'->>'nom', 'email', c->'ajustes'->'infP'->>'email',
+              'telefono', c->'ajustes'->'infP'->>'tel', 'ultimo', c->'ajustes'->>'ultInfPist')))
+    on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  end if;
+
+  drop table if exists r_dest; create temp table r_dest (vieja text primary key, codigo text) on commit drop;
+  insert into r_dest values ('ZONA DE PISTONES USADOS', 'zona'), ('QUEDA PUESTO EN EL EJE (AGARROTADO)', 'eje'), ('DESECHADO', 'desechado'),
+                            ('NO ESTÁ EN LA ZONA PISTONES USADO NI EN EJE', 'no_esta');
+  drop table if exists r_pist; create temp table r_pist on commit drop as
+  select i->>'id' vieja, i, (select x.id from nucleo.activos x where x.empresa_id = v_emp and x.codigo = i->>'maq') maquina,
+         (select m.id from almacen.movimientos m where m.origen = 'colada-mapri:alm_mov:' || (i->>'movId')) mov
+    from public.docs d, jsonb_array_elements(d.data->'items') i where d.col = 'alm_pist' and jsonb_typeof(d.data->'items') = 'array';
+  insert into r_resumen select 20, 'Aviso: cambios de pistón de una máquina que no está (no se copian)', count(*), string_agg(distinct i->>'maq', ', ') from r_pist where maquina is null;
+  with q as (
+    insert into almacen.pistones (empresa_id, fecha, activo_id, diametro, cantidad, motivo, destino, quien_texto, relevo, gestor_id, nota, movimiento_id, origen, extra, creado, creado_por)
+    select v_emp, (r.i->>'f')::date, r.maquina, r.i->>'diam', greatest(1, coalesce((r.i->>'cant')::int, 1)), nullif(r.i->>'motivo', ''),
+           (select codigo from r_dest where vieja = r.i->>'dest'), nullif(left(r.i->>'resp', 120), ''), nullif(r.i->>'u', ''),
+           (select nueva from almacen.equivalencias e where e.empresa_id = v_emp and e.clase = 'persona' and e.vieja = 'gst:' || (r.i->>'gest')),
+           nullif(left(r.i->>'nota', 1000), ''), r.mov, 'colada-mapri:alm_pist:' || r.vieja,
+           jsonb_strip_nulls(jsonb_build_object('apuntado_por', r.i->>'por', 'destino_original', r.i->>'dest')),
+           coalesce(to_timestamp((r.i->>'ts')::numeric / 1000), (r.i->>'f')::date), null
+      from r_pist r where r.maquina is not null
+    on conflict (origen) where origen is not null do update set fecha = excluded.fecha, activo_id = excluded.activo_id, diametro = excluded.diametro,
+      cantidad = excluded.cantidad, motivo = excluded.motivo, destino = excluded.destino, quien_texto = excluded.quien_texto, relevo = excluded.relevo,
+      gestor_id = excluded.gestor_id, nota = excluded.nota, movimiento_id = excluded.movimiento_id, extra = excluded.extra
+      where (almacen.pistones.fecha, almacen.pistones.activo_id, almacen.pistones.diametro, almacen.pistones.cantidad, almacen.pistones.motivo, almacen.pistones.destino,
+             almacen.pistones.quien_texto, almacen.pistones.relevo, almacen.pistones.gestor_id, almacen.pistones.nota, almacen.pistones.movimiento_id, almacen.pistones.extra)
+         is distinct from (excluded.fecha, excluded.activo_id, excluded.diametro, excluded.cantidad, excluded.motivo, excluded.destino, excluded.quien_texto,
+             excluded.relevo, excluded.gestor_id, excluded.nota, excluded.movimiento_id, excluded.extra)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 21, case when nuevo then 'Cambios de pistón nuevos' else 'Cambios de pistón cambiados' end, count(*), null from q group by nuevo;
+  -- los borrados en la vieja (sin tocar su salida, que ya va con los movimientos)
+  update almacen.pistones p set movimiento_id = null where p.empresa_id = v_emp and p.origen like 'colada-mapri:alm_pist:%'
+     and not exists (select 1 from r_pist r where 'colada-mapri:alm_pist:' || r.vieja = p.origen);
+  with b as (delete from almacen.pistones p where p.empresa_id = v_emp and p.origen like 'colada-mapri:alm_pist:%'
+               and not exists (select 1 from r_pist r where 'colada-mapri:alm_pist:' || r.vieja = p.origen) returning 1)
+  insert into r_resumen select 22, 'Cambios de pistón quitados (borrados en la vieja)', count(*), null from b;
+
+  -- marcas de SAP: de los cambios y de las pérdidas (líneas de «Pérdidas e incidencias» con su salida)
+  drop table if exists r_sap; create temp table r_sap on commit drop as
+  select 'colada-mapri:sap:pist:' || r.vieja origen, p.id piston, null::uuid mov, (r.i->'sap'->>'f')::date fecha
+    from r_pist r join almacen.pistones p on p.origen = 'colada-mapri:alm_pist:' || r.vieja where jsonb_typeof(r.i->'sap') = 'object'
+  union all
+  select 'colada-mapri:sap:inc:' || (l->>'movId'), null, m.id, (l->'sap'->>'f')::date
+    from public.docs d, jsonb_array_elements(d.data->'items') x, jsonb_array_elements(coalesce(x->'lin', '[]')) l
+    join almacen.movimientos m on m.origen = 'colada-mapri:alm_mov:' || (l->>'movId')
+   where d.col = 'alm_inc' and jsonb_typeof(l->'sap') = 'object';
+  delete from almacen.sap s where s.empresa_id = v_emp and s.origen like 'colada-mapri:sap:%' and not exists (select 1 from r_sap r where r.origen = s.origen);
+  insert into almacen.sap (empresa_id, piston_id, movimiento_id, fecha, origen, creado_por)
+  select v_emp, r.piston, r.mov, coalesce(r.fecha, current_date), r.origen, null from r_sap r
+   where not exists (select 1 from almacen.sap s where s.origen = r.origen)
+     and not exists (select 1 from almacen.sap s where s.piston_id = r.piston or s.movimiento_id = r.mov);
+  get diagnostics n = row_count; insert into r_resumen values (23, 'Marcas de SAP nuevas', n, null);
+
+  -- zona de pistones usados: cada evento de la vieja, con las naves y máquinas de la nueva
+  drop table if exists r_pu; create temp table r_pu on commit drop as
+  select e->>'id' vieja, e->>'t' tipo, (e->>'f')::date fecha, e,
+         case e->>'t'
+           when 'cuenta' then jsonb_build_object('zonas', jsonb_build_object(v_n1::text, coalesce(e->'b'->'Z1', e->'b'->'Z', '{}'),
+                                v_n2::text, coalesce(e->'b'->'Z2', case when e->'b' ? 'Z' and not e->'b' ? 'Z1'
+                                  then (select coalesce(jsonb_object_agg(k, 0), '{}') from jsonb_object_keys(e->'b'->'Z') k) else '{}' end)),
+                              'R', coalesce(e->'b'->'R', '{}'), 'M', coalesce(e->'b'->'M', '{}'), 'C', coalesce(e->'b'->'C', '{}'))
+           when 'clasif' then jsonb_strip_nulls(jsonb_build_object('centro', case e->>'nave' when 'N1' then v_n1::text when 'N2' then v_n2::text end,
+                              'esp', e->'esp', 'enc', e->'enc', 'falta', e->'falta', 'rec', e->'rec', 'des', e->'des'))
+           when 'envio' then jsonb_strip_nulls(jsonb_build_object('c', e->'c', 'a', e->'a', 'albaran', nullif(e->>'alb', '')))
+           when 'recep' then jsonb_strip_nulls(jsonb_build_object('ok', e->'ok', 'como', e->'como', 'mal', e->'mal', 'albaran', nullif(e->>'alb', ''),
+                              'almacen', (select nueva::text from almacen.equivalencias q where q.empresa_id = v_emp and q.clase = 'almacen' and q.vieja = e->>'alm')))
+           when 'chat' then jsonb_strip_nulls(jsonb_build_object('c', e->'c', 'kg', e->'kg', 'eur', e->'eur'))
+           when 'saca' then jsonb_strip_nulls(jsonb_build_object('centro', case e->>'nv' when 'N1' then v_n1::text when 'N2' then v_n2::text end, 'd', e->>'d',
+                              'n', coalesce((e->>'n')::int, 1), 'maquina', (select x.id::text from nucleo.activos x where x.empresa_id = v_emp and x.codigo = e->>'maq'),
+                              'pendiente', e->'pend'))
+           when 'pesa' then jsonb_strip_nulls(jsonb_build_object('kg', e->'kg', 'cajones', e->'cajones', 'bruto', e->'bruto', 'tara', e->'tara', 'nota', e->>'nota'))
+         end datos,
+         array(select m.id from jsonb_array_elements(case when jsonb_typeof(e->'movs') = 'array' then e->'movs' else '[]' end) x
+                 join almacen.movimientos m on m.origen = 'colada-mapri:alm_mov:' || (x->>'id')) movs
+    from jsonb_array_elements(coalesce(c->'pusados'->'ev', '[]')) e
+   where e->>'t' in ('cuenta', 'clasif', 'envio', 'recep', 'chat', 'saca', 'pesa');
+  with q as (
+    insert into almacen.usados (empresa_id, fecha, tipo, datos, movimientos, origen, creado, creado_por)
+    select v_emp, r.fecha, r.tipo, r.datos, r.movs, 'colada-mapri:pusados:' || r.vieja,
+           coalesce(to_timestamp((r.e->>'ts')::numeric / 1000), r.fecha), null from r_pu r
+    on conflict (origen) where origen is not null do update set fecha = excluded.fecha, tipo = excluded.tipo, datos = excluded.datos, movimientos = excluded.movimientos
+      where (almacen.usados.fecha, almacen.usados.tipo, almacen.usados.datos, almacen.usados.movimientos) is distinct from (excluded.fecha, excluded.tipo, excluded.datos, excluded.movimientos)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 24, case when nuevo then 'Pistones usados: apuntes nuevos' else 'Pistones usados: apuntes cambiados' end, count(*), null from q group by nuevo;
+  update almacen.usados u set movimientos = '{}' where u.empresa_id = v_emp and u.origen like 'colada-mapri:pusados:%'
+     and not exists (select 1 from r_pu r where 'colada-mapri:pusados:' || r.vieja = u.origen);
+  with b as (delete from almacen.usados u where u.empresa_id = v_emp and u.origen like 'colada-mapri:pusados:%'
+               and not exists (select 1 from r_pu r where 'colada-mapri:pusados:' || r.vieja = u.origen) returning 1)
+  insert into r_resumen select 25, 'Pistones usados: apuntes quitados (borrados en la vieja)', count(*), null from b;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

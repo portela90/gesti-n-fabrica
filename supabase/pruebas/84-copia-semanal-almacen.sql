@@ -26,7 +26,13 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "maquinas": [{"id": "F1", "cod": "F1", "nave": "Nave 1"}, {"id": "F2", "cod": "F2", "nave": "Nave 2", "notas": "de prueba"}],
   "operarios": [{"id": "op-0", "nom": null, "num": "37"}, {"id": "op-1", "nom": "Pepe Inventado", "num": "40"}],
   "gest": {"lista": [{"id": "gst1", "n": "Gestor Uno"}], "sem": {"2026-11-09": {"Mañana": ["gst1"], "Tarde": [], "Noche": []}}, "dia": {}},
-  "dot": {"n1": {"pist-80": 2, "guante": 50}, "n2": {"pist-80": 0}}
+  "dot": {"n1": {"pist-80": 2, "guante": 50}, "n2": {"pist-80": 0}},
+  "ajustes": {"taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
+  "pusados": {"ev": [
+    {"id": "pu1", "t": "cuenta", "f": "2026-10-01", "ts": 1790000000000, "b": {"Z1": {"Ø 80": 2}, "Z2": {"Ø 80": 1}, "R": {}, "M": {}, "C": {}}},
+    {"id": "pu2", "t": "saca", "f": "2026-10-06", "ts": 1790000000001, "nv": "N2", "d": "Ø 80", "n": 1, "maq": "F2"},
+    {"id": "pu3", "t": "recep", "f": "2026-10-07", "ts": 1790000000002, "ok": {"Ø 90": 1}, "como": {"Ø 90": "Ø 80"}, "alm": "gen", "movs": [{"id": "m2"}]}
+  ]}
 }$j$);
 insert into public.docs values ('alm_mov', '2026-10', $j${"items": [
   {"id": "m1", "f": "2026-10-01", "ts": 1790000000000, "tipo": "entrada", "alm": "gen", "art": "pist-80", "cant": 10, "prov": "taller-x", "alb": "A-1", "ped": "2026-09-28"},
@@ -35,6 +41,12 @@ insert into public.docs values ('alm_mov', '2026-10', $j${"items": [
   {"id": "m4", "f": "2026-10-04", "tipo": "salida", "alm": "n1", "art": "pist-80", "cant": 1, "maq": "F1", "nave": "Nave 1A", "resp": "KEPA", "gest": "gst1", "u": "Mañana"},
   {"id": "m5", "f": "2026-10-05", "tipo": "salida", "alm": "gen", "art": "guante", "cant": 20, "maqs": ["F1", "F2", "F99"], "nave": "Nave 2", "inc": "inc1", "motivo": "Rotura"}
 ]}$j$);
+insert into public.docs values ('alm_pist', '2026', $j${"items": [
+  {"id": "p1", "f": "2026-10-04", "ts": 1790000000003, "maq": "F1", "diam": "Ø 80", "cant": 1, "motivo": "DESGASTE", "dest": "ZONA DE PISTONES USADOS",
+   "resp": "KEPA", "gest": "gst1", "u": "Mañana", "movId": "m4", "sap": {"f": "2026-10-05", "ts": 1, "por": "X"}},
+  {"id": "p2", "f": "2026-10-05", "ts": 1790000000004, "maq": "F99", "diam": "Ø 80", "cant": 1, "motivo": "ROTURA", "dest": "DESECHADO", "movId": "m5"}
+]}$j$);
+insert into public.docs values ('alm_inc', 'lista', $j${"items": [{"id": "i1", "lin": [{"k": "a", "art": "guante", "movId": "m5", "sap": {"f": "2026-10-09"}}]}]}$j$);
 insert into public.docs values ('alm_mov', '2026-11', $j${"items": [
   {"id": "m6", "f": "2026-11-01", "tipo": "ajuste", "alm": "gen", "art": "guante", "cant": -5, "contado": 175, "teorico": 180, "motivo": "Recuento"},
   {"id": "m7", "f": "2026-11-02", "tipo": "salida", "alm": "gen", "art": "no-existe", "cant": 1}
@@ -82,6 +94,17 @@ begin
   perform pruebas.ok((select count(*) from vieja_stock v full join nueva_stock n using (art, alm) where v.cant is distinct from n.cant) = 0, 'stock igual que en la vieja');
   perform pruebas.ok((select cuantos from r_resumen where orden = 10) = 1, 'aviso del artículo que no está');
   perform pruebas.ok((select detalle from r_resumen where orden = 11) = 'F99', 'aviso de la máquina que no está');
+  perform pruebas.ok((select count(*) from almacen.pistones where empresa_id = e) = 1, 'pistones: el de la máquina que no está, no');
+  perform pruebas.ok((select destino = 'zona' and quien_texto = 'KEPA' and relevo = 'Mañana' and gestor_id is not null and movimiento_id is not null
+                        from almacen.pistones where origen = 'colada-mapri:alm_pist:p1'), 'cambio de pistón con su salida, destino y quién');
+  perform pruebas.ok((select count(*) from almacen.sap where empresa_id = e) = 2, 'marcas de SAP: del cambio y de la pérdida');
+  perform pruebas.ok((select count(*) from almacen.usados where empresa_id = e) = 3, 'zona de usados: los tres apuntes');
+  perform pruebas.ok((select (datos->'zonas'->(select id::text from nucleo.centros where empresa_id = e and nombre = 'NAVE 2')->>'Ø 80')::int = 1
+                        from almacen.usados where tipo = 'cuenta'), 'recuento por nave');
+  perform pruebas.ok((select datos->>'maquina' is not null from almacen.usados where tipo = 'saca'), 'sacado del eje con su máquina');
+  perform pruebas.ok((select cardinality(movimientos) = 1 from almacen.usados where tipo = 'recep'), 'recepción con su entrada');
+  perform pruebas.ok((select valor->'rebaje'->'Ø 90'->>0 = 'Ø 80' and valor->>'taller' is not null from nucleo.ajustes where empresa_id = e and clave = 'pistones'), 'ajuste de pistones');
+  perform pruebas.ok((select valor->>'ultimo' = '2026-10-03' from nucleo.ajustes where empresa_id = e and clave = 'informe_pistones'), 'informe diario');
 end $$;
 
 -- otra vez, con un cambio y un movimiento borrado en la vieja
