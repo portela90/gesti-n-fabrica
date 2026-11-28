@@ -1,5 +1,5 @@
 -- Copia del Almacén de la app vieja a la nueva (Fase 3, trozos 1 y 2; decidido por Cristian el 22/11). SIN DATOS: lee la vieja
--- (public.docs, colecciones alm_cat, alm_mov, alm_pist y alm_inc, en este mismo Supabase) y escribe en nucleo.* y almacen.*. No toca la vieja.
+-- (public.docs, colecciones alm_cat, alm_mov, alm_pist, alm_inc, alm_ejes y alm_rep, en este mismo Supabase) y escribe en nucleo.* y almacen.*. No toca la vieja.
 -- Se puede repetir (cada semana y el día del cambio): lo ya copiado se reconoce por almacen.equivalencias y movimientos.origen.
 -- Reglas:
 --  · La vieja manda en artículos, fichas, precios, dotación, proveedores, almacenes y máquinas (en paralelo solo se apunta en la vieja).
@@ -348,6 +348,129 @@ begin
   with b as (delete from almacen.usados u where u.empresa_id = v_emp and u.origen like 'colada-mapri:pusados:%'
                and not exists (select 1 from r_pu r where 'colada-mapri:pusados:' || r.vieja = u.origen) returning 1)
   insert into r_resumen select 25, 'Pistones usados: apuntes quitados (borrados en la vieja)', count(*), null from b;
+
+  -- =====================================================================================
+  -- EJES (trozo 2b, 28/11): modelos, ejes, reparaciones, cuarentena y ajuste «ejes»
+  -- =====================================================================================
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'almacen', 'ejes', jsonb_strip_nulls(jsonb_build_object(
+    'motivos_cuarentena', '["ROTURA", "PISTÓN AGARROTADO"]'::jsonb, 'agarrotado', 'PISTÓN AGARROTADO',
+    'motivos_manual', '["ROTURA", "PISTÓN AGARROTADO", "POSTIZO ROTO", "FUGA DE AGUA"]'::jsonb,
+    'agarr_base', c->'ejeStat'->'agarr', 'revision_desde', c->'revEjes'->>'desde')))
+  on conflict (empresa_id, centro_id, modulo, clave) do update
+    set valor = nucleo.ajustes.valor || jsonb_strip_nulls(jsonb_build_object('agarr_base', c->'ejeStat'->'agarr', 'revision_desde', c->'revEjes'->>'desde'));
+
+  -- inyectoras de un modelo: «F62-15-16-10-34» = F62, F15, F16, F10 y F34
+  drop table if exists r_mod; create temp table r_mod on commit drop as
+  select m->>'id' vieja, m,
+         array(select x.id from unnest(string_to_array(regexp_replace(coalesce(m->>'iny', ''), '\s', '', 'g'), '-')) with ordinality t(p, o)
+                 join nucleo.activos x on x.empresa_id = v_emp
+                  and x.codigo = case when t.p ~ '^\d+$' then substring(split_part(regexp_replace(coalesce(m->>'iny', ''), '\s', '', 'g'), '-', 1) from '^[A-Za-z]*') || t.p else t.p end) iny
+    from jsonb_array_elements(coalesce(c->'modelos', '[]')) m;
+  insert into almacen.eje_modelos (empresa_id, codigo, referencia, largo, rosca, diametro_piston, inyectoras, minimo, precio_reparacion, geometria, revisiones, documentos, notas, origen)
+  select v_emp, r.m->>'cod', nullif(r.m->>'ref', ''), nullif(r.m->>'long', ''), nullif(r.m->>'rosca', ''), nullif(r.m->>'diamP', ''), r.iny,
+         nullif(r.m->>'min', '')::numeric::int, nullif(r.m->>'precioRep', '')::numeric,
+         case when jsonb_typeof(r.m->'geo') = 'object' then r.m->'geo' else '{}' end, case when jsonb_typeof(r.m->'revs') = 'array' then r.m->'revs' else '[]' end,
+         case when jsonb_typeof(r.m->'docs') = 'array' then r.m->'docs' else '[]' end, nullif(r.m->>'notas', ''), 'colada-mapri:modelo:' || r.vieja
+    from r_mod r
+  on conflict (origen) where origen is not null do update set codigo = excluded.codigo, referencia = excluded.referencia, largo = excluded.largo, rosca = excluded.rosca,
+    diametro_piston = excluded.diametro_piston, inyectoras = excluded.inyectoras, minimo = excluded.minimo, precio_reparacion = excluded.precio_reparacion,
+    geometria = excluded.geometria, revisiones = excluded.revisiones, documentos = excluded.documentos, notas = excluded.notas, actualizado = now()
+    where (almacen.eje_modelos.codigo, almacen.eje_modelos.referencia, almacen.eje_modelos.largo, almacen.eje_modelos.rosca, almacen.eje_modelos.diametro_piston,
+           almacen.eje_modelos.inyectoras, almacen.eje_modelos.minimo, almacen.eje_modelos.precio_reparacion, almacen.eje_modelos.geometria, almacen.eje_modelos.revisiones,
+           almacen.eje_modelos.documentos, almacen.eje_modelos.notas)
+      is distinct from (excluded.codigo, excluded.referencia, excluded.largo, excluded.rosca, excluded.diametro_piston, excluded.inyectoras, excluded.minimo,
+           excluded.precio_reparacion, excluded.geometria, excluded.revisiones, excluded.documentos, excluded.notas);
+  get diagnostics n = row_count; insert into r_resumen values (30, 'Modelos de eje nuevos o cambiados', n, null);
+
+  -- ejes
+  drop table if exists r_eje; create temp table r_eje on commit drop as
+  select d.id vieja, d.data e, (select id from almacen.eje_modelos y where y.empresa_id = v_emp and y.codigo = d.data->>'mod') modelo,
+         (select x.id from nucleo.activos x where x.empresa_id = v_emp and x.codigo = d.data->>'maq') maquina
+    from public.docs d where d.col = 'alm_ejes';
+  insert into r_resumen select 31, 'Aviso: ejes de un modelo que no está (no se copian)', count(*), string_agg(e->>'cod', ', ') from r_eje where modelo is null;
+  with q as (
+    insert into almacen.ejes (empresa_id, modelo_id, numero, codigo, estado, maquina_id, maquina_desde, marcado, contado, revisado, alta, obs, origen, extra)
+    select v_emp, r.modelo, coalesce((r.e->>'num')::numeric::int, 0), r.e->>'cod',
+           case when r.e->>'estado' in ('planta', 'preparado', 'reparacion', 'devuelto', 'revisar', 'baja') then r.e->>'estado'
+                when r.e ? 'baja' then 'baja' else 'planta' end,
+           case when coalesce(r.e->>'estado', 'planta') = 'planta' then r.maquina end,
+           case when coalesce(r.e->>'estado', 'planta') = 'planta' and r.maquina is not null and r.e->>'maqF' ~ '^\d{4}-\d{2}-\d{2}' then left(r.e->>'maqF', 10)::date end,
+           coalesce((r.e->>'marcado')::boolean, false), case when r.e->>'cont' ~ '^\d{4}-\d{2}-\d{2}' then left(r.e->>'cont', 10)::date end,
+           case when r.e->>'rev' ~ '^\d{4}-\d{2}-\d{2}' then (r.e->>'rev')::timestamptz end,
+           case when r.e->>'alta' ~ '^\d{4}-\d{2}-\d{2}' then left(r.e->>'alta', 10)::date end, nullif(left(r.e->>'obs', 1000), ''),
+           'colada-mapri:eje:' || r.vieja, jsonb_strip_nulls(jsonb_build_object('baja', r.e->>'baja'))
+      from r_eje r where r.modelo is not null
+    on conflict (origen) where origen is not null do update set modelo_id = excluded.modelo_id, numero = excluded.numero, codigo = excluded.codigo, estado = excluded.estado,
+      maquina_id = excluded.maquina_id, maquina_desde = excluded.maquina_desde, marcado = excluded.marcado, contado = excluded.contado, revisado = excluded.revisado,
+      alta = excluded.alta, obs = excluded.obs, extra = excluded.extra
+      where (almacen.ejes.modelo_id, almacen.ejes.numero, almacen.ejes.codigo, almacen.ejes.estado, almacen.ejes.maquina_id, almacen.ejes.maquina_desde, almacen.ejes.marcado,
+             almacen.ejes.contado, almacen.ejes.revisado, almacen.ejes.alta, almacen.ejes.obs, almacen.ejes.extra)
+        is distinct from (excluded.modelo_id, excluded.numero, excluded.codigo, excluded.estado, excluded.maquina_id, excluded.maquina_desde, excluded.marcado,
+             excluded.contado, excluded.revisado, excluded.alta, excluded.obs, excluded.extra)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 32, case when nuevo then 'Ejes nuevos' else 'Ejes cambiados' end, count(*), null from q group by nuevo;
+
+  -- cuarentena: las abiertas (ejePend), las recuperadas en planta (ejeRecup), las que no había que reparar (ejeSinRep) y las que se prepararon
+  drop table if exists r_cua; create temp table r_cua on commit drop as
+  select p->>'id' vieja, p, s.resuelta, s.res_en
+    from (select p, null::text resuelta, null::date res_en from jsonb_array_elements(coalesce(c->'ejePend', '[]')) p
+          union all select p, 'recuperado', (p->>'f')::date from jsonb_array_elements(coalesce(c->'ejeRecup', '[]')) p
+          union all select p, 'sin_reparar', (p->>'f')::date from jsonb_array_elements(coalesce(c->'ejeSinRep', '[]')) p) s(p, resuelta, res_en);
+  insert into r_cua
+  select r.i->>'pend', jsonb_build_object('id', r.i->>'pend', 'f', r.i->>'alta', 'maq', r.i->>'maq', 'pist', r.i->>'pendPist'), 'preparado', (r.i->>'alta')::date
+    from public.docs d, jsonb_array_elements(d.data->'items') r(i)
+   where d.col = 'alm_rep' and coalesce(r.i->>'pend', '') <> '' and not exists (select 1 from r_cua x where x.vieja = r.i->>'pend');
+  insert into almacen.eje_cuarentena (empresa_id, fecha, maquina_id, modelos, piston_id, diametro, motivo, nota, manual, resuelta, resuelta_en, origen, creado_por)
+  select v_emp, coalesce(nullif(r.p->>'fPist', '')::date, nullif(r.p->>'f', '')::date, current_date),
+         (select x.id from nucleo.activos x where x.empresa_id = v_emp and x.codigo = r.p->>'maq'),
+         array(select y.id from jsonb_array_elements_text(case when jsonb_typeof(r.p->'mods') = 'array' then r.p->'mods' else '[]' end) mc
+                 join almacen.eje_modelos y on y.empresa_id = v_emp and y.codigo = mc),
+         (select x.id from almacen.pistones x where x.origen = 'colada-mapri:alm_pist:' || (r.p->>'pist')),
+         nullif(r.p->>'diam', ''), nullif(r.p->>'motivo', ''), nullif(left(r.p->>'nota', 500), ''), coalesce((r.p->>'manual')::boolean, false),
+         r.resuelta, r.res_en, 'colada-mapri:ejepend:' || r.vieja, null
+    from r_cua r where r.vieja is not null
+  on conflict (origen) where origen is not null do update set fecha = excluded.fecha, maquina_id = excluded.maquina_id, modelos = excluded.modelos,
+    piston_id = excluded.piston_id, diametro = excluded.diametro, motivo = coalesce(excluded.motivo, almacen.eje_cuarentena.motivo), nota = excluded.nota,
+    manual = excluded.manual, resuelta = excluded.resuelta, resuelta_en = excluded.resuelta_en;
+  delete from almacen.eje_cuarentena q where q.empresa_id = v_emp and q.origen like 'colada-mapri:ejepend:%'
+     and not exists (select 1 from r_cua r where 'colada-mapri:ejepend:' || r.vieja = q.origen);
+
+  -- reparaciones
+  with q as (
+    insert into almacen.eje_reparaciones (empresa_id, eje_id, maquina_id, alta, desperfecto, enviado, llegado, recibido, albaran, importe, resultado, nook, devuelto, obs,
+                                          traer, a_pedir, recuperado, recuento, cuarentena_id, origen, extra, creado, creado_por)
+    select v_emp, e.id, (select x.id from nucleo.activos x where x.empresa_id = v_emp and x.codigo = r.i->>'maq'),
+           coalesce(nullif(r.i->>'alta', '')::date, nullif(r.i->>'env', '')::date, current_date), nullif(left(r.i->>'desp', 300), ''),
+           nullif(r.i->>'env', '')::date, nullif(r.i->>'lleg', '')::date, nullif(r.i->>'rec', '')::date, nullif(left(r.i->>'alb', 80), ''), nullif(r.i->>'imp', '')::numeric,
+           case when r.i->>'res' in ('ok', 'anulada', 'cerrada') then r.i->>'res' end, coalesce((r.i->>'nook')::boolean, false), nullif(r.i->>'dev', '')::date,
+           nullif(left(r.i->>'obs', 1000), ''), nullif(r.i->>'traer', '')::date, coalesce(r.i->>'apedir', '') <> '', coalesce((r.i->>'recup')::boolean, false),
+           coalesce((r.i->>'recuento')::boolean, false),
+           (select q.id from almacen.eje_cuarentena q where q.origen = 'colada-mapri:ejepend:' || (r.i->>'pend')),
+           'colada-mapri:rep:' || (r.i->>'id'), jsonb_strip_nulls(jsonb_build_object('apuntado_por', r.i->>'por', 'a_pedir_desde', r.i->>'apedir')),
+           coalesce(to_timestamp((r.i->>'ts')::numeric / 1000), now()), null
+      from public.docs d, jsonb_array_elements(d.data->'items') r(i)
+      join almacen.ejes e on e.empresa_id = v_emp and e.codigo = r.i->>'eje'
+     where d.col = 'alm_rep'
+    on conflict (origen) where origen is not null do update set eje_id = excluded.eje_id, maquina_id = excluded.maquina_id, alta = excluded.alta, desperfecto = excluded.desperfecto,
+      enviado = excluded.enviado, llegado = excluded.llegado, recibido = excluded.recibido, albaran = excluded.albaran, importe = excluded.importe, resultado = excluded.resultado,
+      nook = excluded.nook, devuelto = excluded.devuelto, obs = excluded.obs, traer = excluded.traer, a_pedir = excluded.a_pedir, recuperado = excluded.recuperado,
+      recuento = excluded.recuento, cuarentena_id = excluded.cuarentena_id, extra = excluded.extra
+      where (almacen.eje_reparaciones.eje_id, almacen.eje_reparaciones.maquina_id, almacen.eje_reparaciones.alta, almacen.eje_reparaciones.desperfecto,
+             almacen.eje_reparaciones.enviado, almacen.eje_reparaciones.llegado, almacen.eje_reparaciones.recibido, almacen.eje_reparaciones.albaran,
+             almacen.eje_reparaciones.importe, almacen.eje_reparaciones.resultado, almacen.eje_reparaciones.nook, almacen.eje_reparaciones.devuelto,
+             almacen.eje_reparaciones.obs, almacen.eje_reparaciones.traer, almacen.eje_reparaciones.a_pedir, almacen.eje_reparaciones.recuperado,
+             almacen.eje_reparaciones.recuento, almacen.eje_reparaciones.cuarentena_id, almacen.eje_reparaciones.extra)
+        is distinct from (excluded.eje_id, excluded.maquina_id, excluded.alta, excluded.desperfecto, excluded.enviado, excluded.llegado, excluded.recibido,
+             excluded.albaran, excluded.importe, excluded.resultado, excluded.nook, excluded.devuelto, excluded.obs, excluded.traer, excluded.a_pedir,
+             excluded.recuperado, excluded.recuento, excluded.cuarentena_id, excluded.extra)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 33, case when nuevo then 'Reparaciones de ejes nuevas' else 'Reparaciones de ejes cambiadas' end, count(*), null from q group by nuevo;
+  update almacen.eje_cuarentena q set reparacion_id = r.id from almacen.eje_reparaciones r
+   where r.cuarentena_id = q.id and q.empresa_id = v_emp and q.reparacion_id is distinct from r.id;
+  delete from almacen.eje_reparaciones x where x.empresa_id = v_emp and x.origen like 'colada-mapri:rep:%'
+     and not exists (select 1 from public.docs d, jsonb_array_elements(d.data->'items') i where d.col = 'alm_rep' and 'colada-mapri:rep:' || (i->>'id') = x.origen);
+  delete from almacen.ejes x where x.empresa_id = v_emp and x.origen like 'colada-mapri:eje:%' and not exists (select 1 from r_eje r where 'colada-mapri:eje:' || r.vieja = x.origen);
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

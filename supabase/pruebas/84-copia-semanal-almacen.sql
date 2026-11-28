@@ -27,6 +27,10 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "operarios": [{"id": "op-0", "nom": null, "num": "37"}, {"id": "op-1", "nom": "Pepe Inventado", "num": "40"}],
   "gest": {"lista": [{"id": "gst1", "n": "Gestor Uno"}], "sem": {"2026-11-09": {"Mañana": ["gst1"], "Tarde": [], "Noche": []}}, "dia": {}},
   "dot": {"n1": {"pist-80": 2, "guante": 50}, "n2": {"pist-80": 0}},
+  "modelos": [{"id": "m-1", "cod": "2.1.A", "ref": "MODELO X", "iny": "F1-2", "min": 2, "precioRep": 200}],
+  "ejePend": [{"id": "pd1", "f": "2026-10-20", "maq": "F1", "mods": ["2.1.A"], "pist": "p1", "diam": "Ø 80", "motivo": "ROTURA"}],
+  "ejeRecup": [{"id": "pd2", "f": "2026-10-21", "fPist": "2026-10-19", "maq": "F2", "mods": ["2.1.A"], "motivo": "PISTÓN AGARROTADO"}],
+  "ejeStat": {"agarr": {"rec": 3, "rep": 1}}, "revEjes": {"desde": "2026-10-01"},
   "ajustes": {"taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
   "pusados": {"ev": [
     {"id": "pu1", "t": "cuenta", "f": "2026-10-01", "ts": 1790000000000, "b": {"Z1": {"Ø 80": 2}, "Z2": {"Ø 80": 1}, "R": {}, "M": {}, "C": {}}},
@@ -46,6 +50,11 @@ insert into public.docs values ('alm_pist', '2026', $j${"items": [
    "resp": "KEPA", "gest": "gst1", "u": "Mañana", "movId": "m4", "sap": {"f": "2026-10-05", "ts": 1, "por": "X"}},
   {"id": "p2", "f": "2026-10-05", "ts": 1790000000004, "maq": "F99", "diam": "Ø 80", "cant": 1, "motivo": "ROTURA", "dest": "DESECHADO", "movId": "m5"}
 ]}$j$);
+insert into public.docs values ('alm_ejes', 'e-2.1.A-1', '{"cod": "2.1.A-1", "mod": "2.1.A", "num": 1, "estado": "planta", "maq": "F1", "maqF": "2026-10-01", "marcado": true}');
+insert into public.docs values ('alm_ejes', 'e-2.1.A-2', '{"cod": "2.1.A-2", "mod": "2.1.A", "num": 2, "estado": "reparacion", "marcado": false}');
+insert into public.docs values ('alm_ejes', 'e-9.9.Z-1', '{"cod": "9.9.Z-1", "mod": "9.9.Z", "num": 1, "estado": "planta"}');
+insert into public.docs values ('alm_rep', '2026', $j${"items": [{"id": "r1", "eje": "2.1.A-2", "alta": "2026-10-10", "desp": "ROSCA ROTA", "env": "2026-10-11", "maq": "F2", "pend": "pd3", "traer": "2026-10-25"},
+  {"id": "r2", "eje": "2.1.A-1", "alta": "2026-09-01", "desp": "FUGA", "env": "2026-09-02", "rec": "2026-09-20", "res": "ok", "alb": "123A26"}]}$j$);
 insert into public.docs values ('alm_inc', 'lista', $j${"items": [{"id": "i1", "lin": [{"k": "a", "art": "guante", "movId": "m5", "sap": {"f": "2026-10-09"}}]}]}$j$);
 insert into public.docs values ('alm_mov', '2026-11', $j${"items": [
   {"id": "m6", "f": "2026-11-01", "tipo": "ajuste", "alm": "gen", "art": "guante", "cant": -5, "contado": 175, "teorico": 180, "motivo": "Recuento"},
@@ -105,6 +114,16 @@ begin
   perform pruebas.ok((select cardinality(movimientos) = 1 from almacen.usados where tipo = 'recep'), 'recepción con su entrada');
   perform pruebas.ok((select valor->'rebaje'->'Ø 90'->>0 = 'Ø 80' and valor->>'taller' is not null from nucleo.ajustes where empresa_id = e and clave = 'pistones'), 'ajuste de pistones');
   perform pruebas.ok((select valor->>'ultimo' = '2026-10-03' from nucleo.ajustes where empresa_id = e and clave = 'informe_pistones'), 'informe diario');
+  perform pruebas.ok((select cardinality(inyectoras) = 2 and minimo = 2 from almacen.eje_modelos where empresa_id = e), 'modelo de eje con sus dos inyectoras (F1-2)');
+  perform pruebas.ok((select count(*) from almacen.ejes where empresa_id = e) = 2, 'ejes (el de un modelo que no está, no)');
+  perform pruebas.ok((select maquina_id is not null and marcado from almacen.ejes where codigo = '2.1.A-1'), 'puesto en la F1 y grabado');
+  perform pruebas.ok((select count(*) from almacen.eje_reparaciones where empresa_id = e) = 2, 'sus reparaciones');
+  perform pruebas.ok((select resultado is null and traer = '2026-10-25' and cuarentena_id is not null from almacen.eje_reparaciones where desperfecto = 'ROSCA ROTA'),
+                     'la abierta, pedida al taller y unida a su cuarentena');
+  perform pruebas.ok((select count(*) filter (where resuelta is null) = 1 and count(*) filter (where resuelta = 'recuperado') = 1
+                        and count(*) filter (where resuelta = 'preparado') = 1 from almacen.eje_cuarentena where empresa_id = e), 'cuarentena: abierta, recuperada y preparada');
+  perform pruebas.ok((select piston_id is not null from almacen.eje_cuarentena where origen = 'colada-mapri:ejepend:pd1'), 'unida a su cambio de pistón');
+  perform pruebas.ok((select valor->'agarr_base'->>'rec' = '3' and valor->>'revision_desde' = '2026-10-01' from nucleo.ajustes where empresa_id = e and clave = 'ejes'), 'ajuste de ejes');
 end $$;
 
 -- otra vez, con un cambio y un movimiento borrado en la vieja
