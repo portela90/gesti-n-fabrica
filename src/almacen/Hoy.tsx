@@ -7,6 +7,8 @@ import { alm, avisa, cantPedir, enEnvases, fCorta, fmt, hoy, llegaEl, MESES, niv
 import { paraBajar, prevision } from './reponer';
 import { FormMovimiento, type Inicial } from './Movimientos';
 import { usePistones } from './Pistones';
+import { useEjes } from './Ejes';
+import { avisosEjes } from './ejes';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
 interface Aviso { clave: string; nivel: 'bad' | 'warn' | 'info'; texto: string; detalle?: string; boton: string; accion: () => void }
@@ -23,6 +25,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const [notas, setNotas] = useState(0);
   const apunta = puede('almacen.movimiento.apuntar');
   const { P } = usePistones(c);
+  const { D: DE } = useEjes(c);
   useEffect(() => {
     if (!apunta) return;
     alm().from('notas').select('id').eq('empresa_id', empresa!.id).then(({ data }) => setNotas((data ?? []).length));
@@ -59,6 +62,15 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
     const E = estadoUsados(c, P);
     if (E) urgeRecuperar(c, P, E).forEach((u) => avisos.push({ clave: 'urge-' + u.d, nivel: 'bad', texto: `Urge recuperar: falta ${u.d} y hay usados de ${u.fuentes.map((f) => f.d).join(', ')}`,
       boton: 'Pistones', accion: () => ir('/m/almacen/pistones') }));
+  }
+  // ejes: cuarentena sin número, preparados sin enviar, llegados por revisar, pedir al taller, pedidos con retraso
+  if (DE) {
+    const A = avisosEjes(DE), ir_ = () => ir('/m/almacen/ejes');
+    if (A.sinNumero) avisos.push({ clave: 'ejes-cuar', nivel: 'bad', texto: `${A.sinNumero} eje${A.sinNumero > 1 ? 's' : ''} en cuarentena sin número`, boton: 'Ejes', accion: ir_ });
+    if (A.pedir) avisos.push({ clave: 'ejes-pedir', nivel: A.bajo ? 'bad' : 'warn', texto: `Pedir ${A.pedir} eje${A.pedir > 1 ? 's' : ''} al taller`, boton: 'Ejes', accion: ir_ });
+    if (A.preparados) avisos.push({ clave: 'ejes-prep', nivel: 'warn', texto: `${A.preparados} eje${A.preparados > 1 ? 's' : ''} preparado${A.preparados > 1 ? 's' : ''} sin enviar`, boton: 'Ejes', accion: ir_ });
+    if (A.revisar) avisos.push({ clave: 'ejes-rev', nivel: 'warn', texto: `${A.revisar} eje${A.revisar > 1 ? 's' : ''} llegado${A.revisar > 1 ? 's' : ''} del taller por revisar`, boton: 'Ejes', accion: ir_ });
+    if (A.retrasados) avisos.push({ clave: 'ejes-retr', nivel: 'warn', texto: `${A.retrasados} eje${A.retrasados > 1 ? 's' : ''} pedido${A.retrasados > 1 ? 's' : ''} al taller con retraso`, boton: 'Ejes', accion: ir_ });
   }
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);

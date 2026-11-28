@@ -35,7 +35,7 @@ const tablas = () => { k = 0; return ({
   personas: [{ id: OP, empresa_id: U, nombre: 'Operario 37', baja: null }],
   ajustes: [{ empresa_id: U, modulo: 'almacen', centro_id: null, clave: 'pistones', valor: CONF },
     { empresa_id: U, modulo: 'almacen', centro_id: null, clave: 'chatarra', valor: { eur_kg_ref: 8 } }],
-  'almacen.gestores': [], 'almacen.sinonimos': [], 'almacen.notas': [], 'almacen.dotacion': [], 'almacen.bajar': [], 'almacen.precios': [],
+  'almacen.gestores': [], 'almacen.sinonimos': [], 'almacen.notas': [], 'almacen.dotacion': [], 'almacen.bajar': [], 'almacen.precios': [], 'almacen.eje_modelos': [], 'almacen.ejes': [], 'almacen.eje_reparaciones': [], 'almacen.eje_cuarentena': [],
   'almacen.fichas': [{ articulo_id: P80, empresa_id: U, atributos: { diametro: 'Ø 80' }, maquinas: [], almacen_principal_id: GEN },
     { articulo_id: P90, empresa_id: U, atributos: { diametro: 'Ø 90' }, maquinas: [], almacen_principal_id: GEN }],
   'almacen.stock': [{ empresa_id: U, articulo_id: P80, almacen_id: GEN, cantidad: 6 }, { empresa_id: U, articulo_id: P80, almacen_id: PN2, cantidad: 2 }],
@@ -84,6 +84,7 @@ test('registrar un cambio de pistón: máquina, Ø por botones (propone el últi
   await expect(v.getByLabel('De almacén')).toHaveValue(PN2);   // la F27 es de la Nave 2 y allí hay
   await v.getByRole('button', { name: 'Guardar' }).click();
   await expect(v).toBeHidden();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/apuntar_cambio_piston').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/apuntar_cambio_piston')[0]).toMatchObject({ p: { empresa: U, activo: F27, diametro: 'Ø 80', cantidad: 1, motivo: 'ROTURA', destino: 'zona',
     extra: { quien_no_se_sabe: true }, descontar: { articulo: P80, almacen: PN2 } } });
   expect(err).toEqual([]);
@@ -100,6 +101,7 @@ test('sin motivo avisa una vez; un consumo de pistón suelto se manda a «Regist
   await expect(v.getByRole('alert')).toContainText('Falta el motivo');
   await v.getByRole('button', { name: 'Guardar' }).click();
   await expect(v).toBeHidden();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/apuntar_cambio_piston').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/apuntar_cambio_piston')[0]).toMatchObject({ p: { motivo: '', descontar: { articulo: P90, almacen: GEN } } });   // sin stock: su almacén principal
   await page.goto('./#/m/almacen/apuntar');
   await page.getByRole('button', { name: 'Consumo', exact: true }).click();
@@ -124,6 +126,7 @@ test('zona de usados: retirar en dos pasos (contar y separar) y enviar al taller
   v = page.getByRole('dialog', { name: /2\/2 separar/ });
   await v.getByRole('button', { name: 'Guardar' }).click();
   await expect(v).toBeHidden();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/apuntar_usados').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/apuntar_usados')[0]).toMatchObject({ p_tipo: 'clasif', p_datos: { centro: N2, esp: { 'Ø 80': 1, 'Ø 90': 1 }, enc: { 'Ø 80': 1, 'Ø 90': 0 },
     falta: { 'Ø 90': 1 }, des: { 'Ø 80': 1 } } });
   // enviar al taller lo que está para recuperar (2 de Ø 90, rebajados a Ø 80)
@@ -141,6 +144,7 @@ test('SAP: los pendientes, marcarlos y el informe diario', async ({ page }) => {
   await page.getByRole('button', { name: /2 pistones sin pasar a SAP/ }).click();
   await page.getByRole('button', { name: 'Elegir todos' }).click();
   await page.getByRole('button', { name: /Marcar 2 como metidos en SAP/ }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/sap').length).toBeGreaterThan(0);
   expect((posts(ll, '/rest/v1/sap')[0] as unknown[]).length).toBe(2);
   await page.getByRole('button', { name: '⋯ Más' }).click();
   await page.getByRole('button', { name: 'Informe diario' }).click();
@@ -148,6 +152,7 @@ test('SAP: los pendientes, marcarlos y el informe diario', async ({ page }) => {
   await v.getByLabel('Desde').fill(antes(30));
   await expect(v.locator('.texto-pedido')).toContainText('- Ø 80 [PIST-80]: 2');
   await v.getByRole('button', { name: 'Marcar como enviado' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/guardar_ajuste').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_clave: 'informe_pistones', p_valor: { ultimo: hoy() } });
 });
 
@@ -160,6 +165,7 @@ test('ajustes de pistones: diámetros, motivos, destinos, rebaje y chatarra', as
   await s.getByLabel('€/kg').fill('7,5');
   await s.getByRole('button', { name: 'Guardar los ajustes de pistones' }).click();
   await expect(page.locator('.aviso')).toContainText('Ajustes de pistones guardados');
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/guardar_ajuste').length).toBeGreaterThan(0);
   const g = posts(ll, '/rest/v1/rpc/guardar_ajuste') as { p_clave: string; p_valor: Record<string, unknown> }[];
   expect(g[0]).toMatchObject({ p_clave: 'pistones', p_valor: { diametros: ['Ø 80', 'Ø 90', 'Ø 100'], rebaje: { 'Ø 100': ['Ø 90'], 'Ø 90': ['Ø 80'] } } });
   expect(g[1]).toMatchObject({ p_clave: 'chatarra', p_valor: { eur_kg_ref: 7.5 } });

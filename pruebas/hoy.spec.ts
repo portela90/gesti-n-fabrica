@@ -69,6 +69,7 @@ test('hoy del equipo: un trabajo hecho no se reparte; crear uno para otra person
   await page.getByRole('button', { name: '+ Trabajo' }).click();
   await page.getByLabel('Para quién').selectOption({ label: 'Marta Prueba' });
   await page.locator('.fila', { hasText: 'Cambiar taladrina' }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/crear_trabajo'))).toBe(true);
   expect(sim.find((l) => l.ruta.includes('/rpc/crear_trabajo'))!.cuerpo).toMatchObject({ p_tarea: 'h1', p_para: [MARTA] });
   await expect(page.getByRole('dialog', { name: 'Cambiar taladrina' })).toBeVisible();
 });

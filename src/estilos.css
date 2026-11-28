@@ -680,3 +680,6 @@ div.fila { cursor: default; }
 .aviso-suelto.aviso-warn { box-shadow: inset 4px 0 0 #d97706; }
 .dentro-plegable { padding: 12px 14px; }
 .tabla-inventario th, .tabla-inventario td:first-child { white-space: nowrap; }
+.fila-recibir { padding: 4px 0; border-bottom: 1px solid var(--linea); }
+.fila-recibir input:not([type]) { width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--linea); margin: 0 0 6px; }
+.fila.aviso-bad { box-shadow: inset 4px 0 0 var(--mal); } .fila.aviso-warn { box-shadow: inset 4px 0 0 #d97706; }

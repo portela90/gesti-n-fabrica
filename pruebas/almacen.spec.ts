@@ -55,7 +55,8 @@ const tablas = () => ({
   'almacen.bajar': [],
   ajustes: [{ empresa_id: U, modulo: 'almacen', centro_id: null, clave: 'gestores_relevo',
     valor: { rotacion: { 'Mañana': 'Noche', 'Noche': 'Tarde', 'Tarde': 'Mañana' }, semanas: { '2026-11-09': { 'Mañana': [GEST], 'Tarde': [], 'Noche': [] } }, dias: {} } }],
-  'almacen.precios': [],
+  'almacen.precios': [], 'almacen.pistones': [], 'almacen.sap': [], 'almacen.usados': [],
+  'almacen.eje_modelos': [], 'almacen.ejes': [], 'almacen.eje_reparaciones': [], 'almacen.eje_cuarentena': [],
   'almacen.stock': [
     { empresa_id: U, articulo_id: GUANTE, almacen_id: GEN, cantidad: 10 }, { empresa_id: U, articulo_id: GUANTE, almacen_id: PN2, cantidad: 4 },
     { empresa_id: U, articulo_id: ACEITE, almacen_id: PN2, cantidad: 30 }, { empresa_id: U, articulo_id: TRAPO, almacen_id: GEN, cantidad: 12 },
@@ -92,6 +93,7 @@ test('stock: pedidos en curso, para pedir (y marcarlo), existencias y la ficha d
   await expect(pedir.locator('.fila', { hasText: 'Guantes de nitrilo' })).toContainText('Mín 20');   // hay 14 < 20: crítico
   await expect(pedir.locator('.chapa')).toHaveText('Crítico');
   await pedir.getByRole('button', { name: /Marcar pedido/ }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/marcar_pedido').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/marcar_pedido')[0]).toMatchObject({ p_articulo: GUANTE });
   await expect(page.getByText('Pedidos en curso (2)')).toBeVisible();
   await expect(enCurso.locator('.fila', { hasText: 'Guantes de nitrilo' })).toBeVisible();
@@ -107,6 +109,7 @@ test('stock: pedidos en curso, para pedir (y marcarlo), existencias y la ficha d
   await expect(f.getByLabel(/^Cantidad/)).toHaveValue('200');
   await f.getByRole('button', { name: 'Guardar' }).click();
   await expect(f).toBeHidden();
+  await expect.poll(() => posts(ll, '/rest/v1/movimientos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/movimientos')[0]).toMatchObject({ tipo: 'entrada', articulo_id: ACEITE, almacen_id: GEN, cantidad: 200, proveedor_id: PROV, creado_por: USUARIO.id });
   expect(err).toEqual([]);
 });
@@ -127,6 +130,7 @@ test('consumo a mano: máquina, nave, quién se lo lleva y gestor; avisa una vez
   expect(posts(ll, '/rest/v1/movimientos')).toHaveLength(0);
   await f.getByRole('button', { name: 'Guardar de todas formas' }).click();
   await expect(f).toBeHidden();
+  await expect.poll(() => posts(ll, '/rest/v1/movimientos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/movimientos')[0]).toMatchObject({ tipo: 'salida', articulo_id: GUANTE, almacen_id: PN2, cantidad: 6, activos: [F27], centro_id: N2, persona_id: OP37, gestor_id: GEST });
 });
 
@@ -139,6 +143,7 @@ test('consumo: «No se sabe» quién se lo lleva no avisa y se guarda; el gestor
   await f.getByLabel(/^Cantidad/).fill('1');
   await f.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(f).toBeHidden();
+  await expect.poll(() => posts(ll, '/rest/v1/movimientos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/movimientos')[0]).toMatchObject({ tipo: 'salida', persona_id: null, extra: { quien_no_se_sabe: true } });
 });
 
@@ -156,6 +161,7 @@ test('stock: un artículo «sin aviso» no sale en Para pedir pero sí en la lis
   await expect(pedir.locator('.fila', { hasText: 'Aceite' }).getByRole('button', { name: /Marcar pedido/ })).toContainText('(1 Bidón)');
   await expect(page.getByText(/Sin aviso \(no críticos\): Guantes de nitrilo/)).toBeVisible();
   await pedir.locator('.fila', { hasText: 'Aceite' }).getByRole('button', { name: 'No avisar' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/poner_aviso').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/poner_aviso')[0]).toMatchObject({ p_articulo: ACEITE, p_avisar: false });
   await page.getByRole('button', { name: /Más/ }).click();
   await page.getByRole('button', { name: /Lista de pedido/ }).click();
@@ -176,6 +182,7 @@ test('ajustes: gestores y relevos por semana (con rotación), cambio de un día 
   const v = page.getByRole('dialog', { name: new RegExp(`^${relevo} · semana del`) });
   await v.getByLabel('Gestor Uno').uncheck();
   await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/guardar_ajuste').length).toBeGreaterThan(0);
   const g = posts(ll, '/rest/v1/rpc/guardar_ajuste')[0] as { p_clave: string; p_valor: { semanas: Record<string, Record<string, string[]>> } };
   expect(g.p_clave).toBe('gestores_relevo');
   expect(Object.keys(g.p_valor.semanas)).toHaveLength(2);   // la de antes y esta
@@ -183,6 +190,7 @@ test('ajustes: gestores y relevos por semana (con rotación), cambio de un día 
   await sec.getByRole('button', { name: '+ Gestor' }).click();
   await page.getByRole('dialog', { name: 'Nuevo gestor' }).getByLabel('Quién').selectOption({ label: 'Operario 37' });
   await page.getByRole('dialog', { name: 'Nuevo gestor' }).getByRole('button', { name: 'Añadir' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/gestores').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/gestores')[0]).toMatchObject({ persona_id: OP37, empresa_id: U });
   expect(err).toEqual([]);
 });
@@ -216,6 +224,7 @@ test('apuntar escribiendo: el lector hace las tarjetas, se elige lo que no conoc
   expect(m[0]).toMatchObject({ tipo: 'salida', articulo_id: GUANTE, cantidad: 2, fecha: antes(1), activos: [F27], persona_id: OP37 });
   expect(m[1]).toMatchObject({ tipo: 'salida', articulo_id: ACEITE, cantidad: 10, almacen_id: PN2, fecha: antes(1) });
   expect(m[2]).toMatchObject({ tipo: 'entrada', articulo_id: TRAPO, cantidad: 5, almacen_id: GEN });
+  await expect.poll(() => posts(ll, '/rest/v1/sinonimos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/sinonimos')[0]).toMatchObject({ palabra: 'mopas', articulo_id: TRAPO });
   expect(err).toEqual([]);
 });
@@ -239,6 +248,7 @@ test('recuento: guarda la diferencia con lo que dice la app; inventario de un al
   await v.getByLabel('Contado de Guantes de nitrilo').fill('7');
   await expect(v.locator('tr', { hasText: 'Guantes' })).toContainText('-3');
   await v.getByRole('button', { name: 'Guardar el inventario' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/movimientos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/movimientos')[0]).toEqual([expect.objectContaining({ tipo: 'ajuste', articulo_id: GUANTE, almacen_id: GEN, cantidad: -3, contado: 7, teorico: 10, nota: 'Inventario de Almacén general' })]);
 });
 
@@ -332,6 +342,7 @@ test('reponer hoy: hoja de carga, cambiar cuánto y reponer crea el traslado (si
   await n2.getByLabel('Cuánto bajar de Guantes de nitrilo a Almacén producción N2').fill('20');   // en el general solo hay 10
   await n2.getByRole('button', { name: /Reponer marcados/ }).click();
   await expect(page.locator('.aviso')).toContainText('Faltó');
+  await expect.poll(() => posts(ll, '/rest/v1/movimientos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/movimientos')[0]).toEqual([expect.objectContaining({ tipo: 'traslado', articulo_id: GUANTE, almacen_id: GEN, destino_id: PN2, cantidad: 10, nota: 'Reposición Almacén producción N2' })]);
   expect(err).toEqual([]);
 });
@@ -341,6 +352,7 @@ test('reponer: quitar una fila y la dotación de un almacén', async ({ page }) 
   const n2 = page.getByRole('region', { name: 'Almacén producción N2' });
   await n2.getByRole('button', { name: 'Más opciones de Guantes de nitrilo' }).click();
   await n2.getByRole('button', { name: 'Quitar' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/bajar').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/bajar')[0]).toMatchObject({ almacen_id: PN2, articulo_id: GUANTE, quitado_stock: 4 });
   await expect(page.getByText('Hoy no hay nada que bajar')).toBeVisible();   // ya no sale: no se ha gastado nada desde que se quitó
   await page.getByRole('button', { name: 'Volver a mostrar' }).click();
@@ -349,6 +361,7 @@ test('reponer: quitar una fila y la dotación de un almacén', async ({ page }) 
   const v = page.getByRole('dialog', { name: 'Dotación de Almacén producción N2' });
   await v.getByLabel('Debe haber de Guantes de nitrilo').fill('8');
   await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/dotacion').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/dotacion')[0]).toEqual([expect.objectContaining({ almacen_id: PN2, articulo_id: GUANTE, cantidad: 8 })]);
 });
 
@@ -359,6 +372,7 @@ test('previsión y falta y sobra; solo lectura no cambia la dotación', async ({
   await expect(page.locator('.lista .fila', { hasText: 'Guantes de nitrilo' })).toContainText('al día');
   await page.getByRole('button', { name: 'Aplicar lo sugerido' }).click();
   await page.getByRole('dialog', { name: 'Aplicar lo sugerido' }).getByRole('button', { name: 'Aplicar' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/poner_minimos').length).toBeGreaterThan(0);
   expect(posts(ll, '/rest/v1/rpc/poner_minimos')[0]).toMatchObject({ p_empresa: U });
   await page.goto('./#/m/almacen/faltasobra');
   await expect(page.locator('.cifras-ficha')).toContainText('Faltan');
