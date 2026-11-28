@@ -355,7 +355,7 @@ function Modelos({ c, D, alCambiar }: { c: Catalogo; D: DatosEjes; alCambiar: ()
   return (
     <>
       <div className="lista">{G.map((g) => {
-        const est = g.minimo > 0 && g.planta < g.minimo ? ['Por debajo del mínimo', 'chapa mal'] : g.minimo > 0 && g.planta === g.minimo ? ['Justo en el mínimo', 'chapa pendiente'] : ['Bien', 'chapa firmado'];
+        const est = g.minimo > 0 && g.planta < g.minimo ? ['Bajo mínimo', 'chapa mal'] : g.minimo > 0 && g.planta === g.minimo ? ['En el mínimo', 'chapa pendiente'] : ['Bien', 'chapa firmado'];
         const total = D.ejes.filter((e) => e.estado !== 'baja' && grupo(D, g.m).some((x) => x.id === e.modelo_id)).length;
         return (
           <div key={g.m.id} className="fila">
