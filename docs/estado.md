@@ -710,7 +710,7 @@ Decidido por Cristian (22/11):
   Pruebas: BD 84 (37) y 88; pantallas `pistones.spec.ts` (7). Pendiente para Ejes: la cuarentena sale de los cambios (ROTURA,
   AGARROTADO o «queda en el eje»). No hecho: «Recuento de fin de mes» y «Repartir por almacén» de pistones (usar Inventario y Reponer).
 
-- **Trozo 2b EJES, tanda 1 hecha (28/11), falta aplicar 0043 y la copia:** apartado **Almacén → Ejes**: resumen en planta; «Enviar
+- **Trozo 2b EJES, tanda 1 hecha; 0043 y copia APLICADAS por Claude con el «sí» de Cristian (28/11; 19 modelos, 147 ejes con los mismos estados que la vieja, 187 reparaciones, 3 en cuarentena = vieja):** apartado **Almacén → Ejes**: resumen en planta; «Enviar
   preparados», «Recibir del taller» (OK, o NO-OK con el porqué → devuelto), «⋯ Más» (pedir al taller que traiga por WhatsApp y «Ya lo he
   enviado» = `traer`, poner en cuarentena a mano, nuevo eje); avisos (cuarentena sin número, llegados por revisar, pedir N al taller,
   pedidos con retraso); buscador → **ficha del eje** (estado, máquina, veces en el taller, coste, puesto en máquina —el que estaba pasa a
