@@ -252,3 +252,51 @@ test('costes y análisis a 320 px: cifras, Excel y nada se sale', async ({ page 
   await page.getByRole('button', { name: 'Recuento de ejes' }).click();
   expect(await desbordes(page), 'recuento').toEqual([]);
 });
+
+test('previsión de ejes: mínimo e ideal por grupo y «Aplicar lo sugerido» pone el mínimo de los modelos', async ({ page }) => {
+  const { previsionEjes } = await import('../src/almacen/ejes');
+  const t = tablas();
+  const D = { modelos: t['almacen.eje_modelos'], ejes: t['almacen.ejes'], reps: t['almacen.eje_reparaciones'], cuarentena: t['almacen.eje_cuarentena'], conf: t.ajustes[0].valor } as never;
+  const E = previsionEjes(D, 95);
+  expect(E.L.length).toBe(1);                   // 2.7.A y 2.7.A" van juntos
+  expect(E.L[0]).toMatchObject({ maquinas: 2, planta: 1, minimo: 5, bajo: true });
+  expect(E.L[0].ideal).toBeGreaterThan(E.L[0].minimo);
+  const err = vigilar(page);
+  const ll = await simular(page, { dentro: true, sesion, tablas: t, rpc });
+  await page.goto('./#/m/almacen/prevision');
+  await page.getByText(/^Ejes de inyección/).click();
+  await page.getByRole('button', { name: /MODELO A \(2\.7\.A\)/ }).click();
+  await expect(page.getByRole('dialog').getByText('Ideal en planta')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Aplicar lo sugerido' }).click();
+  const v = page.getByRole('dialog', { name: 'Aplicar lo sugerido' });
+  await expect(v.getByLabel(/Mínimo en planta de cada modelo de eje \(2 cambian\)/)).toBeChecked();
+  await v.getByRole('button', { name: 'Aplicar' }).click();
+  await expect.poll(() => llamadas(ll, 'PATCH', '/rest/v1/eje_modelos').length).toBe(2);
+  expect(llamadas(ll, 'PATCH', '/rest/v1/eje_modelos')[0]).toEqual({ minimo: 5 });
+  expect(err).toEqual([]);
+});
+
+test('albarán del taller con foto: el lector encuentra los códigos y quedan «llegado, por revisar»', async ({ page }) => {
+  const { ejesEnTexto, cabeceraAlbaran } = await import('../src/almacen/ejes');
+  const t = tablas();
+  const L = [t['almacen.ejes'][2], { ...t['almacen.ejes'][0], id: 'e10', codigo: '2.7.A-10' }] as never[];
+  expect([...ejesEnTexto('1 EJE 2.7.A-1O\nREPARACION EJE 2 7 A 3 ROSCA', L).keys()]).toEqual(['e3']);   // 2.7.A-10 mal leído no encaja con 2.7.A-1
+  expect(cabeceraAlbaran('ALBARÁN Nº: AB-1234\nFecha 03/11/26')).toEqual({ albaran: 'AB-1234', fecha: '2026-11-03' });
+  const err = vigilar(page);
+  await page.addInitScript(() => { (window as unknown as { __OCR_MOCK: string }).__OCR_MOCK = 'TALLER INVENTADO\nALBARAN N. T-77 FECHA 02/01/2026\n1 EJE 2.7.A-3 REPARADO'; });
+  const ll = await abrir(page);
+  await page.getByRole('button', { name: '📷 Albarán' }).click();
+  const v = page.getByRole('dialog', { name: 'Albarán del taller' });
+  await v.getByLabel('Foto del albarán').setInputFiles({ name: 'alb.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') });
+  await expect(v.getByText('En el albarán', { exact: true })).toBeVisible();
+  await expect(v.getByLabel('Nº albarán')).toHaveValue('T-77');
+  await expect(v.getByLabel('Fecha de llegada')).toHaveValue('2026-01-02');
+  await v.getByRole('button', { name: 'Dar entrada, por revisar (1)' }).click();
+  await expect(v).toBeHidden();
+  await expect.poll(() => llamadas(ll, 'PATCH', '/rest/v1/eje_reparaciones').length).toBeGreaterThan(0);
+  expect(llamadas(ll, 'PATCH', '/rest/v1/eje_reparaciones')[0]).toEqual({ llegado: '2026-01-02', albaran: 'T-77' });
+  await expect.poll(() => llamadas(ll, 'PATCH', '/rest/v1/ejes').length).toBeGreaterThan(0);
+  expect(llamadas(ll, 'PATCH', '/rest/v1/ejes')[0]).toMatchObject({ estado: 'revisar' });
+  expect(err).toEqual([]);
+});

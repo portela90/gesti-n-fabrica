@@ -1,6 +1,7 @@
 // Ejes de inyección (trozo 2b): datos y cuentas, las de la app vieja (grupoEje, plantaG, pendDeGrupo, tasaRecup, plazoTaller,
 // limPedido, «pedir al taller»…). Los motivos y lo aprendido de los agarrotados vienen del ajuste «ejes».
 import { alm, hoy, todas } from './datos';
+import { cuantil } from './reponer';
 
 export type EstadoEje = 'planta' | 'preparado' | 'reparacion' | 'devuelto' | 'revisar' | 'baja';
 export const ESTADOS: Record<EstadoEje, string> = { planta: 'En planta', preparado: 'Preparado para enviar', reparacion: 'En el taller', devuelto: 'Devuelto a reparar (NO-OK)',
@@ -230,4 +231,63 @@ export function analisis(D: DatosEjes, h = hoy()) {
   all.filter((r) => r.albaran && r.resultado).forEach((r) => { const x = pa.get(r.albaran!) ?? { n: 0, d: 0, nk: 0, f: '' }; x.n++; x.d += diasEntre(r.enviado!, r.recibido ?? r.enviado!); if (r.nook) x.nk++; if ((r.recibido ?? '') > x.f) x.f = r.recibido ?? ''; pa.set(r.albaran!, x); });
   const albaranes = [...pa.entries()].sort((a, b) => b[1].f.localeCompare(a[1].f)).slice(0, 15).map(([alb, x]) => ({ alb, ...x }));
   return { ano, meses: [...meses.entries()].sort((a, b) => a[0] - b[0]), top, albaranes };
+}
+
+// ===== Previsión de ejes (como sugEjes de la vieja) =====
+export interface PrevEje { m: Modelo; nombre: string; n: number; ritmo: number; mes: number; maquinas: number; planta: number; repuesto: number; taller: number; preparados: number;
+  total: number; pend: number; pedidos: number; minimo: number; ideal: number; ahora: number; bajo: boolean; pedir: number; faltan: number }
+/** Mínimo e ideal en planta por grupo de modelos: los puestos en máquina + los que pueden ir a reparar mientras el taller trae uno
+ *  (Poisson con el ritmo del último año, al nivel de servicio). Si en planta quedan el mínimo o menos, pedir hasta el ideal (un mes). */
+export function previsionEjes(D: DatosEjes, nivel: 90 | 95 | 99, h = hoy()) {
+  const t = plazoTaller(D), taller = t.n >= 5 ? Math.max(1, Math.round(t.med ?? 7)) : 7;
+  const fecha = (r: Reparacion) => r.alta || r.enviado || '';
+  const rs = D.reps.filter((r) => r.resultado !== 'anulada' && !r.recuento && fecha(r));
+  const dm = (() => { const d = new Date(`${h.slice(0, 7)}-01T12:00`); d.setMonth(d.getMonth() + 2, 0); return d.getDate(); })();
+  if (!rs.length) return { taller, dias: 0, dm, L: [] as PrevEje[] };
+  const hace = new Date(`${h}T12:00`); hace.setDate(hace.getDate() - 365);
+  const f0 = rs.map(fecha).sort()[0], lim = hace.toISOString().slice(0, 10), ini = f0 < lim ? lim : f0;
+  const dias = Math.max(1, Math.round((new Date(`${h}T12:00`).getTime() - new Date(`${ini}T12:00`).getTime()) / 864e5) + 1);
+  const tr = tasaRecup(D), q = (mu: number) => cuantil(mu, mu, nivel, true);
+  const L = grupos(D).map((m): PrevEje => {
+    const ids = new Set(grupo(D, m).map((x) => x.id)), es = D.ejes.filter((e) => ids.has(e.modelo_id));
+    const pd = cuarentenaDeGrupo(D, m), pend = pd.length;
+    const n = rs.filter((r) => fecha(r) >= ini && ids.has(modeloDeEje(D, r.eje_id) ?? '')).length + pd.reduce((s, x) => s + (x.motivo === D.conf.agarrotado ? 1 - tr : 1), 0);
+    const ritmo = n / dias, maquinas = maquinasGrupo(D, m);
+    const planta = Math.max(0, es.filter((e) => e.estado === 'planta').length - pend);
+    const enTaller = es.filter((e) => e.estado === 'reparacion' || e.estado === 'devuelto'), tal = enTaller.length;
+    const minimo = maquinas + q(ritmo * taller), ideal = Math.max(minimo + (ritmo > 0 ? 1 : 0), maquinas + q(ritmo * (taller + 30)));
+    const pedidos = enTaller.filter((e) => abiertaDe(D, e.id)?.traer).length, llegados = es.filter((e) => e.estado === 'revisar').length;
+    const bajo = planta <= minimo;
+    const pedir = bajo ? Math.max(0, Math.min(tal, Math.max(0, ideal - planta - llegados)) - pedidos) : 0;
+    const faltan = bajo ? Math.max(0, ideal - planta - tal - llegados) : 0;
+    return { m, nombre: nombreGrupo(D, m), n, ritmo, mes: ritmo * dm, maquinas, planta, repuesto: Math.max(0, planta - maquinas), taller: tal, preparados: es.filter((e) => e.estado === 'preparado').length,
+      total: es.length, pend, pedidos, minimo, ideal, ahora: minimoGrupo(D, m), bajo, pedir, faltan };
+  });
+  return { taller, dias, dm, L };
+}
+
+// ===== Albarán del taller leído con una foto =====
+/** El código de un eje en un texto, con separadores flexibles y sin pegarse a otra cifra (2.8.J-1 no es 2.8.J-10). */
+function reEje(cod: string) {
+  const cs = cod.toUpperCase().replace(/[^A-Z0-9]/g, '').split('');
+  if (cs.length < 3) return null;
+  return new RegExp(`(?:^|[^A-Z0-9])${cs.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s.\\-/_]*')}(?![0-9])`);
+}
+/** Los ejes de la lista que salen en el texto (si dos encajan en la misma línea, el de código más largo). */
+export function ejesEnTexto(texto: string, lista: Eje[]) {
+  const vistos = new Map<string, string>();
+  texto.replace(/\r/g, '').split('\n').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean).forEach((l) => {
+    const T = l.toUpperCase();
+    let mejor: Eje | null = null;
+    lista.forEach((e) => { const r = reEje(e.codigo); if (r && r.test(T) && (!mejor || e.codigo.length > mejor.codigo.length)) mejor = e; });
+    if (mejor && !vistos.has((mejor as Eje).id)) vistos.set((mejor as Eje).id, l);
+  });
+  return vistos;
+}
+/** Nº de albarán y fecha que se leen en el texto. */
+export function cabeceraAlbaran(texto: string) {
+  const m = texto.match(/alb[aá]r[aá]n[^\n\d]{0,25}?([A-Z]{0,4}[-/]?\d[\dA-Z\-/]{1,})/i), fm = texto.match(/\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})\b/);
+  let fecha = '';
+  if (fm) { let y = +fm[3]; if (y < 100) y += 2000; const mm = +fm[2], dd = +fm[1]; if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) fecha = `${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; }
+  return { albaran: m ? m[1] : '', fecha };
 }

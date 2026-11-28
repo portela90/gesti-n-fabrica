@@ -6,7 +6,7 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, textoError, type Catalogo } from './datos';
 import {
-  analisis, buscarCodigo, cuadreGrupo, datosCostes, ESTADOS, estR, grupo, grupos, maquinasGrupo, pasosEstado, precioModelo, revisado,
+  analisis, buscarCodigo, cabeceraAlbaran, ejesEnTexto, cuadreGrupo, datosCostes, ESTADOS, estR, grupo, grupos, maquinasGrupo, pasosEstado, precioModelo, revisado,
   type DatosCostes, type DatosEjes, type Eje, type EstadoEje, type Paso, type Periodo, type Salvado,
 } from './ejes';
 import { valorPiston, type DatosPistones } from './pistones';
@@ -311,5 +311,78 @@ export function AnalisisEjes({ D, alAbrir }: { D: DatosEjes; alAbrir: (e: Eje) =
         <tbody>{A.albaranes.map((x) => <tr key={x.alb}><td>{x.alb}</td><td className="num">{x.n}</td><td className="num">{fmt(Math.round((x.d / x.n) * 10) / 10)}</td><td className="num">{x.nk ? `${x.nk} (${Math.round((x.nk / x.n) * 100)} %)` : '—'}</td></tr>)}</tbody></table></div>
         : <p className="nota">Todavía no hay albaranes apuntados al recibir.</p>}
     </>
+  );
+}
+
+// ---------- Albarán del taller con una foto ----------
+/** Foto al albarán → el móvil lee el texto (gratis) y busca el código grabado de los ejes que están en el taller.
+ *  Los marcados quedan «Llegado, por revisar» (la reparación sigue abierta) hasta que se revisan: OK a planta o NO-OK. */
+export function AlbaranTaller({ D, alCerrar, alGuardar }: { D: DatosEjes; alCerrar: () => void; alGuardar: () => void }) {
+  const { empresa, estado } = useSesion();
+  const yo = estado.fase === 'dentro' ? estado.sesion.usuario?.id ?? null : null;
+  const L = useMemo(() => D.ejes.filter((e) => e.estado === 'reparacion' || e.estado === 'devuelto').sort(porCodigo), [D]);
+  const [leyendo, setLeyendo] = useState<string | null>(null);
+  const [leido, setLeido] = useState<Map<string, string> | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [albaran, setAlbaran] = useState('');
+  const [fecha, setFecha] = useState(hoy());
+  const [ocupado, setOcupado] = useState(false);
+  async function foto(f: File | undefined) {
+    if (!f) return;
+    setLeyendo('Preparando el lector…');
+    try {
+      const { leerFoto } = await import('./ocr');
+      const T = await leerFoto(f, setLeyendo);
+      const en = ejesEnTexto(T, L), cabe = cabeceraAlbaran(T);
+      setLeido(en); setSel(new Set(en.keys()));
+      if (cabe.albaran) setAlbaran(cabe.albaran);
+      if (cabe.fecha && cabe.fecha <= hoy()) setFecha(cabe.fecha);
+    } catch (e) { aviso(`No se ha podido leer el albarán: ${(e as Error).message}`); }
+    setLeyendo(null);
+  }
+  const norm = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const ya = albaran.trim() ? D.reps.filter((r) => r.albaran && norm(r.albaran) === norm(albaran) && (r.resultado === 'ok' || r.llegado)) : [];
+  async function guardar() {
+    const lista = L.filter((e) => sel.has(e.id));
+    if (!lista.length) return aviso('Marca los ejes que han llegado');
+    setOcupado(true);
+    const pasos: Paso[] = [];
+    lista.forEach((e) => {
+      const r = D.reps.filter((x) => x.eje_id === e.id && !x.resultado).pop();
+      if (r) pasos.push(() => alm().from('eje_reparaciones').update({ llegado: fecha, albaran: albaran.trim() || r.albaran }).eq('id', r.id));
+      else pasos.push(() => alm().from('eje_reparaciones').insert({ empresa_id: empresa!.id, eje_id: e.id, alta: fecha, enviado: fecha, llegado: fecha, desperfecto: '—', albaran: albaran.trim() || null, creado_por: yo }));
+      pasos.push(() => alm().from('ejes').update({ estado: 'revisar', maquina_id: null, maquina_desde: null }).eq('id', e.id));
+    });
+    const ok = await hacer(pasos);
+    setOcupado(false);
+    if (ok) { aviso(`${pl(lista.length, 'eje ha llegado', 'ejes han llegado')}: quedan por revisar`); alGuardar(); }
+  }
+  return (
+    <Ventana titulo="Albarán del taller" alCerrar={alCerrar} pie={leido ? <button type="button" className="boton" disabled={ocupado} onClick={guardar}>Dar entrada, por revisar ({sel.size})</button> : undefined}>
+      {!leido && <>
+        <p className="nota">Haz una foto al albarán del taller. El móvil lee el texto (gratis, la foto no sale del móvil) y busca el código grabado de los ejes que tienes en el taller.</p>
+        <label className={`boton${leyendo ? ' desactivado' : ''}`}>📷 Hacer la foto al albarán
+          <input type="file" accept="image/*" capture="environment" hidden disabled={!!leyendo} aria-label="Foto del albarán" onChange={(e) => foto(e.target.files?.[0])} /></label>
+        {leyendo && <p className="nota" role="status" aria-busy="true">{leyendo}</p>}
+        <button type="button" className="boton-texto" onClick={() => { setLeido(new Map()); setSel(new Set()); }}>Sin foto: marcar a mano</button>
+      </>}
+      {leido && <>
+        {ya.length > 0 && <p className="cuadre cuadre-mal">Ojo: con el albarán {albaran} ya entraron {ya.map((r) => D.ejes.find((e) => e.id === r.eje_id)?.codigo ?? '').join(', ')}. Revisa que no lo metas dos veces.</p>}
+        <p className="nota">{leido.size ? `En el albarán salen ${pl(leido.size, 'eje', 'ejes')} (ya marcados). ` : 'No se ha reconocido ningún eje. '}Estos son todos los que tenías en el taller: marca los que han llegado. Quedan «por revisar» hasta que los revises; no cuentan como OK ni en planta.</p>
+        <div className="fila-campos">
+          <label className="campo"><span>Nº albarán</span><input value={albaran} maxLength={80} autoComplete="off" onChange={(e) => setAlbaran(e.target.value)} /></label>
+          <label className="campo"><span>Fecha de llegada</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
+        </div>
+        <div className="lista-recuento">{[...L].sort((a, b) => Number(leido.has(b.id)) - Number(leido.has(a.id))).map((e) => {
+          const r = D.reps.filter((x) => x.eje_id === e.id && !x.resultado).pop();
+          return (
+            <label key={e.id} className={`recuento-eje check${sel.has(e.id) ? ' marcado' : ''}`}>
+              <span className="recuento-cab"><span><input type="checkbox" checked={sel.has(e.id)} onChange={(x) => setSel((s) => { const n = new Set(s); if (x.target.checked) n.add(e.id); else n.delete(e.id); return n; })} /> <b>{e.codigo}</b></span>
+                {leido.has(e.id) && <span className="chapa firmado">En el albarán</span>}</span>
+              <small className="suave">{[r?.enviado ? `en el taller desde el ${fCorta(r.enviado)}` : null, r?.desperfecto, e.estado === 'devuelto' ? 'devuelto NO-OK' : null].filter(Boolean).join(' · ')}</small>
+            </label>);
+        })}</div>
+      </>}
+    </Ventana>
   );
 }

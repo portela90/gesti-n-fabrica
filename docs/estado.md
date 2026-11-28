@@ -731,7 +731,14 @@ Decidido por Cristian (22/11):
   recuperadas en planta; pistones salvados = usados «saca» × valor del Ø; perdidos en el taller = enviados con desperfecto «agarrotado»;
   por modelo y por mes; Excel de 7 hojas y copiar resumen) y **Análisis de reparaciones** (por mes del año, los 10 ejes que más van,
   plazo y NO-OK por albarán). Cuentas en `src/almacen/ejes.ts`, pantallas en `src/almacen/EjesRecuento.tsx`; `ejes.spec.ts` (11).
-  **Pendiente (tanda 2b):** planos de ejes, leer albarán con foto, previsión de ejes (mínimo e ideal por Poisson).
+- **Ejes, tanda 2b hecha (28/11, sin migración):** **Previsión de ejes** en Almacén → Previsión (plegado «Ejes de inyección»: por grupo,
+  mínimo = puestos + Poisson del ritmo del último año × plazo del taller —mediana de traer→recibido si hay 5, si no 7 días— al nivel de
+  servicio; ideal = para aguantar un mes; «pedir N» / «faltan N»; ficha con las cifras) y «Aplicar lo sugerido» pone también el mínimo de
+  los modelos de eje. **Albarán del taller con foto** (botón «📷 Albarán» en Ejes): el móvil lee el texto con Tesseract.js 5.1.1 desde
+  jsdelivr (gratis, como la vieja; la foto no sale del móvil), busca el código grabado de los ejes que están en el taller, el nº de
+  albarán y la fecha, avisa si ese albarán ya entró; los marcados quedan «Llegado, por revisar». `src/almacen/ocr.ts` (en las pruebas,
+  `window.__OCR_MOCK`). El lector de verdad no se ha podido probar desde la sesión (la red no llega a jsdelivr). `ejes.spec.ts` (13).
+  **Pendiente de Ejes:** planos (necesita guardar archivos en Supabase: migración nueva).
 
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser

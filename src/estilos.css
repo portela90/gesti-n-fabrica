@@ -702,3 +702,4 @@ div.fila { cursor: default; }
 .boton-texto { appearance: none; border: 0; background: none; font: inherit; font-size: 14px; color: var(--acento); text-decoration: underline; cursor: pointer; padding: 6px 2px; justify-self: end; }
 .fila-boton.envuelve { flex-wrap: wrap; justify-content: space-between; }
 .fila-boton input { flex: 1; min-width: 0; }
+.boton.desactivado { opacity: .55; pointer-events: none; }

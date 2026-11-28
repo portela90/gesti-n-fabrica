@@ -9,7 +9,7 @@ import {
   abiertaDe, abiertas, avisosEjes, cargarEjes, cuarentenaDeGrupo, ESTADOS, estadoGrupos, grupo, laborables, limPedido, modelosDeMaquina, nombreGrupo, plazoTaller,
   repsDe, tasaRecup, textoPedirTaller, ejeEnMaquina, type Cuarentena, type DatosEjes, type Eje, type EstadoEje, type Modelo,
 } from './ejes';
-import { AnalisisEjes, CostesEjes, RecuentoEjes, RevisarEjes } from './EjesRecuento';
+import { AlbaranTaller, AnalisisEjes, CostesEjes, RecuentoEjes, RevisarEjes } from './EjesRecuento';
 import { usePistones } from './Pistones';
 
 export function useEjes(c: Catalogo | null) {
@@ -36,7 +36,7 @@ export function Ejes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
   const { P } = usePistones(c);
   const [q, setQ] = useState('');
   const [ficha, setFicha] = useState<Eje | null>(null);
-  const [ventana, setVentana] = useState<'enviar' | 'recibir' | 'pedir' | 'cuarentena' | 'nuevo' | 'recuento' | 'revisar' | null>(null);
+  const [ventana, setVentana] = useState<'enviar' | 'recibir' | 'pedir' | 'cuarentena' | 'nuevo' | 'recuento' | 'revisar' | 'albaran' | null>(null);
   const [mas, setMas] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const apunta = puede('almacen.movimiento.apuntar');
@@ -57,6 +57,7 @@ export function Ejes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
       {apunta && <div className="acciones-cal">
         {A.preparados > 0 && <button type="button" className="boton" onClick={() => setVentana('enviar')}>Enviar preparados ({A.preparados})</button>}
         {enTaller.length > 0 && <button type="button" className="boton sec" onClick={() => setVentana('recibir')}>Recibir del taller</button>}
+        {enTaller.length > 0 && <button type="button" className="boton sec" onClick={() => setVentana('albaran')}>📷 Albarán</button>}
         <button type="button" className="boton sec peq" aria-expanded={mas} onClick={() => setMas((x) => !x)}>⋯ Más</button>
       </div>}
       {mas && <div className="panel-mas acciones-cal" role="group" aria-label="Más opciones de ejes">
@@ -102,6 +103,7 @@ export function Ejes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
       {ventana === 'recibir' && <RecibirTaller D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
       {ventana === 'pedir' && <PedirTaller c={c} D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
       {ventana === 'cuarentena' && <PonerCuarentena c={c} D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
+      {ventana === 'albaran' && <AlbaranTaller D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
       {ventana === 'recuento' && <RecuentoEjes c={c} D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}
       {ventana === 'revisar' && <RevisarEjes c={c} D={D} alCerrar={() => setVentana(null)} alCambiar={listo} alEmpezar={recargar} />}
       {ventana === 'nuevo' && <NuevoEje D={D} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); listo(); }} />}

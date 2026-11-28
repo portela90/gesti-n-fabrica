@@ -9,6 +9,8 @@ import { alm, almCorto, fLarga, fmt, hoy, nombreDe, plano, stockDe, textoError, 
 import { estadoStock, faltas, horizonte, lineas, origenReposicion, prevision, type EstadoStock, type Falta, type Prevision } from './reponer';
 import { FichaArticulo } from './Stock';
 import { FormMovimiento, type Inicial } from './Movimientos';
+import { useEjes } from './Ejes';
+import { grupo, previsionEjes, type PrevEje } from './ejes';
 
 export type Parte = 'hoy' | 'dotacion' | 'prevision' | 'faltasobra';
 
@@ -293,8 +295,11 @@ function PrevisionVista({ c, recargar }: { c: Catalogo; recargar: () => void }) 
   const { empresa, puede } = useSesion();
   const edita = puede('almacen.dotacion.editar');
   const P = usePrevisiones(c);
+  const { D } = useEjes(c);
+  const E = useMemo(() => (D && D.modelos.length ? previsionEjes(D, c.ajustes.prevision.nivel) : null), [D, c]);
   const { fin } = horizonte(hoy());
   const [ficha, setFicha] = useState<Articulo | null>(null);
+  const [eje, setEje] = useState<PrevEje | null>(null);
   const [aplicar, setAplicar] = useState(false);
   const [ajustes, setAjustes] = useState(false);
   const con = c.articulos.filter((a) => !a.baja && P.get(a.id));
@@ -341,17 +346,42 @@ function PrevisionVista({ c, recargar }: { c: Catalogo; recargar: () => void }) 
             {fila(a).pedir > 0 && <span className="fila-cifra">Pedir {fmt(fila(a).pedir)} {a.unidad}</span>}
           </button>))}</div>
       )}
+      {E && E.L.length > 0 && <details className="plegable"><summary>Ejes de inyección ({E.L.filter((x) => x.pedir || x.faltan).length} a pedir)</summary>
+        <div className="dentro-plegable">
+          <div className="lista">{[...E.L].sort((a, b) => Number(b.faltan + b.pedir > 0) - Number(a.faltan + a.pedir > 0) || b.ritmo - a.ritmo).map((x) => (
+            <button key={x.m.id} type="button" className="fila" onClick={() => setEje(x)}>
+              <span className="fila-txt"><b>{x.nombre}</b><small>en planta {x.planta} ({x.maquinas} puestos + {x.repuesto} de repuesto){x.taller ? ` · ${x.taller} en el taller` : ''} · mínimo {x.minimo}{x.ahora !== x.minimo ? ` (ahora ${x.ahora})` : ''} · ideal {x.ideal}</small></span>
+              <span className={x.faltan ? 'chapa mal' : x.pedir ? 'chapa pendiente' : 'chapa firmado'}>{x.faltan ? `Faltan ${x.faltan}` : x.pedir ? `Pedir ${x.pedir}` : 'OK'}</span></button>))}</div>
+          <p className="nota">Cada inyectora tiene siempre un eje puesto, que cuenta como «en planta»; los modelos que van en las mismas máquinas se cuentan juntos. Mínimo = los puestos + los que pueden tener que ir a reparar mientras el taller trae uno ({E.taller} días). Si en planta quedan el mínimo o menos, pide al taller hasta llegar al ideal (para aguantar un mes).</p>
+        </div></details>}
       {sin.length > 0 && <details><summary>{sin.length} sin consumos</summary><p className="nota">{sin.map((a) => a.nombre).join(' · ')}</p></details>}
       {ficha && <FichaArticulo c={c} a={ficha} alCerrar={() => setFicha(null)} alApuntar={() => setFicha(null)} />}
-      {aplicar && <AplicarSugerido c={c} P={P} alCerrar={() => setAplicar(false)} alGuardar={() => { setAplicar(false); recargar(); }} />}
+      {eje && <Ventana titulo={eje.nombre} alCerrar={() => setEje(null)}>
+        <dl className="cifras-ficha">
+          <div><dt>Mandados a reparar (último año)</dt><dd>{fmt(Math.round(eje.n * 10) / 10)}</dd></div>
+          <div><dt>Previstos a reparar el mes que viene</dt><dd>{fmt(Math.round(eje.mes * 10) / 10)}</dd></div>
+          <div><dt>En planta</dt><dd>{eje.planta} de {eje.total}</dd></div>
+          <div><dt>Puestos en máquina</dt><dd>{eje.maquinas}</dd></div>
+          <div><dt>De repuesto</dt><dd>{eje.repuesto}</dd></div>
+          <div><dt>En el taller</dt><dd>{eje.taller}</dd></div>
+          <div><dt>Preparados para enviar</dt><dd>{eje.preparados}</dd></div>
+          <div><dt>Mínimo en planta</dt><dd>{eje.minimo} (ahora {eje.ahora})</dd></div>
+          <div><dt>Ideal en planta</dt><dd>{eje.ideal}</dd></div>
+        </dl>
+        {eje.faltan > 0 && <p className="cuadre cuadre-mal">Aunque traigas todos los del taller no llegas al ideal: faltan {eje.faltan} eje{eje.faltan > 1 ? 's' : ''} de este modelo.</p>}
+        <p className="nota">{eje.bajo ? (eje.pedir ? `Estás en el mínimo o por debajo: pide ${eje.pedir} al taller${eje.pedidos ? ` (ya tienes ${eje.pedidos} pedido${eje.pedidos > 1 ? 's' : ''})` : ''}.` : eje.pedidos ? `Estás en el mínimo, pero ya has pedido ${eje.pedidos} al taller: espera a que lleguen.` : 'Estás en el mínimo o por debajo.') : 'Por encima del mínimo: no hace falta pedir al taller todavía.'}</p>
+      </Ventana>}
+      {aplicar && <AplicarSugerido c={c} P={P} E={E?.L ?? []} D={D} alCerrar={() => setAplicar(false)} alGuardar={() => { setAplicar(false); recargar(); }} />}
       {ajustes && <AjustesPrevision c={c} alCerrar={() => setAjustes(false)} alGuardar={() => { setAjustes(false); recargar(); }} empresa={empresa!.id} />}
     </>
   );
 }
 
-function AplicarSugerido({ c, P, alCerrar, alGuardar }: { c: Catalogo; P: Map<string, Prevision | null>; alCerrar: () => void; alGuardar: () => void }) {
+function AplicarSugerido({ c, P, E, D, alCerrar, alGuardar }: { c: Catalogo; P: Map<string, Prevision | null>; E: PrevEje[]; D: Parameters<typeof grupo>[0] | null; alCerrar: () => void; alGuardar: () => void }) {
   const { empresa } = useSesion();
   const [minimos, setMinimos] = useState(true);
+  const cambiosEje = D ? E.flatMap((x) => grupo(D, x.m).filter((m) => (m.minimo ?? 0) !== x.minimo).map((m) => ({ id: m.id, minimo: x.minimo }))) : [];
+  const [ejes, setEjes] = useState(cambiosEje.length > 0);
   const [dot, setDot] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const ps = [...P.values()].filter((p): p is Prevision => !!p);
@@ -365,12 +395,17 @@ function AplicarSugerido({ c, P, alCerrar, alGuardar }: { c: Catalogo; P: Map<st
       const { error } = await alm().rpc('poner_minimos', { p_empresa: empresa!.id, p_minimos: cambiosMin.map((p) => ({ articulo: p.articulo_id, minimo: p.minimo || null })) });
       if (error) { setOcupado(false); return aviso(textoError(error.message)); }
     }
+    for (const x of ejes ? cambiosEje : []) {
+      const { error } = await alm().from('eje_modelos').update({ minimo: x.minimo }).eq('id', x.id);
+      if (error) { setOcupado(false); return aviso(textoError(error.message)); }
+    }
     if (dot && cambiosDot.length) { const e = await guardarDotacion(empresa!.id, cambiosDot); if (e) { setOcupado(false); return aviso(textoError(e.message)); } }
     setOcupado(false); aviso('Aplicado'); alGuardar();
   }
   return (
-    <Ventana titulo="Aplicar lo sugerido" alCerrar={alCerrar} pie={<button type="button" className="boton" disabled={ocupado || (!minimos && !dot)} onClick={guardar}>Aplicar</button>}>
+    <Ventana titulo="Aplicar lo sugerido" alCerrar={alCerrar} pie={<button type="button" className="boton" disabled={ocupado || (!minimos && !dot && !ejes)} onClick={guardar}>Aplicar</button>}>
       <label className="check"><input type="checkbox" checked={minimos} onChange={(e) => setMinimos(e.target.checked)} />Mínimos de los artículos ({cambiosMin.length} cambian)</label>
+      {cambiosEje.length > 0 && <label className="check"><input type="checkbox" checked={ejes} onChange={(e) => setEjes(e.target.checked)} />Mínimo en planta de cada modelo de eje ({cambiosEje.length} cambian)</label>}
       <label className="check"><input type="checkbox" checked={dot} onChange={(e) => setDot(e.target.checked)} />Dotación de los almacenes de producción ({cambiosDot.length} cambian; solo los que tienen consumo allí)</label>
       <p className="nota">Solo se cambia lo que tiene consumos. Lo puedes volver a cambiar a mano cuando quieras (queda en el historial).</p>
     </Ventana>
