@@ -24,12 +24,14 @@ export interface Almacen { id: string; codigo: string; nombre: string; tipo: 'ge
 export interface Ficha {
   articulo_id: string; proveedor_id: string | null; ref_proveedor: string | null; plazo_dias: number | null; punto_pedido: number | null;
   almacen_principal_id: string | null; ubicacion: string | null; notas: string | null; pedido_en: string | null; pedido_cantidad: number | null;
-  envase: string | null; maquinas: string[]; por_maquina: number | null; atributos: Record<string, unknown>;
+  envase: string | null; maquinas: string[]; por_maquina: number | null; atributos: Record<string, unknown>; sin_aviso?: boolean;
 }
 export interface Proveedor { id: string; codigo: string; nombre: string; contacto: Record<string, unknown>; baja: string | null }
 export interface Maquina { id: string; codigo: string; nombre: string | null; centro_id: string | null; baja: string | null }
 export interface Centro { id: string; codigo: string; nombre: string; baja: string | null }
 export interface Persona { id: string; nombre: string; baja: string | null }
+/** Gestores de cada relevo: una semana guardada (por su lunes) y las siguientes por la rotación; cambios de un día aparte. */
+export interface Relevos { rotacion: Record<string, string>; semanas: Record<string, Record<string, string[]>>; dias: Record<string, string[]> }
 export interface Bajar { almacen_id: string; articulo_id: string; quitado_stock: number | null; quitado_en: string | null; hoy_cantidad: number | null; hoy_dia: string | null }
 export interface Sinonimo { id: string; palabra: string; articulo_id: string }
 export interface Mov {
@@ -47,7 +49,9 @@ export interface Catalogo {
   dotacion: Map<string, Map<string, number>>;
   /** Filas de «bajar a planta» quitadas o con cantidad cambiada para un día. */
   bajar: Bajar[];
-  ajustes: { origen: string | null; prevision: { nivel: 90 | 95 | 99; plazo: number; cobertura: number } };
+  ajustes: { origen: string | null; prevision: { nivel: 90 | 95 | 99; plazo: number; cobertura: number }; gestores: Relevos };
+  /** Precios (solo los ve quien tiene permiso de precios; si no, vacío). */
+  precios: Map<string, { precio: number | null; recuperado: number | null }>;
   /** Movimientos de los últimos 13 meses (para consumos, «lo que sueles apuntar» y la ficha). */
   movs: Mov[];
 }
@@ -66,7 +70,7 @@ export async function todas<T>(consulta: (desde: number, hasta: number) => Promi
 
 export async function cargarCatalogo(emp: string): Promise<Catalogo> {
   const desde = sumarDias(hoy(), -400);
-  const [fa, ar, al, fi, pr, ma, ce, pe, ge, si, st, mv, dt, bj, aj] = await Promise.all([
+  const [fa, ar, al, fi, pr, ma, ce, pe, ge, si, st, mv, dt, bj, aj, pc] = await Promise.all([
     nucleo().from('familias').select('id, codigo, nombre, orden').eq('empresa_id', emp).is('baja', null),
     todas<Articulo>((a, b) => nucleo().from('articulos').select('id, codigo, nombre, unidad, minimo, familia_id, baja').eq('empresa_id', emp).order('nombre').range(a, b)),
     nucleo().from('almacenes').select('id, codigo, nombre, tipo, centro_id, orden, baja').eq('empresa_id', emp).order('orden').order('nombre'),
@@ -82,6 +86,7 @@ export async function cargarCatalogo(emp: string): Promise<Catalogo> {
     todas<{ almacen_id: string; articulo_id: string; cantidad: number }>((a, b) => alm().from('dotacion').select('almacen_id, articulo_id, cantidad').eq('empresa_id', emp).range(a, b)),
     alm().from('bajar').select('almacen_id, articulo_id, quitado_stock, quitado_en, hoy_cantidad, hoy_dia').eq('empresa_id', emp),
     nucleo().from('ajustes').select('clave, valor').eq('empresa_id', emp).eq('modulo', 'almacen').is('centro_id', null),
+    alm().from('precios').select('articulo_id, precio, precio_recuperado').eq('empresa_id', emp),
   ]);
   for (const r of [fa, al, pr, ma, ce, pe, ge, si, bj, aj]) if (r.error) throw new Error(r.error.message);
   const dotacion = new Map<string, Map<string, number>>();
@@ -102,7 +107,10 @@ export async function cargarCatalogo(emp: string): Promise<Catalogo> {
     stock, movs: mv.map((m) => ({ ...m, cantidad: Number(m.cantidad) })), dotacion,
     bajar: ((bj.data ?? []) as Bajar[]).map((b) => ({ ...b, quitado_stock: b.quitado_stock == null ? null : Number(b.quitado_stock), hoy_cantidad: b.hoy_cantidad == null ? null : Number(b.hoy_cantidad) })),
     ajustes: { origen: typeof ajs.get('origen_reposicion') === 'string' ? (ajs.get('origen_reposicion') as string) : null,
-      prevision: { nivel: ([90, 95, 99].includes(Number(pv.nivel)) ? Number(pv.nivel) : 95) as 90 | 95 | 99, plazo: Number(pv.plazo ?? 7), cobertura: Number(pv.cobertura ?? 7) } },
+      prevision: { nivel: ([90, 95, 99].includes(Number(pv.nivel)) ? Number(pv.nivel) : 95) as 90 | 95 | 99, plazo: Number(pv.plazo ?? 7), cobertura: Number(pv.cobertura ?? 7) },
+      gestores: { rotacion: {}, semanas: {}, dias: {}, ...((ajs.get('gestores_relevo') ?? {}) as Partial<Relevos>) } },
+    precios: new Map(((pc.error ? [] : pc.data ?? []) as { articulo_id: string; precio: number | null; precio_recuperado: number | null }[])
+      .map((x) => [x.articulo_id, { precio: x.precio == null ? null : Number(x.precio), recuperado: x.precio_recuperado == null ? null : Number(x.precio_recuperado) }])),
   };
 }
 
@@ -161,7 +169,41 @@ export function nivel(c: Catalogo, a: Articulo): Nivel {
   return 'ok';
 }
 /** Cuánto pedir: hasta el mínimo más lo que se gasta mientras llega. */
-export const cantPedir = (c: Catalogo, a: Articulo) => Math.max(0, Math.ceil((a.minimo ?? 0) + consumoDia(c, a.id) * plazoDe(c, a.id) - stockDe(c, a.id)));
+export const cantPedir = (c: Catalogo, a: Articulo) => enEnvases(c, a, Math.max(0, Math.ceil((a.minimo ?? 0) + consumoDia(c, a.id) * plazoDe(c, a.id) - stockDe(c, a.id)))).cantidad;
+
+/** El envase del artículo (GRG, bidón, saco…) y cuánto trae cada uno, si los tiene. */
+export function envaseDe(c: Catalogo, art: string) {
+  const f = c.fichas.get(art), peso = Number(f?.atributos?.peso ?? 0);
+  return f?.envase && peso > 0 ? { nombre: f.envase, cabe: peso } : null;
+}
+const plural = (n: string) => (/^[A-ZÁÉÍÓÚ]+$/.test(n) ? n : /[aeiouáéíóú]$/i.test(n) ? n + 's' : n.normalize('NFD').replace(/[̀-ͯ]/g, '') + 'es');
+/** Una cantidad a pedir redondeada a envases completos: «1000 kg (1 GRG)», «400 l (2 bidones)» (como la vieja desde el 21/11). */
+export function enEnvases(c: Catalogo, a: Articulo, cantidad: number) {
+  const e = envaseDe(c, a.id);
+  if (!e || cantidad <= 0) return { cantidad, texto: `${fmt(cantidad)} ${a.unidad}` };
+  const n = Math.ceil(cantidad / e.cabe - 1e-9);
+  return { cantidad: n * e.cabe, texto: `${fmt(n * e.cabe)} ${a.unidad} (${n} ${n === 1 ? e.nombre : plural(e.nombre)})` };
+}
+/** ¿Avisa cuando hay que pedirlo? (los no críticos, no: siguen en la lista de pedido). */
+export const avisa = (c: Catalogo, art: string) => !c.fichas.get(art)?.sin_aviso;
+
+/** Lunes de la semana de una fecha. */
+export const lunes = (f: string) => { const d = new Date(f + 'T12:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('sv-SE'); };
+/** Los gestores de un relevo un día: el cambio de ese día o, si no, su semana (la guardada o la que sale por la rotación). */
+export function gestoresEn(c: Catalogo, f: string, relevo: string): string[] {
+  const R = c.ajustes.gestores, d = R.dias[`${f}|${relevo}`];
+  if (d) return d;
+  const lun = lunes(f);
+  if (R.semanas[lun]) return R.semanas[lun][relevo] ?? [];
+  const prev = Object.keys(R.semanas).filter((w) => w < lun).sort().pop();
+  if (!prev) return [];
+  let g = R.semanas[prev];
+  for (let w = prev; w < lun; w = sumarDias(w, 7)) { const n: Record<string, string[]> = {}; Object.keys(g).forEach((u) => { n[R.rotacion[u] ?? u] = g[u]; }); g = n; }
+  return g[relevo] ?? [];
+}
+export const RELEVOS = ['Mañana', 'Tarde', 'Noche'];
+/** En qué relevo estaba un gestor ese día (o null). */
+export const relevoDeGestor = (c: Catalogo, persona: string, f: string) => RELEVOS.find((u) => gestoresEn(c, f, u).includes(persona)) ?? null;
 
 /** Para cuándo llega lo pedido (fecha del pedido + plazo), o null si no hay plazo. */
 export const llegaEl = (c: Catalogo, a: Articulo) => { const f = c.fichas.get(a.id); const p = plazoDe(c, a.id); return f?.pedido_en && p ? sumarDias(f.pedido_en, p) : null; };

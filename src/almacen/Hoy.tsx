@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { Icono, ICONOS } from '../componentes/basicos';
-import { alm, cantPedir, fCorta, fmt, hoy, llegaEl, MESES, nivel, nombreDe, almCorto, signo, TIPOS, type Catalogo } from './datos';
+import { alm, avisa, cantPedir, enEnvases, fCorta, fmt, hoy, llegaEl, MESES, nivel, nombreDe, almCorto, signo, TIPOS, type Catalogo } from './datos';
 import { paraBajar, prevision } from './reponer';
 import { FormMovimiento, type Inicial } from './Movimientos';
 
@@ -26,7 +26,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   }, [empresa, apunta]);
 
   const vivos = c.articulos.filter((a) => !a.baja);
-  const pedir = vivos.filter((a) => ['bad', 'warn'].includes(nivel(c, a)) && !c.fichas.get(a.id)?.pedido_en);
+  const pedir = vivos.filter((a) => ['bad', 'warn'].includes(nivel(c, a)) && !c.fichas.get(a.id)?.pedido_en && avisa(c, a.id));   // los no críticos, sin aviso
   const bajoMin = pedir.filter((a) => nivel(c, a) === 'bad');
   const bajar = paraBajar(c, h);
   const nBajar = new Set(bajar.map((f) => f.articulo_id)).size;
@@ -38,7 +38,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
 
   const avisos: Aviso[] = [
     ...(pedir.length ? [{ clave: 'pedir', nivel: bajoMin.length ? 'bad' : 'warn', texto: `${pedir.length} artículo${pedir.length > 1 ? 's' : ''} para pedir${bajoMin.length ? ` (${bajoMin.length} bajo mínimo)` : ''}`,
-      detalle: pedir.slice(0, 4).map((a) => `${a.nombre} (${fmt(cantPedir(c, a))} ${a.unidad})`).join(' · ') + (pedir.length > 4 ? '…' : ''), boton: 'Ver en Stock', accion: () => ir('/m/almacen/stock') }] as Aviso[] : []),
+      detalle: pedir.slice(0, 4).map((a) => `${a.nombre} (${enEnvases(c, a, cantPedir(c, a)).texto})`).join(' · ') + (pedir.length > 4 ? '…' : ''), boton: 'Ver en Stock', accion: () => ir('/m/almacen/stock') }] as Aviso[] : []),
     ...(negativos.length ? [{ clave: 'negativos', nivel: 'bad', texto: `${negativos.length} artículo${negativos.length > 1 ? 's' : ''} no cuadra${negativos.length > 1 ? 'n' : ''} (sale en negativo)`,
       detalle: negativos.slice(0, 4).map((x) => `${nombreDe(c.articulos, x.art)} en ${almCorto(c, x.alm)}: ${fmt(x.n)}`).join(' · '), boton: 'Contar',
       accion: () => setMov({ tipo: 'ajuste', articulo_id: negativos[0].art, almacen_id: negativos[0].alm }) }] as Aviso[] : []),

@@ -685,6 +685,13 @@ Decidido por Cristian (22/11):
 - **La app vieja del almacén se CONGELA (28/11):** tenía 24 cambios desde el 20/11 (pistones salvados, pesar cajones, ronda de
   consumos, envases completos, «No se sabe»…). Las mejoras, desde ahora, solo en la nueva; primero ponerse al día con esos cambios.
 
+- **Puesta al día con la vieja (28/11), falta pegar 0041 y la copia:** elegido por Cristian: **envases completos** («1000 kg (1 GRG)»,
+  `ficha.envase` + `atributos.peso`; lo «puesto en el punto de consumo» llega con Aceites), **artículos sin aviso** (`fichas.sin_aviso`,
+  `poner_aviso`; no salen en Hoy ni en Para pedir, sí en la lista de pedido), **artículos parados** (Stock → ⋯ Más; € si se ven precios)
+  y **consumo en el orden nuevo** (fecha, quién con «No se sabe», gestor con botones por relevo —ajuste `gestores_relevo`, semana guardada
+  + rotación, la copia lo trae—, relevo, artículo, para dónde). Permiso nuevo `almacen.sap.apuntar` (encargado). No se copian las
+  «cifras arriba» de la vieja: en el repaso Cristian decidió quitarlas. Ronda de consumos: con Aceites (trozo 3).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

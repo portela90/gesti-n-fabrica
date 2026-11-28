@@ -54,6 +54,7 @@ const tablas = () => ({
   ],
   'almacen.bajar': [],
   ajustes: [],
+  'almacen.precios': [],
   'almacen.stock': [
     { empresa_id: U, articulo_id: GUANTE, almacen_id: GEN, cantidad: 10 }, { empresa_id: U, articulo_id: GUANTE, almacen_id: PN2, cantidad: 4 },
     { empresa_id: U, articulo_id: ACEITE, almacen_id: PN2, cantidad: 30 }, { empresa_id: U, articulo_id: TRAPO, almacen_id: GEN, cantidad: 12 },
@@ -117,15 +118,50 @@ test('consumo a mano: máquina, nave, quién se lo lleva y gestor; avisa una vez
   await expect(f.getByLabel('Almacén')).toHaveValue(PN2);   // salida: primero el de producción con stock
   await f.getByLabel(/^Cantidad/).fill('6');
   await expect(f.locator('.calculo')).toContainText('quedan -2');
-  await f.getByLabel('Para (máquina o nave, si se sabe)').selectOption({ label: 'F27' });
+  await f.getByLabel(/^Para: máquina, nave/).selectOption({ label: 'F27' });
   await f.getByLabel('Quién se lo lleva').selectOption({ label: 'Operario 37' });
-  await f.getByLabel('Gestor de relevo').selectOption({ label: 'Gestor Uno' });
+  await f.getByRole('group', { name: 'Gestor' }).getByRole('button', { name: /Gestor Uno/ }).click();
   await f.getByRole('button', { name: 'Guardar' }).click();
   await expect(f.getByRole('alert')).toContainText('quedaría en negativo');
   expect(posts(ll, '/rest/v1/movimientos')).toHaveLength(0);
   await f.getByRole('button', { name: 'Guardar de todas formas' }).click();
   await expect(f).toBeHidden();
   expect(posts(ll, '/rest/v1/movimientos')[0]).toMatchObject({ tipo: 'salida', articulo_id: GUANTE, almacen_id: PN2, cantidad: 6, activos: [F27], centro_id: N2, persona_id: OP37, gestor_id: GEST });
+});
+
+test('consumo: «No se sabe» quién se lo lleva no avisa y se guarda; el gestor elige su relevo', async ({ page }) => {
+  const ll = await abrir(page, 'apuntar');
+  await page.getByRole('button', { name: 'Consumo', exact: true }).click();
+  const f = page.getByRole('dialog', { name: 'Apuntar un movimiento' });
+  await f.getByRole('button', { name: 'No se sabe' }).first().click();
+  await f.getByLabel('Buscar artículo').fill('trapos');
+  await f.getByLabel(/^Cantidad/).fill('1');
+  await f.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(f).toBeHidden();
+  expect(posts(ll, '/rest/v1/movimientos')[0]).toMatchObject({ tipo: 'salida', persona_id: null, extra: { quien_no_se_sabe: true } });
+});
+
+test('stock: un artículo «sin aviso» no sale en Para pedir pero sí en la lista; envases completos; artículos parados', async ({ page }) => {
+  const t = tablas();
+  (t['almacen.fichas'][0] as Record<string, unknown>).sin_aviso = true;   // guantes: no crítico
+  (t['almacen.fichas'][1] as Record<string, unknown>).pedido_en = null;   // aceite: sin pedir
+  (t['almacen.fichas'][1] as Record<string, unknown>).envase = 'Bidón';
+  (t['almacen.fichas'][1] as Record<string, unknown>).atributos = { peso: 200 };
+  const ll = await simular(page, { dentro: true, sesion: sesion(ENCARGADO), tablas: t, rpc: { ...rpc, poner_aviso: () => null } });
+  await page.goto('./#/m/almacen/stock');
+  await page.getByText(/^Para pedir/).click();
+  const pedir = page.getByRole('region', { name: 'Para pedir' });
+  await expect(pedir.locator('.fila', { hasText: 'Guantes' })).toHaveCount(0);
+  await expect(pedir.locator('.fila', { hasText: 'Aceite' }).getByRole('button', { name: /Marcar pedido/ })).toContainText('(1 Bidón)');
+  await expect(page.getByText(/Sin aviso \(no críticos\): Guantes de nitrilo/)).toBeVisible();
+  await pedir.locator('.fila', { hasText: 'Aceite' }).getByRole('button', { name: 'No avisar' }).click();
+  expect(posts(ll, '/rest/v1/rpc/poner_aviso')[0]).toMatchObject({ p_articulo: ACEITE, p_avisar: false });
+  await page.getByRole('button', { name: /Más/ }).click();
+  await page.getByRole('button', { name: /Lista de pedido/ }).click();
+  await expect(page.locator('.texto-pedido')).toContainText('Guantes de nitrilo (ref. GN-9): pedir');
+  await page.getByRole('dialog', { name: 'Lista de pedido' }).getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Artículos parados' }).click();
+  await expect(page.getByRole('dialog', { name: 'Artículos parados' }).locator('.fila', { hasText: 'Trapos de algodón' })).toContainText('nunca ha salido');
 });
 
 test('apuntar escribiendo: el lector hace las tarjetas, se elige lo que no conoce y aprende la palabra', async ({ page }) => {
@@ -228,7 +264,7 @@ test('Almacén en el móvil más estrecho: nada se aplasta ni se sale', async ({
   await page.locator('.lista .fila', { hasText: 'Guantes de nitrilo' }).last().click();
   expect(await desbordes(page), 'ficha').toEqual([]);
   await page.getByRole('dialog', { name: 'Guantes de nitrilo' }).getByRole('button', { name: 'Consumo', exact: true }).click();
-  await page.getByLabel('Para (máquina o nave, si se sabe)').selectOption('varias');
+  await page.getByLabel(/^Para: máquina, nave/).selectOption('varias');
   expect(await desbordes(page), 'consumo').toEqual([]);
   await page.goto('./#/m/almacen/apuntar');
   await page.getByLabel('¿Qué ha pasado? Escríbelo o díctalo como lo dirías').fill('2 guantes para la F27 y 3 cosas raras');

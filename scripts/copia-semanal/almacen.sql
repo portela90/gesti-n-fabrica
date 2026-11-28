@@ -111,7 +111,7 @@ begin
    where y.id = e.nueva;
 
   insert into almacen.fichas (articulo_id, empresa_id, proveedor_id, ref_proveedor, plazo_dias, punto_pedido, almacen_principal_id, ubicacion, notas,
-                              pedido_en, pedido_cantidad, envase, maquinas, por_maquina, atributos, origen, actualizado)
+                              pedido_en, pedido_cantidad, envase, maquinas, por_maquina, atributos, sin_aviso, origen, actualizado)
   select e.nueva, v_emp,
          (select nueva from almacen.equivalencias p where p.empresa_id = v_emp and p.clase = 'proveedor' and p.vieja = r.a->>'prov'),
          nullif(coalesce(r.a->>'refProv', r.a->>'codProv'), ''), nullif(r.a->>'plazo', '')::numeric::int, nullif((r.a->>'pp')::numeric, 0),
@@ -124,17 +124,17 @@ begin
          nullif(r.a->>'porMaq', '')::numeric,
          jsonb_strip_nulls(jsonb_build_object('diametro', r.a->>'diam', 'medidas', r.a->'medidas', 'peso', r.a->'peso', 'tipo_inyectora', r.a->>'tipoIny',
            'grupo', r.a->>'grupo', 'informar', r.a->>'inf', 'geometria', r.a->'geo', 'revisiones', r.a->'revs', 'plano', r.a->'plano',
-           'almacenes', r.a->'alms', 'limpieza', r.a->'limp', 'prevista', r.a->>'prevista', 'pp_auto', r.a->'ppAuto')),
-         'colada-mapri:alm_cat:' || r.vieja, now()
+           'almacenes', r.a->'alms', 'limpieza', r.a->'limp', 'prevista', r.a->>'prevista', 'pp_auto', r.a->'ppAuto', 'kg_pieza', r.a->'kgPieza')),
+         coalesce((r.a->>'sinAviso')::boolean, false), 'colada-mapri:alm_cat:' || r.vieja, now()
     from r_art r join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'articulo' and e.vieja = r.vieja
   on conflict (articulo_id) do update set proveedor_id = excluded.proveedor_id, ref_proveedor = excluded.ref_proveedor, plazo_dias = excluded.plazo_dias,
     punto_pedido = excluded.punto_pedido, almacen_principal_id = excluded.almacen_principal_id, ubicacion = excluded.ubicacion, notas = excluded.notas,
     pedido_en = excluded.pedido_en, pedido_cantidad = excluded.pedido_cantidad, envase = excluded.envase, maquinas = excluded.maquinas,
-    por_maquina = excluded.por_maquina, atributos = excluded.atributos, actualizado = now()
-    where (almacen.fichas.proveedor_id, almacen.fichas.ref_proveedor, almacen.fichas.plazo_dias, almacen.fichas.punto_pedido, almacen.fichas.almacen_principal_id,
+    por_maquina = excluded.por_maquina, atributos = excluded.atributos, sin_aviso = excluded.sin_aviso, actualizado = now()
+    where (almacen.fichas.sin_aviso, almacen.fichas.proveedor_id, almacen.fichas.ref_proveedor, almacen.fichas.plazo_dias, almacen.fichas.punto_pedido, almacen.fichas.almacen_principal_id,
            almacen.fichas.ubicacion, almacen.fichas.notas, almacen.fichas.pedido_en, almacen.fichas.pedido_cantidad, almacen.fichas.envase,
            almacen.fichas.maquinas, almacen.fichas.por_maquina, almacen.fichas.atributos)
-       is distinct from (excluded.proveedor_id, excluded.ref_proveedor, excluded.plazo_dias, excluded.punto_pedido, excluded.almacen_principal_id,
+       is distinct from (excluded.sin_aviso, excluded.proveedor_id, excluded.ref_proveedor, excluded.plazo_dias, excluded.punto_pedido, excluded.almacen_principal_id,
            excluded.ubicacion, excluded.notas, excluded.pedido_en, excluded.pedido_cantidad, excluded.envase, excluded.maquinas, excluded.por_maquina, excluded.atributos);
 
   insert into almacen.precios (articulo_id, empresa_id, precio, precio_recuperado, historial)
@@ -171,6 +171,17 @@ begin
   insert into almacen.gestores (persona_id, empresa_id)
   select e.nueva, v_emp from r_per r join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'persona' and e.vieja = r.vieja
    where r.gestor on conflict do nothing;
+  -- relevos de los gestores (una semana guardada y las siguientes por rotación; la regla de la vieja, como ajuste)
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'almacen', 'gestores_relevo', jsonb_build_object(
+           'rotacion', '{"Mañana": "Noche", "Noche": "Tarde", "Tarde": "Mañana"}'::jsonb,
+           'semanas', coalesce((select jsonb_object_agg(w.key, (select jsonb_object_agg(u.key, (select coalesce(jsonb_agg(e.nueva), '[]') from jsonb_array_elements_text(u.value) g
+                                  join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'persona' and e.vieja = 'gst:' || g)) from jsonb_each(w.value) u))
+                                from jsonb_each(coalesce(c->'gest'->'sem', '{}')) w), '{}'),
+           'dias', coalesce((select jsonb_object_agg(d.key, (select coalesce(jsonb_agg(e.nueva), '[]') from jsonb_array_elements_text(d.value) g
+                                join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'persona' and e.vieja = 'gst:' || g))
+                             from jsonb_each(coalesce(c->'gest'->'dia', '{}')) d), '{}'))
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
 
   -- ---------- movimientos ----------
   drop table if exists r_mov; create temp table r_mov on commit drop as

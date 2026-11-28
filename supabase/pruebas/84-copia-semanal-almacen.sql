@@ -12,7 +12,7 @@ create table if not exists public.docs (col text, id text, data jsonb, primary k
 insert into public.docs values ('alm_cat', 'app', $j${
   "articulos": [
     {"id": "pist-80", "cod": "P-80", "desc": "Pistón Ø 80", "fam": "piston", "ud": "ud", "min": 2, "pp": 4, "prov": "taller-x", "almPpal": "gen",
-     "iny": ["F1", "F2"], "porMaq": 1, "precio": "25.5", "pedido": "2026-11-09", "pedCant": 6, "diam": "80", "activo": true},
+     "iny": ["F1", "F2"], "porMaq": 1, "precio": "25.5", "pedido": "2026-11-09", "pedCant": 6, "diam": "80", "activo": true, "sinAviso": true},
     {"id": "guante", "cod": null, "desc": "Guantes de nitrilo", "fam": "consumible", "ud": "ud", "min": 0, "pp": 0, "precio": 2.1, "activo": true},
     {"id": "aceite", "cod": "AC-1", "desc": "Aceite hidráulico", "fam": "consumible", "ud": "l", "min": 50, "pp": 0, "activo": false}
   ],
@@ -25,7 +25,7 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "proveedores": [{"id": "taller-x", "nom": "Taller Inventado", "tel": "600000000", "plazo": 7}],
   "maquinas": [{"id": "F1", "cod": "F1", "nave": "Nave 1"}, {"id": "F2", "cod": "F2", "nave": "Nave 2", "notas": "de prueba"}],
   "operarios": [{"id": "op-0", "nom": null, "num": "37"}, {"id": "op-1", "nom": "Pepe Inventado", "num": "40"}],
-  "gest": {"lista": [{"id": "gst1", "n": "Gestor Uno"}]},
+  "gest": {"lista": [{"id": "gst1", "n": "Gestor Uno"}], "sem": {"2026-11-09": {"Mañana": ["gst1"], "Tarde": [], "Noche": []}}, "dia": {}},
   "dot": {"n1": {"pist-80": 2, "guante": 50}, "n2": {"pist-80": 0}}
 }$j$);
 insert into public.docs values ('alm_mov', '2026-10', $j${"items": [
@@ -71,6 +71,9 @@ begin
   perform pruebas.ok(exists (select 1 from nucleo.personas where empresa_id = e and nombre = 'Operario 37')
                      and exists (select 1 from nucleo.personas where empresa_id = e and nombre = 'Pepe Inventado (40)'), 'nombres de operarios');
   perform pruebas.ok((select count(*) from almacen.gestores where empresa_id = e) = 1, 'gestor de relevo');
+  perform pruebas.ok((select (valor->'semanas'->'2026-11-09'->'Mañana'->>0)::uuid = (select persona_id from almacen.gestores where empresa_id = e)
+                        and valor->'rotacion'->>'Mañana' = 'Noche' from nucleo.ajustes where empresa_id = e and clave = 'gestores_relevo'), 'relevos de los gestores');
+  perform pruebas.ok((select f.sin_aviso from almacen.fichas f join nucleo.articulos a on a.id = f.articulo_id where a.codigo = 'P-80'), 'sin aviso');
   perform pruebas.ok((select count(*) from almacen.movimientos where empresa_id = e) = 6, '6 movimientos (el del artículo que no está, no)');
   perform pruebas.ok((select m.extra->>'se_lo_llevo' = 'KEPA' and m.extra->>'nave' = 'Nave 1A' and c.nombre = 'NAVE 1' and m.gestor_id is not null and cardinality(m.activos) = 1
                         from almacen.movimientos m join nucleo.centros c on c.id = m.centro_id where m.origen = 'colada-mapri:alm_mov:m4'), 'salida: quién como texto, nave, gestor, máquina');

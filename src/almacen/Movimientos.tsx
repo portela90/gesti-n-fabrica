@@ -5,7 +5,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import {
-  alm, almacenPorDefecto, almCorto, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, nomAlmacen, nomMes, plano, relevoAhora, signo, stockDe, textoError, todas, TIPOS,
+  alm, almacenPorDefecto, almCorto, RELEVOS, relevoDeGestor, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, nomAlmacen, nomMes, plano, relevoAhora, signo, stockDe, textoError, todas, TIPOS,
   type Catalogo, type Mov,
 } from './datos';
 import { libro, bajarArchivo, cab, type Celda } from '../componentes/informes';
@@ -80,6 +80,8 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
   const [varias, setVarias] = useState<string[]>(base.activos && base.activos.length > 1 ? base.activos : []);
   const [persona, setPersona] = useState(base.persona_id ?? '');
   const [gestor, setGestor] = useState(editar?.gestor_id ?? '');
+  const [noSeSabe, setNoSeSabe] = useState(!!editar?.extra?.quien_no_se_sabe);
+  const [gestorNS, setGestorNS] = useState(!!editar?.extra?.gestor_no_se_sabe);
   const [relevo, setRelevo] = useState(String(editar?.extra?.relevo ?? (fecha === hoy() ? relevoAhora() : '')));
   const [perdida, setPerdida] = useState(editar?.perdida ?? false);
   const [motivo, setMotivo] = useState(editar?.motivo ?? '');
@@ -109,6 +111,8 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
   const naveDe = (id: string) => c.maquinas.find((m) => m.id === id)?.centro_id ?? null;
   const vivas = c.maquinas.filter((m) => !m.baja);
   const gestores = c.personas.filter((p) => c.gestores.has(p.id) && !p.baja);
+  const gestoresOrden = gestores.map((p) => ({ p, r: relevoDeGestor(c, p.id, fecha) }))
+    .sort((x, y) => (x.r ? RELEVOS.indexOf(x.r) : 9) - (y.r ? RELEVOS.indexOf(y.r) : 9) || x.p.nombre.localeCompare(y.p.nombre, 'es'));
   const operarios = c.personas.filter((p) => !p.baja && !c.gestores.has(p.id));
 
   async function guardar() {
@@ -121,7 +125,7 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
     if (para === 'varias' && varias.length < 2) return setError('Marca al menos dos máquinas (o elige una sola).');
     const cantidad = tipo === 'ajuste' ? Math.round((n - teorico) * 1000) / 1000 : n;
     const rara = tipo === 'ajuste' || editar ? null : cantidadRara(c, { tipo, articulo_id: art, almacen_id: desde, cantidad: n });
-    const falta = tipo === 'salida' && !persona && !editar ? 'No has dicho quién se lo lleva.' : null;
+    const falta = tipo === 'salida' && !persona && !noSeSabe && !editar ? 'No has dicho quién se lo lleva (si no se sabe, pulsa «No se sabe»).' : null;
     const av = [rara, falta].filter(Boolean).join(' ');
     if (av && avisado !== av) { setAvisado(av); return; }
     const centro = tipo === 'salida' ? (para.startsWith('c:') ? para.slice(2) : maquinasPara.length ? naveDe(maquinasPara[0]) : null) : null;
@@ -133,7 +137,8 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
       proveedor_id: tipo === 'entrada' ? prov || null : null, albaran: tipo === 'entrada' ? albaran.trim() || null : null,
       pedido_en: tipo === 'entrada' ? editar?.pedido_en ?? null : null,
       nota: tipo === 'ajuste' && !nota.trim() && cantidad === 0 ? 'Recuento sin diferencias' : nota.trim() || null,
-      extra: { ...(editar?.extra ?? {}), ...(tipo === 'salida' && relevo ? { relevo } : {}) },
+      extra: { ...(editar?.extra ?? {}), ...(tipo === 'salida' && relevo ? { relevo } : {}),
+        ...(tipo === 'salida' ? { quien_no_se_sabe: noSeSabe || undefined, gestor_no_se_sabe: gestorNS || undefined } : {}) },
     };
     setOcupado(true);
     const { error: e } = editar ? await alm().from('movimientos').update(fila).eq('id', editar.id)
@@ -161,7 +166,41 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
             <button key={t} type="button" className={'segmento' + (tipo === t ? ' activo' : '')} aria-pressed={tipo === t} onClick={() => elegirTipo(t)}>{TIPOS[t]}</button>))}
         </div>)}
       <label className="campo"><span>Fecha</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
+      {tipo === 'salida' && <>
+        {/* consumo en el orden de la vieja (21/11): fecha, operario, gestor y relevo, artículo y para dónde */}
+        <div className="campo"><span>Quién se lo lleva</span>
+          <div className="fila-boton">
+            <select aria-label="Quién se lo lleva" value={persona} disabled={noSeSabe} onChange={(e) => { setPersona(e.target.value); setAvisado(null); }}>
+              <option value="">—</option>{operarios.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+            <button type="button" className={'boton peq' + (noSeSabe ? '' : ' sec')} aria-pressed={noSeSabe} onClick={() => { setNoSeSabe((x) => !x); setPersona(''); setAvisado(null); }}>No se sabe</button>
+          </div>
+          {editar?.extra?.se_lo_llevo ? <small className="nota">En la app vieja: {String(editar.extra.se_lo_llevo)}</small> : null}</div>
+        <div className="campo"><span>Gestor <small className="suave">(el relevo se pone solo)</small></span>
+          <div className="botones-eleccion" role="group" aria-label="Gestor">
+            {gestoresOrden.map(({ p, r }) => (
+              <button key={p.id} type="button" className={'boton peq' + (gestor === p.id ? '' : ' sec')} aria-pressed={gestor === p.id}
+                onClick={() => { const nuevo = gestor === p.id ? '' : p.id; setGestor(nuevo); setGestorNS(false); if (nuevo && r) setRelevo(r); }}>{p.nombre}{r ? ` (${r})` : ''}</button>))}
+            <button type="button" className={'boton peq' + (gestorNS ? '' : ' sec')} aria-pressed={gestorNS} onClick={() => { setGestorNS((x) => !x); setGestor(''); }}>No se sabe</button>
+          </div></div>
+        <label className="campo"><span>Relevo</span>
+          <select value={relevo} onChange={(e) => setRelevo(e.target.value)}><option value="">—</option>{RELEVOS.map((r) => <option key={r}>{r}</option>)}</select></label>
+      </>}
       <ElegirArticulo c={c} valor={art} alCambiar={elegirArt} />
+      {tipo === 'salida' && <>
+        <label className="campo"><span>Para: máquina, nave o varias máquinas (si no sabes la máquina, elige la nave)</span>
+          <select value={para} onChange={(e) => setPara(e.target.value)}>
+            <option value="">—</option>
+            <optgroup label="Naves">{c.centros.filter((x) => !x.baja).map((x) => <option key={x.id} value={'c:' + x.id}>{x.nombre}</option>)}</optgroup>
+            <optgroup label="Máquinas">{vivas.map((m) => <option key={m.id} value={'m:' + m.id}>{m.codigo}</option>)}</optgroup>
+            <option value="varias">Varias máquinas…</option>
+          </select></label>
+        {para === 'varias' && (
+          <fieldset className="maquinas-varias"><legend>Marca las máquinas (cada una se lleva su parte)</legend>
+            {vivas.map((m) => <label key={m.id} className="check"><input type="checkbox" checked={varias.includes(m.id)}
+              onChange={(e) => setVarias((v) => (e.target.checked ? [...v, m.id] : v.filter((x) => x !== m.id)))} />{m.codigo}</label>)}
+          </fieldset>)}
+      </>}
       <label className="campo"><span>{tipo === 'traslado' ? 'Desde' : 'Almacén'}</span>
         <select value={desde} onChange={(e) => setDesde(e.target.value)}><option value="">Elige</option>{opcionesAlm()}</select></label>
       {tipo === 'traslado' && <label className="campo"><span>Hasta</span>
@@ -176,29 +215,6 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
               {tipo === 'traslado' && hasta && Number.isFinite(n) && n > 0 && <> · en {almCorto(c, hasta)}: <b>{fmt(stockDe(c, art, hasta) + n)}</b></>}</>}
         </p>)}
       {tipo === 'salida' && <>
-        <label className="campo"><span>Para (máquina o nave, si se sabe)</span>
-          <select value={para} onChange={(e) => setPara(e.target.value)}>
-            <option value="">—</option>
-            <optgroup label="Naves">{c.centros.filter((x) => !x.baja).map((x) => <option key={x.id} value={'c:' + x.id}>{x.nombre}</option>)}</optgroup>
-            <optgroup label="Máquinas">{vivas.map((m) => <option key={m.id} value={'m:' + m.id}>{m.codigo}</option>)}</optgroup>
-            <option value="varias">Varias máquinas…</option>
-          </select></label>
-        {para === 'varias' && (
-          <fieldset className="maquinas-varias"><legend>Marca las máquinas (cada una se lleva su parte)</legend>
-            {vivas.map((m) => <label key={m.id} className="check"><input type="checkbox" checked={varias.includes(m.id)}
-              onChange={(e) => setVarias((v) => (e.target.checked ? [...v, m.id] : v.filter((x) => x !== m.id)))} />{m.codigo}</label>)}
-          </fieldset>)}
-        <label className="campo"><span>Quién se lo lleva</span>
-          <select value={persona} onChange={(e) => { setPersona(e.target.value); setAvisado(null); }}>
-            <option value="">—</option>{operarios.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-          </select>
-          {editar?.extra?.se_lo_llevo ? <small className="nota">En la app vieja: {String(editar.extra.se_lo_llevo)}</small> : null}</label>
-        <div className="fila-campos">
-          <label className="campo"><span>Gestor de relevo</span>
-            <select value={gestor} onChange={(e) => setGestor(e.target.value)}><option value="">—</option>{gestores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
-          <label className="campo"><span>Relevo</span>
-            <select value={relevo} onChange={(e) => setRelevo(e.target.value)}><option value="">—</option>{['Mañana', 'Tarde', 'Noche'].map((r) => <option key={r}>{r}</option>)}</select></label>
-        </div>
         <label className="check"><input type="checkbox" checked={perdida} onChange={(e) => setPerdida(e.target.checked)} />Es una pérdida (rotura, robo, caducado…): no cuenta como consumo normal</label>
         {perdida && <label className="campo"><span>Qué ha pasado</span><input value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} /></label>}
       </>}

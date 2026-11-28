@@ -667,3 +667,7 @@ div.fila { cursor: default; }
 .boton-mas-fila { width: 36px; height: 36px; font-size: 18px; line-height: 1; }
 .buscar-mas select { flex: none; max-width: 42%; min-height: 44px; border-radius: 12px; border: 1px solid var(--linea); background: var(--sup); padding: 0 8px; font-size: 15px; }
 .fila:disabled { cursor: default; opacity: 1; color: inherit; }
+.fila-boton { display: flex; gap: 8px; align-items: center; }
+.fila-boton select { flex: 1; min-width: 0; }
+.botones-eleccion { display: flex; flex-wrap: wrap; gap: 6px; }
+.botones-eleccion .boton { max-width: 100%; white-space: normal; }

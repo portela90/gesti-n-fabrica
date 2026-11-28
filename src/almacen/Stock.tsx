@@ -6,7 +6,7 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import {
-  alm, almCorto, cantPedir, codMaq, consumoDia, dias, fCorta, fLarga, fmt, hoy, llegaEl, MESES, NIVEL, nivel, nombreDe, plano, plazoDe, puntoPedido,
+  alm, almCorto, avisa, cantPedir, codMaq, enEnvases, consumoDia, dias, fCorta, fLarga, fmt, hoy, llegaEl, MESES, NIVEL, nivel, nombreDe, plano, plazoDe, puntoPedido,
   signo, stockDe, sumarDias, textoError, TIPOS, type Articulo, type Catalogo, type Nivel,
 } from './datos';
 import { detallesMov, dondeMov, FormMovimiento, stockEnFecha, type Inicial } from './Movimientos';
@@ -26,7 +26,7 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
   const [q, setQ] = useState('');
   const [ficha, setFicha] = useState<Articulo | null>(null);
   const [mov, setMov] = useState<Inicial | null>(null);
-  const [ventana, setVentana] = useState<'pedido' | 'inventario' | null>(null);
+  const [ventana, setVentana] = useState<'pedido' | 'inventario' | 'parados' | null>(null);
   const [mas, setMas] = useState(false);
   const pide = puede('almacen.pedido.apuntar'), apunta = puede('almacen.movimiento.apuntar');
 
@@ -34,7 +34,10 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
   const niv = useMemo(() => new Map(vivos.map((a) => [a.id, nivel(c, a)])), [c]);   // eslint-disable-line react-hooks/exhaustive-deps
   const famNombre = (id: string | null) => nombreDe(c.familias, id) || 'Sin familia';
   const pedidos = vivos.filter((a) => c.fichas.get(a.id)?.pedido_en).sort((a, b) => (llegaEl(c, a) ?? '9').localeCompare(llegaEl(c, b) ?? '9'));
-  const paraPedir = vivos.filter((a) => (niv.get(a.id) === 'bad' || niv.get(a.id) === 'warn') && !c.fichas.get(a.id)?.pedido_en)
+  // los «sin aviso» (no críticos) no salen en «Para pedir», pero sí en la lista de pedido (como la vieja desde el 21/11)
+  const paraLista = vivos.filter((a) => (niv.get(a.id) === 'bad' || niv.get(a.id) === 'warn') && !c.fichas.get(a.id)?.pedido_en);
+  const sinAviso = paraLista.filter((a) => !avisa(c, a.id));
+  const paraPedir = paraLista.filter((a) => avisa(c, a.id))
     .sort((a, b) => ORDEN_NIVEL[niv.get(a.id)!] - ORDEN_NIVEL[niv.get(b.id)!] || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const trozos = plano(q).split(/\s+/).filter(Boolean);
   const textoBusca = (a: Articulo) => { const f = c.fichas.get(a.id); return plano(`${a.nombre} ${a.codigo} ${f?.ubicacion ?? ''} ${f?.ref_proveedor ?? ''} ${(f?.maquinas ?? []).map((m) => codMaq(c, m)).join(' ')}`); };
@@ -46,6 +49,11 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
     const { error } = await alm().rpc('marcar_pedido', { p_articulo: a.id, p_cantidad: cantidad });
     if (error) return aviso(textoError(error.message));
     aviso('Marcado como pedido'); recargar();
+  }
+  async function ponerAviso(a: Articulo, avisar: boolean) {
+    const { error } = await alm().rpc('poner_aviso', { p_articulo: a.id, p_avisar: avisar });
+    if (error) return aviso(textoError(error.message));
+    aviso(avisar ? 'Volverá a avisar' : 'Ya no avisa (sigue en la lista de pedido)'); recargar();
   }
   async function anular(a: Articulo) {
     if (!confirm(`¿Quitar la marca de pedido de ${a.nombre}?`)) return;
@@ -99,7 +107,8 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
                 <div key={a.id} className="fila">
                   <span className="fila-txt"><button type="button" className="enlace" onClick={() => setFicha(a)}><b>{a.nombre}</b></button>
                     <small>Mín {fmt(a.minimo ?? 0)} · pedir al llegar a {fmt(Math.round(puntoPedido(c, a)))}{f?.proveedor_id ? ` · ${nombreDe(c.proveedores, f.proveedor_id)}` : ''}</small>
-                    {pide && <span className="botones-fila"><button type="button" className="boton sec peq" onClick={() => marcar(a, cp)}>Marcar pedido{cp ? ` (${fmt(cp)} ${a.unidad})` : ''}</button></span>}</span>
+                    {pide && <span className="botones-fila"><button type="button" className="boton sec peq" onClick={() => marcar(a, cp)}>Marcar pedido{cp ? ` (${enEnvases(c, a, cp).texto})` : ''}</button>
+                      <button type="button" className="boton sec peq" onClick={() => ponerAviso(a, false)}>No avisar</button></span>}</span>
                   <span className="fila-cifra">{fmt(stockDe(c, a.id))} {a.unidad} {estado(a)}</span>
                 </div>);
             })}
@@ -120,7 +129,8 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
               <option value="">Todos los almacenes</option>{c.almacenes.filter((x) => !x.baja).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
           </div>
           <div className="acciones-cal">
-            {pide && <button type="button" className="boton sec peq" onClick={() => setVentana('pedido')}>Lista de pedido{paraPedir.length ? ` · ${paraPedir.length}` : ''}</button>}
+            {pide && <button type="button" className="boton sec peq" onClick={() => setVentana('pedido')}>Lista de pedido{paraLista.length ? ` · ${paraLista.length}` : ''}</button>}
+            <button type="button" className="boton sec peq" onClick={() => setVentana('parados')}>Artículos parados</button>
             {apunta && <button type="button" className="boton sec peq" onClick={() => setVentana('inventario')}>Inventario</button>}
             <button type="button" className="boton sec peq" onClick={excel}>Excel</button>
           </div>
@@ -151,16 +161,18 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
           {!lista.length && <div className="vacio"><p>No hay artículos{q || familia ? ' con esos filtros' : ''}.</p></div>}
         </div>
       )}
-      {ficha && <FichaArticulo c={c} a={ficha} alCerrar={() => setFicha(null)} alApuntar={(i) => { setFicha(null); setMov(i); }} />}
+      {ficha && <FichaArticulo c={c} a={ficha} alCerrar={() => setFicha(null)} alApuntar={(i) => { setFicha(null); setMov(i); }} alRecargar={recargar} />}
       {mov && <FormMovimiento c={c} inicial={mov} alCerrar={() => setMov(null)} alGuardar={() => { setMov(null); recargar(); }} />}
-      {ventana === 'pedido' && <ListaPedido c={c} articulos={paraPedir} alCerrar={() => setVentana(null)} alMarcar={() => { setVentana(null); recargar(); }} />}
+      {sinAviso.length > 0 && <p className="nota">Sin aviso (no críticos): {sinAviso.map((a) => a.nombre).join(' · ')}. Siguen en la lista de pedido; para que vuelvan a avisar, abre el artículo y pulsa «Avisar».</p>}
+      {ventana === 'parados' && <Parados c={c} alCerrar={() => setVentana(null)} alAbrir={(a) => { setVentana(null); setFicha(a); }} />}
+      {ventana === 'pedido' && <ListaPedido c={c} articulos={paraLista} alCerrar={() => setVentana(null)} alMarcar={() => { setVentana(null); recargar(); }} />}
       {ventana === 'inventario' && <Inventario c={c} alCerrar={() => setVentana(null)} alGuardar={() => { setVentana(null); recargar(); }} />}
     </>
   );
 }
 
 /** La ficha de un artículo: cifras, datos, stock por almacén, últimos movimientos y consumo por meses. */
-export function FichaArticulo({ c, a, alCerrar, alApuntar }: { c: Catalogo; a: Articulo; alCerrar: () => void; alApuntar: (i: Inicial) => void }) {
+export function FichaArticulo({ c, a, alCerrar, alApuntar, alRecargar }: { c: Catalogo; a: Articulo; alCerrar: () => void; alApuntar: (i: Inicial) => void; alRecargar?: () => void }) {
   const { puede } = useSesion();
   const [pest, setPest] = useState<'general' | 'movs' | 'consumo'>('general');
   const f = c.fichas.get(a.id), n = nivel(c, a), st = stockDe(c, a.id), cd = consumoDia(c, a.id), pl = plazoDe(c, a.id);
@@ -182,12 +194,16 @@ export function FichaArticulo({ c, a, alCerrar, alApuntar }: { c: Catalogo; a: A
       <button type="button" className="boton sec" onClick={() => alApuntar({ tipo: 'ajuste', articulo_id: a.id })}>Contar</button>
       <button type="button" className="boton sec" onClick={() => alApuntar({ tipo: 'entrada', articulo_id: a.id })}>Entrada</button>
       <button type="button" className="boton" onClick={() => alApuntar({ tipo: 'salida', articulo_id: a.id })}>Consumo</button></> : undefined}>
+      {puede('almacen.pedido.apuntar') && <p className="nota">Avisos: {avisa(c, a.id) ? 'avisa cuando hay que pedirlo' : 'no avisa (no crítico)'} · <button type="button" className="enlace" onClick={async () => {
+        const { error } = await alm().rpc('poner_aviso', { p_articulo: a.id, p_avisar: !avisa(c, a.id) });
+        if (error) aviso(textoError(error.message)); else { aviso(avisa(c, a.id) ? 'Ya no avisa' : 'Volverá a avisar'); alCerrar(); alRecargar?.(); }
+      }}>{avisa(c, a.id) ? 'No avisar' : 'Avisar'}</button></p>}
       <p><span className={CHAPA[n]}>{n === 'bad' ? 'Bajo mínimo' : n === 'warn' ? 'Para pedir' : n === 'ok' ? 'Correcto' : 'Sin mínimo'}</span> <span className="suave">{nombreDe(c.familias, a.familia_id)}</span></p>
       <dl className="cifras-ficha">
         <div><dt>Stock</dt><dd>{fmt(st)} {a.unidad}</dd></div>
         <div><dt>Mínimo</dt><dd>{fmt(a.minimo ?? 0)}</dd></div>
         <div><dt>Dura</dt><dd className={dura !== null && dura < 14 ? 'error' : ''}>{dura === null ? '—' : dura > 365 ? '+1 año' : `${Math.floor(dura)} días`}</dd></div>
-        <div><dt>Pedir ahora</dt><dd>{fmt(cantPedir(c, a)) || '—'}</dd></div>
+        <div><dt>Pedir ahora</dt><dd>{cantPedir(c, a) ? enEnvases(c, a, cantPedir(c, a)).texto : '—'}</dd></div>
       </dl>
       <div className="segmentos tres" role="group" aria-label="Qué ver">
         {([['general', 'General'], ['movs', `Movimientos (${movs.length})`], ['consumo', 'Por meses']] as const).map(([k, t]) =>
@@ -232,7 +248,7 @@ function ListaPedido({ c, articulos, alCerrar, alMarcar }: { c: Catalogo; articu
   articulos.forEach((a) => { const p = nombreDe(c.proveedores, c.fichas.get(a.id)?.proveedor_id) || 'Sin proveedor'; grupos.set(p, [...(grupos.get(p) ?? []), a]); });
   const texto = [...grupos].sort((x, y) => x[0].localeCompare(y[0], 'es')).map(([p, l]) => `*${p}*\n` + l.map((a) => {
     const r = c.fichas.get(a.id)?.ref_proveedor;
-    return `- ${a.nombre}${r ? ` (ref. ${r})` : ''}: pedir ${fmt(cantPedir(c, a))} ${a.unidad} (hay ${fmt(stockDe(c, a.id))}, mínimo ${fmt(a.minimo ?? 0)})${nivel(c, a) === 'bad' ? ' · URGENTE' : ''}`;
+    return `- ${a.nombre}${r ? ` (ref. ${r})` : ''}: pedir ${enEnvases(c, a, cantPedir(c, a)).texto} (hay ${fmt(stockDe(c, a.id))}, mínimo ${fmt(a.minimo ?? 0)})${nivel(c, a) === 'bad' ? ' · URGENTE' : ''}`;
   }).join('\n')).join('\n\n');
   async function copiar() { try { await navigator.clipboard.writeText(texto); aviso('Copiado'); } catch { aviso('No se ha podido copiar: selecciónalo a mano'); } }
   async function marcarTodo() {
@@ -250,7 +266,28 @@ function ListaPedido({ c, articulos, alCerrar, alMarcar }: { c: Catalogo; articu
       <a className="boton sec" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
       <button type="button" className="boton" disabled={ocupado} onClick={marcarTodo}>Marcar como pedido ({articulos.length})</button></> : undefined}>
       {articulos.length ? <pre className="texto-pedido">{texto}</pre> : <p>No hay nada que pedir ahora mismo.</p>}
-      <p className="nota">Cuánto pedir = hasta el mínimo, más lo que se gasta mientras llega (consumo al día × plazo), menos lo que hay.</p>
+      <p className="nota">Cuánto pedir = hasta el mínimo, más lo que se gasta mientras llega (consumo al día × plazo), menos lo que hay; si viene en envases (GRG, bidón, saco), en envases completos. Incluye los artículos sin aviso.</p>
+    </Ventana>
+  );
+}
+
+/** Artículos parados: con stock y sin ningún consumo en 60 días, por dinero parado (si se ven los precios). */
+function Parados({ c, alCerrar, alAbrir }: { c: Catalogo; alCerrar: () => void; alAbrir: (a: Articulo) => void }) {
+  const desde = sumarDias(hoy(), -60);
+  const ultimo = (id: string) => c.movs.filter((m) => m.articulo_id === id && m.tipo === 'salida').reduce<string | null>((u, m) => (!u || m.fecha > u ? m.fecha : u), null);
+  const precio = (id: string) => c.precios.get(id)?.precio ?? null;
+  const L = c.articulos.filter((a) => !a.baja && stockDe(c, a.id) > 0 && !(ultimo(a.id) && ultimo(a.id)! >= desde))
+    .map((a) => ({ a, eur: precio(a.id) != null ? stockDe(c, a.id) * precio(a.id)! : null, u: ultimo(a.id) }))
+    .sort((x, y) => (y.eur ?? -1) - (x.eur ?? -1) || x.a.nombre.localeCompare(y.a.nombre, 'es'));
+  const total = L.reduce((s, x) => s + (x.eur ?? 0), 0);
+  return (
+    <Ventana titulo="Artículos parados" alCerrar={alCerrar}>
+      <p className="nota" style={{ marginTop: 0 }}>Hay stock pero no se ha gastado nada en 60 días.{c.precios.size ? ` Dinero parado: ${total.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}.` : ''}</p>
+      {!L.length ? <p>No hay artículos parados.</p> : <div className="lista">{L.map(({ a, eur, u }) => (
+        <button key={a.id} type="button" className="fila" onClick={() => alAbrir(a)}>
+          <span className="fila-txt"><b>{a.nombre}</b><small>{u ? `último consumo ${fCorta(u)}` : 'nunca ha salido'}</small></span>
+          <span className="fila-cifra">{fmt(stockDe(c, a.id))} {a.unidad}{eur != null ? ` · ${eur.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })}` : ''}</span>
+        </button>))}</div>}
     </Ventana>
   );
 }
