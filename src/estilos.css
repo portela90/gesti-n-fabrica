@@ -881,3 +881,31 @@ input.mal { border-color: #b91c1c; }
 .col-rd-acc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
 .col-volver { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 @media (max-width: 520px) { .col-lotes .col-acc { flex-direction: column; align-items: stretch; } .col-lotes td.num, .col-lotes th.num { min-width: 3.4em; } }
+
+/* Coladas, trozo 4a: informes y cierre de mes */
+.col-meses { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.col-cierre td:first-child, .col-cierre th, .col-mes th, .col-mes td, .col-fab td:first-child, .col-fab th, .col-det-mov td, .col-det-mov th { white-space: normal; }
+.col-fab input { width: 100%; min-width: 64px; }
+.col-h4 { margin: 6px 0; font-size: 14px; text-transform: uppercase; letter-spacing: .05em; display: flex; align-items: center; gap: 8px; }
+.col-chk-cierre { padding: 8px 0; border-top: 1px solid var(--linea); }
+.col-chk-fila { display: flex; gap: 8px; align-items: flex-start; } .col-chk-fila > div { min-width: 0; }
+.col-chips { margin: 6px 0 0 30px; }
+.col-arr { display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 520px) { .col-cierre th:nth-child(n+2):nth-child(-n+3), .col-cierre td:nth-child(n+2):nth-child(-n+3), .col-cierre th:nth-child(n+5):nth-child(-n+7), .col-cierre td:nth-child(n+5):nth-child(-n+7) { display: none; } }
+@media (max-width: 520px) {
+  .col-fab thead { display: none; }
+  .col-fab tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+  .col-fab td { display: block; border: 0; }
+  .col-fab td:first-child { grid-column: 1 / -1; }
+  .col-fab td[data-t]::before { content: attr(data-t); display: block; font-size: 12px; opacity: .7; text-align: left; }
+}
+.col-cierre td.num:not(:last-child) { white-space: nowrap; }
+@media (max-width: 520px) { .col-cierre td:last-child .chapa { white-space: normal; } }
+@media (max-width: 520px) {
+  .col-mes thead { display: none; }
+  .col-mes tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+  .col-mes td { display: block; border: 0; padding: 0; text-align: left; }
+  .col-mes td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .col-mes td[data-t]::before { content: attr(data-t); display: block; font-size: 12px; opacity: .7; font-weight: 400; }
+  .col-mes td:empty { display: none; }
+}

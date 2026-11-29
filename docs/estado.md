@@ -993,6 +993,19 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   cada proveedor (trozo 6) y **leer el albarán de la foto** (en la vieja con IA de pago: aquí haría falta una función con la IA gratis de
   Cloudflare, como la del Almacén; pendiente de decidir con Cristian).
 
+- **Trozo 4a hecho (29/11; 0067 SIN APLICAR, falta su «sí»):** pestaña **Informes**, como la vieja. Arriba, las pestañas de los meses (al tocar uno,
+  la **ficha del mes** para la auditoría: resumen por nave y aleación, camiones con su foto, consumo por día y relevo, subidas del externo,
+  ajustes con su motivo, coladas a fin de mes, comparación con la fábrica y si está cerrado; Excel del mes). Mosaicos: **Cierre de mes**
+  (inicial + entradas − consumo ± ajustes = final, con arranque e inventario como la vieja; **Antes de cerrar**: relevos sin consumo, sin
+  albarán o sin foto, ajustes grandes, diferencias de peso, báscula, **recuento de cierre** (también guiado); **candado**: cerrar y reabrir
+  el mes, `cerrar_mes` / `reabrir_mes`, permiso `coladas.mes.cerrar`; **Comparar con el cierre de la fábrica** (ajuste «fab») y **Consumo
+  como lo calcula la fábrica**; granalla; **Excel del cierre** con sus 5 hojas, copiar resumen, enviar y CSV) y **Movimientos** (filtros,
+  resumen, consumo por nave y relevo, detalle con editar, CSV). Aviso a partir del día 1 si el cierre del mes anterior no se ha mandado
+  (ajuste «cierres»). La copia trae `cfg.fab` y `cfg.cierres`. Pruebas: BD 107 (43), 110 (12); `coladas-informes.spec.ts` (5).
+  Diferencias: «Enviar por correo» manda el Excel con el menú de compartir del móvil (o lo descarga y copia el resumen): no hay correo gratis
+  en la app nueva. El Excel no lleva colores ni celdas unidas. Falta la valoración en euros (trozo 5) y la tanda 4b (registro de cambios,
+  informe anual, aprobaciones, repaso de la semana, gráficos).
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

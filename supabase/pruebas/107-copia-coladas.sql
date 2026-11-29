@@ -21,6 +21,7 @@ insert into public.docs values
                             "dia": {"2026-11-04|Nave 1|Mañana": ["h2"]}},
                    "rdiarioN": {"Nave 1": {"f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}},
                    "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"},
+                   "fab": {"2026-10": {"Nave 1|L-2630": {"ini": 14000, "fin": 13300.5, "raro": "x"}}}, "cierres": {"2026-09": {"enviado": "2026-10-01T08:00:00Z", "a": "jefe@ejemplo.invalid"}},
                    "recuentos": [{"f": "2026-10-06", "nave": "Nave 1", "donde": "nave", "n": 2, "de": 2, "dif": 1}, {"f": "2026-10-07", "nave": "Nave 2", "donde": "externo", "n": 1, "de": 3, "dif": 0}]}'),
   ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
                               {"i": "r2", "f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}]}'),
@@ -75,6 +76,9 @@ select pruebas.ok((select count(*) = 1 from coladas.horneros_dia where fecha = '
 select pruebas.ok((select (select count(*) from jsonb_object_keys(valor)) = 3 from nucleo.ajustes where modulo = 'coladas' and clave = 'rotacion'), 'la rotación de los relevos');
 select pruebas.ok((select valor->>'tel' = '34600000000' from nucleo.ajustes where modulo = 'coladas' and clave = 'envio_parte'), 'a quién se manda el parte');
 select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos) and (select externo and contadas = 1 and de = 3 from coladas.recuentos_fisicos where fecha = '2026-10-07'), 'los recuentos físicos');
+select pruebas.ok((select (valor->'2026-10'->((select id::text from nucleo.centros where nombre = 'NAVE 1' and empresa_id = 'c7c7c7c7-0000-0000-0000-000000000001') || '|' ||
+                          (select id::text from coladas.aleaciones where codigo = 'L-2630')))::jsonb = '{"ini": 14000, "fin": 13300.5}' from nucleo.ajustes where modulo = 'coladas' and clave = 'fab'), 'las cifras de la fábrica, con la nave y la aleación nuevas');
+select pruebas.ok((select valor->'2026-09'->>'a' = 'jefe@ejemplo.invalid' from nucleo.ajustes where modulo = 'coladas' and clave = 'cierres'), 'los cierres mandados');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita

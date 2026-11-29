@@ -122,7 +122,9 @@ function TraerANave({ D, l, b, pri, alCerrar, recargar }: { D: DatosColadas; l: 
 }
 
 /** Recuento físico de toda una nave (en la nave o en el externo): lo contado de cada colada; las casillas en blanco no se tocan. */
-export function RecuentoFisico({ D, alCerrar, recargar, nave0, donde0 }: { D: DatosColadas; alCerrar: () => void; recargar: () => void; nave0?: string; donde0?: 'nave' | 'externo' }) {
+export function RecuentoFisico({ D, alCerrar, recargar, nave0, donde0, titulo, alGuardar }: {
+  D: DatosColadas; alCerrar: () => void; recargar: () => void; nave0?: string; donde0?: 'nave' | 'externo'; titulo?: string; alGuardar?: () => void;
+}) {
   const [nave, setNave] = useState(nave0 || D.naves[0]?.id || '');
   const [donde, setDonde] = useState<'nave' | 'externo'>(donde0 || 'nave');
   const [cont, setCont] = useState<Record<string, string>>({});
@@ -154,6 +156,8 @@ export function RecuentoFisico({ D, alCerrar, recargar, nave0, donde0 }: { D: Da
     await col().from('recuentos_fisicos').insert({ empresa_id: D.emp, centro_id: nave, externo: donde === 'externo', contadas: nCont, de: ls.length, ajustes: recs.length });
     aviso(recs.length ? `${recs.length} ajuste${recs.length === 1 ? '' : 's'} apuntado${recs.length === 1 ? '' : 's'}` : 'Recuento guardado: todo cuadra');
     setCont({}); setGCont(''); setYendo(false); recargar();
+    // recuento de cierre guiado: cuando están todas contadas, al siguiente sitio
+    if (alGuardar && nCont >= ls.length) alGuardar();
   }
   const seg = (ops: [string, string][], v: string, f: (x: string) => void, lab: string) => <div className="botones-eleccion" role="group" aria-label={lab}>{ops.map(([k, t]) =>
     <button key={k} type="button" className={'boton peq' + (v === k ? '' : ' sec')} aria-pressed={v === k} onClick={() => f(k)}>{t}</button>)}</div>;
@@ -161,7 +165,7 @@ export function RecuentoFisico({ D, alCerrar, recargar, nave0, donde0 }: { D: Da
   const res = cont2 || gCont !== '' ? (tot ? `${tot} diferencia${tot === 1 ? '' : 's'} para ajustar · ${cont2} de ${ls.length} coladas contadas` : `Todo lo contado cuadra (${cont2} de ${ls.length} coladas)`)
     : 'Escribe los fardos que cuentas. Las casillas en blanco no se tocan.';
   return (
-    <Ventana titulo="Recuento físico" alCerrar={alCerrar} pie={<><button type="button" className="boton sec" onClick={alCerrar}>← Volver</button>
+    <Ventana titulo={titulo || 'Recuento físico'} alCerrar={alCerrar} pie={<><button type="button" className="boton sec" onClick={alCerrar}>← Volver</button>
       <button type="button" className="boton" disabled={yendo || (!tot && !cont2)} onClick={guardar}>{tot ? 'Apuntar ajustes' : 'Guardar recuento (todo cuadra)'}</button></>}>
       {seg(D.naves.map((x) => [x.id, x.nombre]), nave, (x) => cambiaSitio(() => setNave(x)), 'Nave')}
       {seg([['nave', 'En la nave'], ['externo', 'Almacén externo']], donde, (x) => cambiaSitio(() => setDonde(x as 'nave' | 'externo')), 'Dónde')}

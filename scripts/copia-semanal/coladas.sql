@@ -1,4 +1,4 @@
--- Copia de Coladas de la app vieja a la nueva (trozos 1, 2 y 3, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
+-- Copia de Coladas de la app vieja a la nueva (trozos 1 a 4, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
 -- en este mismo Supabase) y escribe en nucleo.* y coladas.*. No toca la vieja. Se puede repetir: la vieja manda (en paralelo se apunta
 -- en la vieja), así que lo copiado antes se pone al día y lo que ya no está en la vieja se quita. Lo apuntado en la nueva a mano se respeta.
 -- Lo que no tiene columna va en extra. Todo o nada. Resumen al final. Se pega tal cual en el SQL Editor de colada-mapri.
@@ -242,6 +242,21 @@ begin
    where coalesce(x->>'f', '') ~ '^\d{4}-\d\d-\d\d$'
   on conflict (origen) do nothing;
   insert into r_resumen select 16, 'Recuentos físicos', count(*), null from coladas.recuentos_fisicos where empresa_id = v_emp;
+
+  -- ---------- cierre de mes (trozo 4): las cifras de la fábrica (cfg.fab, «Nave 1|L-2630» → nave|aleación) y los cierres mandados ----------
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'fab', coalesce(jsonb_object_agg(m.k, m.v), '{}')
+    from (select mm.k, coalesce((select jsonb_object_agg(nv.id || '|' || al.id, (select coalesce(jsonb_object_agg(c.k, c.v), '{}') from jsonb_each(l.v) c(k, v)
+                                    where c.k in ('ini', 'ent', 'con', 'fin') and jsonb_typeof(c.v) = 'number'))
+                                   from jsonb_each(mm.v) l(k, v)
+                                   join r_nave nv on nv.vieja = lower(replace(split_part(l.k, '|', 1), ' ', '')) join r_al al on al.vieja = split_part(l.k, '|', 2)
+                                  where jsonb_typeof(l.v) = 'object'), '{}') v
+            from jsonb_each(coalesce(cfg->'fab', '{}')) mm(k, v) where mm.k ~ '^\d{4}-\d\d$' and jsonb_typeof(mm.v) = 'object') m
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'cierres', coalesce(jsonb_object_agg(k, v), '{}') from jsonb_each(coalesce(cfg->'cierres', '{}')) e(k, v)
+   where k ~ '^\d{4}-\d\d$' and jsonb_typeof(v) = 'object'
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
 
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen

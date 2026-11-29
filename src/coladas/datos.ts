@@ -42,7 +42,12 @@ export interface DatosColadas {
   relevosSemana: number[]; calendario: Record<string, number>; cargador: { roto?: number; recup?: number };
   recuentos: Recuento[]; horneros: Hornero[]; hornSem: CasillaHorn[]; hornDia: CasillaHorn[];
   rotacion: Record<string, string>; envioParte: { tel?: string; email?: string };
+  /** Cierre de mes: quién y cuándo cerró cada mes, los recuentos físicos, las cifras de la fábrica y los cierres mandados. */
+  cerradoInfo: Record<string, { ts: string; por: string | null }>; recFis: RecFis[];
+  fab: Record<string, Record<string, { ini?: number; ent?: number; con?: number; fin?: number }>>; cierres: Record<string, { enviado?: string; omitido?: string; a?: string }>;
 }
+/** Un recuento físico (cfg.recuentos de la vieja): n contadas de las que había (de) y los ajustes (dif). */
+export interface RecFis { f: string; nave: string; donde: 'nave' | 'externo'; n: number; de: number; dif: number }
 
 interface FilaApunte {
   id: string; tipo: Mov['t']; fecha: string; turno_id: string | null; colada_o: string | null; colada_d: string | null; fardos: number | null; kg: number | null;
@@ -76,14 +81,14 @@ async function todas<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown
 }
 
 export async function cargarColadas(emp: string): Promise<DatosColadas> {
-  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd] = await Promise.all([
+  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf] = await Promise.all([
     col().from('aleaciones').select('*').eq('empresa_id', emp).order('orden').order('codigo'),
     nucleo().from('centros').select('id, nombre, orden').eq('empresa_id', emp).is('baja', null).order('orden').order('nombre'),
     nucleo().from('turnos').select('id, nombre, orden, inicio, fin').eq('empresa_id', emp).is('baja', null).order('orden'),
     nucleo().from('proveedores').select('id, nombre').eq('empresa_id', emp),
     todas<FilaColada>((a, b) => col().from('coladas').select('*').eq('empresa_id', emp).order('entrada').range(a, b)),
     todas<FilaApunte>((a, b) => col().from('apuntes').select('*').eq('empresa_id', emp).order('fecha').order('orden').range(a, b)),
-    col().from('meses_cerrados').select('mes').eq('empresa_id', emp),
+    col().from('meses_cerrados').select('mes, cerrado, cerrado_por').eq('empresa_id', emp),
     nucleo().from('ajustes').select('clave, valor').eq('empresa_id', emp).eq('modulo', 'coladas'),
     nucleo().from('activos').select('id, codigo, centro_id, tipos_activo(codigo)').eq('empresa_id', emp).is('baja', null),
     todas<{ id: string; fecha: string; turno_id: string | null; clase: string; activo_id: string | null; centro_id: string | null; en_marcha: boolean; aleacion_id: string | null; granalla: boolean }>(
@@ -94,6 +99,7 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     col().rpc('horneros_lista', { p_empresa: emp }),
     todas<{ id: string; lunes: string; centro_id: string; turno_id: string; puesto: 'carga' | 'cuchara'; personas: string[] }>((a, b) => col().from('horneros_semana').select('*').eq('empresa_id', emp).range(a, b)),
     todas<{ id: string; fecha: string; centro_id: string; turno_id: string; puesto: 'carga' | 'cuchara'; personas: string[] }>((a, b) => col().from('horneros_dia').select('*').eq('empresa_id', emp).range(a, b)),
+    todas<{ fecha: string; centro_id: string; externo: boolean; contadas: number; de: number; ajustes: number }>((a, b) => col().from('recuentos_fisicos').select('*').eq('empresa_id', emp).range(a, b)),
   ]);
   for (const r of [al, nv, tu, pr, mc, aj, ac, hn]) if (r.error) throw new Error(r.error.message);
   const proveedores = (pr.data ?? []) as Proveedor[];
@@ -129,6 +135,10 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     hornDia: hd.map((x) => ({ id: x.id, fecha: x.fecha, nave: x.centro_id, u: x.turno_id, puesto: x.puesto, personas: x.personas ?? [] })),
     rotacion: (ajustes.get('rotacion') ?? {}) as Record<string, string>,
     envioParte: (ajustes.get('envio_parte') ?? {}) as { tel?: string; email?: string },
+    cerradoInfo: Object.fromEntries(((mc.data ?? []) as { mes: string; cerrado: string; cerrado_por: string | null }[]).map((x) => [x.mes, { ts: x.cerrado, por: x.cerrado_por }])),
+    recFis: rf.map((x) => ({ f: x.fecha, nave: x.centro_id, donde: x.externo ? 'externo' : 'nave', n: x.contadas, de: x.de, dif: x.ajustes })),
+    fab: (ajustes.get('fab') ?? {}) as DatosColadas['fab'],
+    cierres: (ajustes.get('cierres') ?? {}) as DatosColadas['cierres'],
   };
 }
 

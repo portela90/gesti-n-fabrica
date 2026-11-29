@@ -11,11 +11,12 @@ import { Consumo } from './Consumo';
 import { RotacionHorneros } from './Horneros';
 import { Entrada } from './Entrada';
 import { Lotes } from './Lotes';
+import { Informes } from './Informes';
 
-type Pestana = 'stock' | 'consumo' | 'entrada' | 'lotes' | 'ajustes';
+type Pestana = 'stock' | 'consumo' | 'entrada' | 'lotes' | 'informes' | 'ajustes';
 export function apartadosColadas(puede: (p: string) => boolean): [Pestana, string][] {
   const ve = puede('coladas.stock.ver');
-  return ([['stock', 'Stock', ve], ['consumo', 'Consumo', ve], ['entrada', 'Entrada', ve], ['lotes', 'Lotes', ve], ['ajustes', 'Ajustes', ve && (puede('coladas.ajuste.editar') || puede('coladas.colada.editar') || puede('coladas.hornero.editar'))]] as [Pestana, string, boolean][])
+  return ([['stock', 'Stock', ve], ['consumo', 'Consumo', ve], ['entrada', 'Entrada', ve], ['lotes', 'Lotes', ve], ['informes', 'Informes', ve], ['ajustes', 'Ajustes', ve && (puede('coladas.ajuste.editar') || puede('coladas.colada.editar') || puede('coladas.hornero.editar'))]] as [Pestana, string, boolean][])
     .filter((p) => p[2]).map(([c, n]) => [c, n]);
 }
 
@@ -37,6 +38,7 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
           {actual === 'consumo' && <Consumo D={D} recargar={cargar} />}
           {actual === 'entrada' && <Entrada D={D} recargar={cargar} />}
           {actual === 'lotes' && <Lotes D={D} recargar={cargar} />}
+          {actual === 'informes' && <Informes D={D} recargar={cargar} />}
           {actual === 'ajustes' && <AjustesColadas D={D} recargar={cargar} />}
         </>}
     </main>
