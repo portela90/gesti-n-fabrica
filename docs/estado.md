@@ -778,7 +778,7 @@ Decidido por Cristian (22/11):
   taller y tipos sin repuesto. Migración **0046** (`almacen.contenedor_eventos`, `almacen.evento_contenedor`); la copia pone la roja en el
   ajuste la primera vez (el ajuste ya aplicado hay que ponerlo al aplicar la 0046). Pruebas: BD 92 (10); `contenedores.spec.ts` (8).
 
-- **Trozo 3a ACEITES Y CONTADORES hecho (29/11); 0047 y copia SIN APLICAR (esperan el «sí»):** decidido por Cristian: el trozo 3 **por partes**
+- **Trozo 3a ACEITES Y CONTADORES hecho; 0047 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; 171 lecturas idénticas a la vieja, 8 apuntes de GRG, 1 del depósito, 10 productos con su grupo):** decidido por Cristian: el trozo 3 **por partes**
   (3a aceite y glicol, 3b agua, 3c ronda de consumos). Apartado **Almacén → Aceites**: cifras (lecturas de hoy, próximo pedido, lecturas raras
   en 30 días), avisos (falta la de hoy, consumo raro, desfase de los GRG o del depósito, GRG casi vacío, cambio de GRG sin salida en el
   almacén); **Apuntar lecturas** por nave (o el agua aparte): «antes …», «= N l», avisa antes de guardar si marca menos, si se dispara o si
