@@ -825,7 +825,7 @@ Decidido por Cristian (22/11):
   ajuste `averias`); copia (las 12 averías de la vieja con lo que cuelga de ellas, y los de Limpieza ya revisados). No hecho de la vieja:
   pistas para la causa, «investigar» y «apuntar acción». Pruebas: BD 95 (12), 84 (66); `averias.spec.ts` (5).
 
-- **Trozo 4b INFORMES POR PERSONA hecho (29/11); 0051 y copia SIN APLICAR (esperan el «sí»):** apartado **Almacén → Informes**: «Informe para
+- **Trozo 4b INFORMES POR PERSONA hecho; 0051 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; 2 personas con 91 y 11 productos = vieja; en la vieja no se había marcado ningún envío). Con esto el trozo 4 está hecho:** apartado **Almacén → Informes**: «Informe para
   …» de cada persona (desde el día siguiente al último enviado; texto con RESUMEN —el total y su reparto por nave—, POR NAVE y DETALLE —fecha,
   nave, producto, cantidad, máquina, nota—; copiar, «Enviar por correo» con el texto escrito, «Marcar como enviado») y **«Qué lleva cada uno»**
   (personas, su correo y sus productos tocando el nombre). La nave de cada consumo: la del apunte, la de su máquina o la del almacén. Los
