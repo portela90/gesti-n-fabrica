@@ -100,6 +100,7 @@ begin
     insert into limpieza.hornos (empresa_id, activo_id, maquina, origen)
     select v_emp, a.id, regexp_replace(h.codigo, '^H-', ''), 'limpieza-cie:elementos:' || h.codigo
       from v_hornos h join nucleo.activos a on a.empresa_id = v_emp and a.codigo = h.codigo
+      join nucleo.tipos_activo ta on ta.id = a.tipo_id and ta.codigo = 'horno'   -- en la nueva es un horno (F30 se trajo como inyectora)
      where not exists (select 1 from limpieza.hornos x where x.activo_id = a.id)
     returning id)
   insert into r_resumen select 6, 'Hornos nuevos', count(*), null from q;

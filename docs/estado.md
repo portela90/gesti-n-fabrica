@@ -889,7 +889,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   de la vieja (`alm_art`/`alm_cant` → `almacen.equivalencias`; avisa si falta el artículo). Comprobado con los datos de verdad (29/11): los
   11 artículos de las 11 habituales activas, Baldas y los puntos N1A/N2 existen en la nueva. Pruebas: BD 100 (14), 79 (13);
   `midia.spec.ts` (+2), `limpieza.spec.ts` (+1), `aprobaciones.spec.ts` (+1).
-- **Parte 2, HORNOS hecha (0056 SIN APLICAR, falta el «sí» de Cristian).** Decidido: **«lo justo para el cambio»** (la ficha con QR,
+- **Parte 2, HORNOS hecha; 0056 APLICADA por Claude con el «sí» de Cristian (29/11): 33 hornos (F30 no: en la nueva es inyectora), 704 piezas en 26 hornos y 9 motivos, leídos de la vieja sin tocarla; los 33 tienen su máquina en la Fábrica; p. ej. H-F29: Cono = cono CCP-040 + 2 juntas JPC-375 + 1 JPF-365; Tolva = hierro o refractaria (se elige). Sin la fecha «desde» del almacén, todavía no descuenta.** Decidido: **«lo justo para el cambio»** (la ficha con QR,
   «toca vaciar» y el gasto en €, después). En **Mi día → «Horno»**: qué horno, qué se ha hecho (Vaciado y/o «Cambio de <grupo>»), por qué
   (los motivos), las piezas (salen marcadas las «de siempre» del grupo, con su cantidad; las demás se marcan), qué día y cuánto ha llevado;
   va por la cola sin red (`limpieza.registrar_horno`, con id del móvil: no se repite). Queda como trabajo hecho (`accion`, `motivo`,
@@ -897,7 +897,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   Fábrica (H-F29 → F29, columna `limpieza.hornos.maquina`), su nave y el motivo; **Averías** las muestra en «Cambios de horno de Limpieza por
   revisar». Apartado **Limpieza → Hornos**: hornos, a qué máquina va su gasto, piezas por grupos (artículo, cuántas, si sale marcada) y
   **motivos** con su código (ATASCO, ROTURA, FALLO, FUGA, DESGASTE, PREVENTIVO, OTRO). Todo filas (`limpieza.hornos`, `horno_piezas`,
-  `horno_motivos`). La copia semanal de tareas trae los hornos de la vieja, sus piezas (`recambios` → grupos Cono —cono y juntas—, Tolva
+  `horno_motivos`). La copia semanal de tareas trae los hornos de la vieja (solo las máquinas que en la nueva son de tipo horno), sus piezas (`recambios` → grupos Cono —cono y juntas—, Tolva
   —hierro o refractaria, se elige—, Dosificador, Juntas, Resistencia, Centrador, Centrador Westofen, Conexión estrella, Conexión fase,
   Otras piezas) y los 9 motivos (la primera vez). Comprobado (29/11): los 43 artículos de las piezas de la vieja están en la nueva.
   No hecho de la vieja: descontar solo las juntas que falten si ya se cambiaron ese día en ese horno. Pruebas: BD 101 (11), 79 (17);
