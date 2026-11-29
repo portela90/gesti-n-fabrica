@@ -23,7 +23,7 @@ insert into public.docs values ('alm_cat', 'app', $j${
     {"id": "abc123xyz789", "nom": "Baldas de aceites", "nave": null, "tipo": null}
   ],
   "proveedores": [{"id": "taller-x", "nom": "Taller Inventado", "tel": "600000000", "plazo": 7}],
-  "maquinas": [{"id": "F1", "cod": "F1", "nave": "Nave 1"}, {"id": "F2", "cod": "F2", "nave": "Nave 2", "notas": "de prueba"}],
+  "maquinas": [{"id": "F1", "cod": "F1", "nave": "Nave 1", "hoy": {"cont": "k1", "contF": "2026-11-05"}}, {"id": "F2", "cod": "F2", "nave": "Nave 2", "notas": "de prueba"}],
   "operarios": [{"id": "op-0", "nom": null, "num": "37"}, {"id": "op-1", "nom": "Pepe Inventado", "num": "40"}],
   "gest": {"lista": [{"id": "gst1", "n": "Gestor Uno"}], "sem": {"2026-11-09": {"Mañana": ["gst1"], "Tarde": [], "Noche": []}}, "dia": {}},
   "dot": {"n1": {"pist-80": 2, "guante": 50}, "n2": {"pist-80": 0}},
@@ -31,6 +31,8 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "ejePend": [{"id": "pd1", "f": "2026-10-20", "maq": "F1", "mods": ["2.1.A"], "pist": "p1", "diam": "Ø 80", "motivo": "ROTURA"}],
   "ejeRecup": [{"id": "pd2", "f": "2026-10-21", "fPist": "2026-10-19", "maq": "F2", "mods": ["2.1.A"], "motivo": "PISTÓN AGARROTADO"}],
   "ejeStat": {"agarr": {"rec": 3, "rep": 1}}, "revEjes": {"desde": "2026-10-01"}, "tquit": {"ini": "2026-11-10", "base": {"pist-80": 2}, "baja": []},
+  "contens": [{"id": "k1", "cod": "D5-01", "num": "01", "tipo": "D5", "estado": "estanteria", "peg": "verde", "grab": "TE 12/24", "notas": null, "alta": "2026-11-02"},
+              {"id": "k2", "cod": "A1-03", "num": "03", "tipo": "A1", "estado": "taller", "peg": "", "alta": "2026-11-02"}],
   "ajustes": {"taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
   "pusados": {"ev": [
     {"id": "pu1", "t": "cuenta", "f": "2026-10-01", "ts": 1790000000000, "b": {"Z1": {"Ø 80": 2}, "Z2": {"Ø 80": 1}, "R": {}, "M": {}, "C": {}}},
@@ -134,6 +136,12 @@ begin
                         and proveedor_id is not null) from almacen.fuera where empresa_id = e), 'la barra rota guardada, mandada al taller');
   perform pruebas.ok((select count(*) = 2 and count(*) filter (where tipo = 'vuelta' and importe = 30 and movimiento_id is not null) = 1 from almacen.fuera_vueltas where empresa_id = e),
                      'lo que volvió y lo que fue a chatarra');
+  perform pruebas.ok((select count(*) = 2 from almacen.contenedores where empresa_id = e), 'los contenedores');
+  perform pruebas.ok((select pegatina = 'verde' and grabado = 'TE 12/24' and maquina_desde = '2026-11-05' and maquina_id is not null from almacen.contenedores where codigo = 'D5-01'),
+                     'con su pegatina, lo grabado y puesto en la F1');
+  perform pruebas.ok((select estado = 'taller' from almacen.contenedores where codigo = 'A1-03'), 'el del taller, en el taller');
+  perform pruebas.ok((select jsonb_array_length(valor->'tipos') = 16 and jsonb_array_length(valor->'largos') = 5 from nucleo.ajustes where empresa_id = e and clave = 'contenedores'),
+                     'el panel de contenedores como ajuste');
 end $$;
 
 -- otra vez, con un cambio y un movimiento borrado en la vieja

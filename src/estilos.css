@@ -703,3 +703,17 @@ div.fila { cursor: default; }
 .fila-boton.envuelve { flex-wrap: wrap; justify-content: space-between; }
 .fila-boton input { flex: 1; min-width: 0; }
 .boton.desactivado { opacity: .55; pointer-events: none; }
+/* ---------- Contenedores: el panel de la pared ---------- */
+.panel-cont { display: grid; gap: 4px; margin: 8px 0; }
+.panel-cont-fila { display: contents; }
+.panel-cont-h { text-align: center; font-size: 12px; color: var(--tinta2); font-weight: 600; }
+.panel-cont-l { display: grid; place-items: center; min-width: 40px; padding: 4px; border-radius: 8px; color: #111; line-height: 1.1; }
+.panel-cont-l small { font-size: 10px; }
+.panel-cont-c { display: grid; justify-items: center; gap: 0; min-width: 0; padding: 4px 2px; border: 1px solid var(--linea); border-radius: 8px; background: var(--sup); color: inherit; font: inherit; cursor: pointer; line-height: 1.15; }
+.panel-cont-c b { font-size: 12px; }
+.panel-cont-c span { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.panel-cont-c small { font-size: 10px; color: var(--suave); overflow-wrap: anywhere; text-align: center; }
+.panel-cont-c.sin { border-color: var(--mal); color: var(--mal); background: color-mix(in srgb, var(--mal) 8%, transparent); }
+.panel-cont-c.vacio span { color: var(--suave); }
+.panel-cont-c.no { cursor: default; color: var(--suave); place-items: center; border-style: dashed; background: transparent; }
+.largo-letra { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-weight: 700; color: #111; }

@@ -523,6 +523,45 @@ begin
   on conflict (origen) where origen is not null do nothing;
   delete from almacen.fuera x where x.empresa_id = v_emp and x.origen like 'colada-mapri:brec:%'
      and not exists (select 1 from public.docs d, jsonb_array_elements(d.data->'items') i where d.col = 'alm_brec' and 'colada-mapri:brec:' || (i->>'id') = x.origen);
+  -- =====================================================================================
+  -- CONTENEDORES (trozo 2d, 29/11): ajuste «contenedores» (el panel de la pared) y cada contenedor
+  -- =====================================================================================
+  -- el panel de la vieja (escrito en su código: letra = largo y sus máquinas, número = Ø) pasa a ser el ajuste; solo la primera vez
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'almacen', 'contenedores', jsonb_build_object(
+    'largos', (select jsonb_agg(jsonb_build_object('letra', l.letra, 'mm', l.mm, 'color', l.color,
+                 'maquinas', coalesce((select jsonb_agg(a.id order by a.codigo) from nucleo.activos a where a.empresa_id = v_emp and a.baja is null
+                                        and nullif(regexp_replace(a.codigo, '\D', '', 'g'), '')::int = any (l.maqs)), '[]')) order by l.letra)
+                from (values ('A', 250, '#F2E32B', '{23,24}'::int[]), ('B', 315, '#9DB4E8', '{10,15,16,31,34,51,52,54,55,62,63,67}'::int[]),
+                             ('C', 385, '#8CC63F', '{19,20,21,22,26,27,30,32,33,53,56,61}'::int[]), ('D', 470, '#F4B223', '{4,28,29,65,66}'::int[]),
+                             ('E', 520, '#B7B4BC', '{25,64}'::int[])) l(letra, mm, color, maqs)),
+    'diametros', '[{"num": "1", "d": 60}, {"num": "2", "d": 70}, {"num": "3", "d": 80}, {"num": "4", "d": 90}, {"num": "5", "d": 100}]'::jsonb,
+    'tipos', '["A1", "A2", "A3", "B1", "B2", "B3", "B4", "C2", "C3", "C4", "C5", "D3", "D4", "D5", "E4", "E5"]'::jsonb,
+    'pegatinas', '["verde", "naranja"]'::jsonb)
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  with q as (
+    insert into almacen.contenedores (empresa_id, codigo, tipo, numero, estado, pegatina, grabado, notas, alta, origen)
+    select v_emp, upper(x->>'cod'), coalesce(nullif(x->>'tipo', ''), substring(upper(x->>'cod') from '^([A-Z][0-9])')),
+           coalesce(nullif(x->>'num', ''), split_part(x->>'cod', '-', 2)),
+           case when x->>'estado' in ('taller', 'baja') then x->>'estado' else 'estanteria' end,
+           nullif(x->>'peg', ''), nullif(left(x->>'grab', 120), ''), nullif(left(x->>'notas', 500), ''), coalesce(nullif(x->>'alta', '')::date, current_date),
+           'colada-mapri:cont:' || (x->>'id')
+      from jsonb_array_elements(coalesce(c->'contens', '[]')) x
+     where coalesce(x->>'cod', '') <> ''
+    on conflict (origen) where origen is not null do update set codigo = excluded.codigo, tipo = excluded.tipo, numero = excluded.numero, estado = excluded.estado,
+      pegatina = excluded.pegatina, grabado = excluded.grabado, notas = excluded.notas, alta = excluded.alta
+      where (almacen.contenedores.codigo, almacen.contenedores.tipo, almacen.contenedores.numero, almacen.contenedores.estado, almacen.contenedores.pegatina,
+             almacen.contenedores.grabado, almacen.contenedores.notas, almacen.contenedores.alta)
+        is distinct from (excluded.codigo, excluded.tipo, excluded.numero, excluded.estado, excluded.pegatina, excluded.grabado, excluded.notas, excluded.alta)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 45, case when nuevo then 'Contenedores nuevos' else 'Contenedores cambiados' end, count(*), null from q group by nuevo;
+  -- puestos en una máquina (en la vieja, maquinas[].hoy.cont)
+  update almacen.contenedores k set maquina_id = a.id, maquina_desde = nullif(m->'hoy'->>'contF', '')::date
+    from jsonb_array_elements(coalesce(c->'maquinas', '[]')) m
+    join nucleo.activos a on a.empresa_id = v_emp and a.codigo = m->>'cod'
+   where k.origen = 'colada-mapri:cont:' || (m->'hoy'->>'cont') and k.maquina_id is distinct from a.id;
+  delete from almacen.contenedores x where x.empresa_id = v_emp and x.origen like 'colada-mapri:cont:%'
+     and not exists (select 1 from jsonb_array_elements(coalesce(c->'contens', '[]')) y where 'colada-mapri:cont:' || (y->>'id') = x.origen);
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

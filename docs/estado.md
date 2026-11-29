@@ -756,6 +756,18 @@ Decidido por Cristian (22/11):
   (49) y 90 (15); `recambios.spec.ts` (6). **No hecho (va con Averías, trozo 4):** preguntar si el cambio fue una avería y revisar los
   cambios de horno que apunta Limpieza; pedidos al proveedor con plano (con los planos); leer albarán de consumibles con foto.
 
+- **Trozo 2d CONTENEDORES hecho (29/11); 0045 y copia SIN APLICAR (esperan el «sí» de Cristian):** decidido por Cristian: **apartado
+  propio «Contenedores»**. Como la vieja: cifras (contenedores, en la estantería, puestos, en el taller), aviso de tipos sin ninguno de
+  repuesto, **el panel de la pared** (largo × Ø: cuántos hay en la estantería, en rojo si ninguno; tocar → los de ese tipo y dar de alta),
+  **Cambio en una máquina** (solo los de su largo, primero los del Ø del pistón de esa máquina —el último cambio de pistón— y los de la
+  estantería; avisa si el Ø no coincide; el que estaba va a la estantería, al taller o de baja; «solo quitar») → `almacen.cambiar_contenedor`
+  con historial, **inventario rápido** (tipo y tocar los números grabados), plegados: qué lleva cada máquina, todos con buscador, qué
+  largo lleva cada máquina; **ficha** (tipo, número, dónde está, pegatina, lo grabado, notas, ponerlo en una máquina, historial).
+  **Ajustes → Contenedores**: largos (letra, mm, color, máquinas), Ø del panel, tipos que existen y pegatinas. Migración **0045**
+  (`almacen.contenedores`, `almacen.contenedor_cambios`, `cambiar_contenedor`, ajuste `contenedores`); copia ampliada (el panel de la
+  vieja como ajuste —sus máquinas por número— y los 90 contenedores). Pruebas: BD 84 (53) y 91 (14); `contenedores.spec.ts` (6).
+  **Con esto, el trozo 2 del Almacén está hecho** (salvo los planos, aplazados).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

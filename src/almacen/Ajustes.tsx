@@ -7,6 +7,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { CONF_VACIA, type ConfPistones, type Destino } from './pistones';
 import { confRecambios, type Seccion } from './recambios';
+import { confContenedores, type Largo } from './contenedores';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -18,6 +19,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <GestoresRelevos c={c} recargar={recargar} />
       <AjustesPistones c={c} recargar={recargar} />
       <AjustesRecambios c={c} recargar={recargar} />
+      <AjustesContenedores c={c} recargar={recargar} />
     </>
   );
 }
@@ -280,6 +282,57 @@ function AjustesRecambios({ c, recargar }: { c: Catalogo; recargar: () => void }
         <label className="campo"><span>Las tolvas son las piezas cuyo nombre o grupo lleva</span><input value={patron} onChange={(e) => setPatron(e.target.value)} /></label>
       </div>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de barras y horno</button>
+    </section>
+  );
+}
+
+function AjustesContenedores({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = confContenedores(c);
+  const [largos, setLargos] = useState<Largo[]>(ini.largos);
+  const [diams, setDiams] = useState(ini.diametros.map((d) => `${d.num}=${d.d}`).join('\n'));
+  const [tipos, setTipos] = useState(ini.tipos.join(' '));
+  const [pegs, setPegs] = useState(ini.pegatinas.join('\n'));
+  const [abierto, setAbierto] = useState<number | null>(null);
+  const maquinas = c.maquinas.filter((m) => !m.baja).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+  const cambia = (i: number, v: Partial<Largo>) => setLargos((l) => l.map((x, k) => (k === i ? { ...x, ...v } : x)));
+  async function guardar() {
+    const D = diams.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const [num, d] = x.split('=').map((y) => y.trim()); return { num, d: Number(d) }; });
+    if (D.some((d) => !d.num || !(d.d > 0))) return aviso('Cada Ø va en una línea así: 1=60 (número del panel = Ø en mm).');
+    if (largos.some((l) => !l.letra.trim() || !(l.mm > 0))) return aviso('Cada largo necesita su letra y sus mm.');
+    const valor = { ...((c.ajustesCrudos.get('contenedores') ?? {}) as object), largos: largos.map((l) => ({ ...l, letra: l.letra.trim().toUpperCase() })), diametros: D,
+      tipos: [...new Set(tipos.toUpperCase().split(/[\s,]+/).filter(Boolean))], pegatinas: [...new Set(pegs.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean))] };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'contenedores', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ajustes de contenedores guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Contenedores">
+      <h2 className="titulo-ir">Contenedores</h2>
+      <div className="campo"><span>Largos del panel (letra, mm, color y qué máquinas lo llevan)</span>
+        {largos.map((l, i) => (
+          <div key={i} className="recuento-eje">
+            <div className="fila-campos">
+              <label className="campo"><span>Letra</span><input value={l.letra} maxLength={2} onChange={(e) => cambia(i, { letra: e.target.value })} /></label>
+              <label className="campo"><span>Largo (mm)</span><input inputMode="numeric" value={l.mm || ''} onChange={(e) => cambia(i, { mm: Number(e.target.value.replace(/\D/g, '')) })} /></label>
+              <label className="campo"><span>Color</span><input type="color" value={l.color || '#cccccc'} onChange={(e) => cambia(i, { color: e.target.value })} /></label>
+            </div>
+            <button type="button" className="boton-texto" aria-expanded={abierto === i} onClick={() => setAbierto(abierto === i ? null : i)}>
+              Máquinas: {l.maquinas.map((id) => c.maquinas.find((m) => m.id === id)?.codigo).filter(Boolean).join(' ') || 'ninguna'} (cambiar)</button>
+            {abierto === i && <div className="botones-eleccion" role="group" aria-label={`Máquinas del largo ${l.letra}`}>{maquinas.map((m) => {
+              const on = l.maquinas.includes(m.id);
+              return <button key={m.id} type="button" className={'boton peq' + (on ? '' : ' sec')} aria-pressed={on}
+                onClick={() => cambia(i, { maquinas: on ? l.maquinas.filter((x) => x !== m.id) : [...l.maquinas, m.id] })}>{m.codigo}</button>; })}</div>}
+            <button type="button" className="enlace" onClick={() => setLargos((L) => L.filter((_, k) => k !== i))}>Quitar largo</button>
+          </div>))}
+        <button type="button" className="boton sec peq" onClick={() => setLargos((L) => [...L, { letra: '', mm: 0, color: '#cccccc', maquinas: [] }])}>+ Largo</button>
+      </div>
+      <div className="fila-campos">
+        <label className="campo"><span>Ø del panel (uno por línea: número = Ø en mm)</span><textarea rows={5} value={diams} onChange={(e) => setDiams(e.target.value)} /></label>
+        <label className="campo"><span>Tipos que existen (letra + número, separados por espacios)</span><textarea rows={5} value={tipos} onChange={(e) => setTipos(e.target.value)} /></label>
+        <label className="campo"><span>Pegatinas (una por línea)</span><textarea rows={3} value={pegs} onChange={(e) => setPegs(e.target.value)} /></label>
+      </div>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de contenedores</button>
     </section>
   );
 }
