@@ -293,6 +293,7 @@ function AjustesContenedores({ c, recargar }: { c: Catalogo; recargar: () => voi
   const [diams, setDiams] = useState(ini.diametros.map((d) => `${d.num}=${d.d}`).join('\n'));
   const [tipos, setTipos] = useState(ini.tipos.join(' '));
   const [pegs, setPegs] = useState(ini.pegatinas.join('\n'));
+  const [retirar, setRetirar] = useState(ini.pegatina_retirar ?? '');
   const [abierto, setAbierto] = useState<number | null>(null);
   const maquinas = c.maquinas.filter((m) => !m.baja).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   const cambia = (i: number, v: Partial<Largo>) => setLargos((l) => l.map((x, k) => (k === i ? { ...x, ...v } : x)));
@@ -301,7 +302,7 @@ function AjustesContenedores({ c, recargar }: { c: Catalogo; recargar: () => voi
     if (D.some((d) => !d.num || !(d.d > 0))) return aviso('Cada Ø va en una línea así: 1=60 (número del panel = Ø en mm).');
     if (largos.some((l) => !l.letra.trim() || !(l.mm > 0))) return aviso('Cada largo necesita su letra y sus mm.');
     const valor = { ...((c.ajustesCrudos.get('contenedores') ?? {}) as object), largos: largos.map((l) => ({ ...l, letra: l.letra.trim().toUpperCase() })), diametros: D,
-      tipos: [...new Set(tipos.toUpperCase().split(/[\s,]+/).filter(Boolean))], pegatinas: [...new Set(pegs.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean))] };
+      tipos: [...new Set(tipos.toUpperCase().split(/[\s,]+/).filter(Boolean))], pegatinas: [...new Set(pegs.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean))], pegatina_retirar: retirar.trim().toLowerCase() || null };
     const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'contenedores', p_valor: valor });
     if (error) return aviso(textoError(error.message));
     aviso('Ajustes de contenedores guardados'); recargar();
@@ -330,7 +331,9 @@ function AjustesContenedores({ c, recargar }: { c: Catalogo; recargar: () => voi
       <div className="fila-campos">
         <label className="campo"><span>Ø del panel (uno por línea: número = Ø en mm)</span><textarea rows={5} value={diams} onChange={(e) => setDiams(e.target.value)} /></label>
         <label className="campo"><span>Tipos que existen (letra + número, separados por espacios)</span><textarea rows={5} value={tipos} onChange={(e) => setTipos(e.target.value)} /></label>
-        <label className="campo"><span>Pegatinas (una por línea)</span><textarea rows={3} value={pegs} onChange={(e) => setPegs(e.target.value)} /></label>
+        <label className="campo"><span>Pegatinas (una por línea, de menos a más desgaste)</span><textarea rows={3} value={pegs} onChange={(e) => setPegs(e.target.value)} /></label>
+        <label className="campo"><span>La pegatina de retirar (se amplía en el taller o se da de baja)</span><select value={retirar} onChange={(e) => setRetirar(e.target.value)}><option value="">Ninguna</option>
+          {pegs.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean).map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
       </div>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de contenedores</button>
     </section>

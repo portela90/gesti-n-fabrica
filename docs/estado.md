@@ -768,6 +768,16 @@ Decidido por Cristian (22/11):
   vieja como ajuste —sus máquinas por número— y los 90 contenedores). Pruebas: BD 84 (53) y 91 (14); `contenedores.spec.ts` (6).
   **Con esto, el trozo 2 del Almacén está hecho** (salvo los planos, aplazados).
 
+- **Contenedores: pegatinas y ampliar en el taller (29/11, pedido por Cristian); 0046 SIN APLICAR (espera el «sí»):** pegatinas verde,
+  naranja y **roja** (ajuste `contenedores.pegatinas` + `pegatina_retirar`, cambiables en Ajustes). Roja = se retira: al ponerla, la app
+  pregunta si se puede ampliar a un Ø mayor (sí → «para mandar al taller»; no → de baja). Decidido por Cristian: **las rojas no cuentan como
+  repuesto** en el panel y **al volver ampliado se le graba un código nuevo** (otro tipo del mismo largo con Ø mayor y el siguiente número
+  libre, que se puede cambiar; su historial dice el de antes). Plegado «Taller» (para mandar con «Mandar al taller» —fecha, taller,
+  albarán— y los que están allí con «Ha vuelto»: ampliado o no se pudo → baja), aviso de rojas puestas en máquina («cámbialo»), filtro por
+  pegatina, la pegatina con su color en todas las listas, historial de pegatinas y taller en la ficha, y en **Hoy**: rojas puestas, para el
+  taller y tipos sin repuesto. Migración **0046** (`almacen.contenedor_eventos`, `almacen.evento_contenedor`); la copia pone la roja en el
+  ajuste la primera vez (el ajuste ya aplicado hay que ponerlo al aplicar la 0046). Pruebas: BD 92 (10); `contenedores.spec.ts` (8).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

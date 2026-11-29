@@ -717,3 +717,5 @@ div.fila { cursor: default; }
 .panel-cont-c.vacio span { color: var(--suave); }
 .panel-cont-c.no { cursor: default; color: var(--suave); place-items: center; border-style: dashed; background: transparent; }
 .largo-letra { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-weight: 700; color: #111; }
+.pegatina { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--tinta2); white-space: nowrap; }
+.pegatina-punto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }

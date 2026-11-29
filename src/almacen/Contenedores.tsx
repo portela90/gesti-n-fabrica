@@ -6,12 +6,15 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alm, codMaq, fCorta, hoy, nombreDe, plano, textoError, type Catalogo } from './datos';
 import {
-  cargarContenedores, confContenedores, cuentaTipo, diamDe, donde, ESTADOS, historial, largoDe, letraDe, numeroDiam, paraMaquina, puestoEn, sinRepuesto, textoTipo, vivos,
+  ampliables, cargarContenedores, colorPegatina, confContenedores, cuentaTipo, diamDe, donde, enTaller, ESTADOS, historial, largoDe, letraDe, numeroDiam, paraMaquina, paraTaller,
+  puestoEn, puestosRetirar, retirar, siguienteNumero, sinRepuesto, textoTipo, vivos,
   type ConfContenedores, type Contenedor, type DatosCont, type Estado,
 } from './contenedores';
 import { usePistones } from './Pistones';
 import { ultimoDiametro } from './pistones';
 
+/** La pegatina con su color. */
+export const Pegatina = ({ p }: { p: string | null }) => (p ? <span className="pegatina"><span className="pegatina-punto" style={{ background: colorPegatina(p) }} aria-hidden="true" />{p}</span> : null);
 const CHAPA: Record<Estado | 'maquina', string> = { estanteria: 'chapa firmado', maquina: 'chapa sin', taller: 'chapa pendiente', baja: 'chapa mal' };
 
 export function Contenedores({ c }: { c: Catalogo; recargar: () => void }) {
@@ -21,7 +24,8 @@ export function Contenedores({ c }: { c: Catalogo; recargar: () => void }) {
   const [D, setD] = useState<DatosCont | null>(null);
   const cargar = useCallback(async () => { try { setD(await cargarContenedores(empresa!.id)); } catch (e) { aviso(textoError((e as Error).message)); } }, [empresa]);
   useEffect(() => { cargar(); }, [cargar]);
-  const [ventana, setVentana] = useState<{ que: 'tipo' | 'inventario' | 'ficha' | 'cambio' | 'elegir'; t?: string; k?: Contenedor; maq?: string; poner?: string } | null>(null);
+  const [ventana, setVentana] = useState<{ que: 'tipo' | 'inventario' | 'ficha' | 'cambio' | 'elegir' | 'enviar' | 'vuelta'; t?: string; k?: Contenedor; maq?: string; poner?: string } | null>(null);
+  const [filtroPeg, setFiltroPeg] = useState('');
   const [abierto, setAbierto] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const apunta = puede('almacen.movimiento.apuntar');
@@ -36,10 +40,12 @@ export function Contenedores({ c }: { c: Catalogo; recargar: () => void }) {
   const maquinas = conf.largos.flatMap((l) => l.maquinas.map((id) => ({ id, l }))).filter((x) => c.maquinas.some((m) => m.id === x.id && !m.baja))
     .sort((a, b) => codMaq(c, a.id).localeCompare(codMaq(c, b.id), 'es', { numeric: true }));
   const sinApuntar = maquinas.filter((x) => !puestoEn(D, x.id)).length;
-  const encontrados = q.trim() ? D.lista.filter((k) => plano([k.codigo, textoTipo(conf, k.tipo), k.maquina_id ? `puesto ${codMaq(c, k.maquina_id)}` : ESTADOS[k.estado], k.notas, k.grabado, k.pegatina].join(' ')).includes(plano(q))) : D.lista;
+  const encontrados = D.lista.filter((k) => (!filtroPeg || (filtroPeg === '-' ? !k.pegatina : k.pegatina === filtroPeg))
+    && (!q.trim() || plano([k.codigo, textoTipo(conf, k.tipo), k.maquina_id ? `puesto ${codMaq(c, k.maquina_id)}` : ESTADOS[k.estado], k.notas, k.grabado, k.pegatina].join(' ')).includes(plano(q))));
+  const PT = paraTaller(conf, D), PR = puestosRetirar(conf, D), ET = enTaller(D);
   const fila = (k: Contenedor) => (
     <button key={k.id} type="button" className="fila" onClick={() => setVentana({ que: 'ficha', k })}>
-      <span className="fila-txt"><b>{k.codigo}</b><small>{[textoTipo(conf, k.tipo).split(' · ').slice(1).join(' · '), k.grabado, k.pegatina ? `pegatina ${k.pegatina}` : null, k.notas].filter(Boolean).join(' · ')}</small></span>
+      <span className="fila-txt"><b>{k.codigo} <Pegatina p={k.pegatina} /></b><small>{[textoTipo(conf, k.tipo).split(' · ').slice(1).join(' · '), k.grabado, k.notas].filter(Boolean).join(' · ')}</small></span>
       <span className={CHAPA[donde(k)]}>{k.maquina_id ? codMaq(c, k.maquina_id) : ESTADOS[k.estado]}</span></button>);
   return (
     <>
@@ -50,24 +56,42 @@ export function Contenedores({ c }: { c: Catalogo; recargar: () => void }) {
         <div><dt>En el taller</dt><dd>{V.filter((k) => donde(k) === 'taller').length}</dd></div>
       </dl>
       {sin.length > 0 && <p className="cuadre cuadre-ojo">Sin ninguno de repuesto en la estantería: {sin.join(', ')}.</p>}
+      {PR.length > 0 && <button type="button" className="linea-aviso-ir aviso-suelto aviso-bad" onClick={() => setAbierto('maquinas')}>
+        <span>Con pegatina {conf.pegatina_retirar} puesto{PR.length > 1 ? 's' : ''} en máquina: {PR.map((k) => `${k.codigo} (${codMaq(c, k.maquina_id!)})`).join(', ')}. Cámbialo{PR.length > 1 ? 's' : ''} en cuanto puedas.</span><span className="fila-flecha" aria-hidden="true">›</span></button>}
+      {PT.length > 0 && <button type="button" className="linea-aviso-ir aviso-suelto aviso-warn" onClick={() => setAbierto('taller')}>
+        <span>{PT.length} para mandar al taller a ampliar</span><span className="fila-flecha" aria-hidden="true">›</span></button>}
       {apunta && <div className="acciones-cal">
         <button type="button" className="boton" onClick={() => setVentana({ que: 'elegir' })}>Cambio en una máquina</button>
         <button type="button" className="boton sec" onClick={() => setVentana({ que: 'inventario' })}>Inventario rápido</button>
       </div>}
       <Panel conf={conf} D={D} alTipo={(t) => setVentana({ que: 'tipo', t })} />
-      <p className="nota">El número grande es cuántos hay en la estantería; en rojo, no queda ninguno de repuesto. La letra es el largo; arriba, el Ø interior.</p>
+      <p className="nota">El número grande es cuántos hay en la estantería para poner{conf.pegatina_retirar ? ` (sin contar los de pegatina ${conf.pegatina_retirar})` : ''}; en rojo, no queda ninguno de repuesto. La letra es el largo; arriba, el Ø interior.</p>
+
+      {(PT.length > 0 || ET.length > 0) && plegable('taller', `Taller: ${PT.length} para mandar · ${ET.length} allí`, () => (<>
+        {PT.length > 0 && <><h3 className="titulo-ir">Para mandar al taller (pegatina {conf.pegatina_retirar})</h3>
+          <div className="lista">{PT.map(fila)}</div>
+          {apunta && <button type="button" className="boton peq" onClick={() => setVentana({ que: 'enviar' })}>Mandar al taller</button>}</>}
+        {ET.length > 0 && <><h3 className="titulo-ir">En el taller</h3>
+          <div className="lista">{ET.map((k) => { const ev = [...D.eventos].reverse().find((e) => e.contenedor_id === k.id && e.tipo === 'taller'); return (
+            <div key={k.id} className="fila"><span className="fila-txt"><b>{k.codigo}</b><small>{ev ? `desde el ${fCorta(ev.fecha)}${ev.datos.albaran ? ` · alb. ${String(ev.datos.albaran)}` : ''}` : 'en el taller'}</small></span>
+              {apunta && <button type="button" className="boton sec peq" onClick={() => setVentana({ que: 'vuelta', k })}>Ha vuelto</button>}</div>); })}</div></>}
+      </>))}
 
       {plegable('maquinas', `Qué lleva cada máquina${sinApuntar ? ` (${sinApuntar} sin apuntar)` : ''}`, () => (
         <div className="lista">{maquinas.map(({ id, l }) => {
           const k = puestoEn(D, id), dp = diamPiston(id), mal = !!k && !!dp && diamDe(conf, k.tipo) !== dp;
           return (
             <button key={id} type="button" className="fila" disabled={!apunta} onClick={() => setVentana({ que: 'cambio', maq: id })}>
-              <span className="fila-txt"><b>{codMaq(c, id)} · {k ? k.codigo : 'sin apuntar'}</b>
+              <span className="fila-txt"><b>{codMaq(c, id)} · {k ? k.codigo : 'sin apuntar'} {k && <Pegatina p={k.pegatina} />}</b>
                 <small>{[`largo ${l.letra} (${l.mm} mm)`, dp ? `pistón Ø${dp}` : null, mal ? `el contenedor es Ø${diamDe(conf, k!.tipo)} y el pistón Ø${dp}` : null, k?.maquina_desde ? `desde el ${fCorta(k.maquina_desde)}` : null].filter(Boolean).join(' · ')}</small></span>
-              <span className={mal ? 'chapa pendiente' : k ? 'chapa firmado' : 'chapa sin'}>{mal ? 'Ojo Ø' : k ? 'Apuntado' : '—'}</span></button>);
+              <span className={k && retirar(conf, k) ? 'chapa mal' : mal ? 'chapa pendiente' : k ? 'chapa firmado' : 'chapa sin'}>{k && retirar(conf, k) ? 'Cambiar' : mal ? 'Ojo Ø' : k ? 'Apuntado' : '—'}</span></button>);
         })}</div>))}
       {plegable('todos', `Todos los contenedores (${D.lista.length})`, () => (<>
         <div className="buscar-mas"><input aria-label="Buscar contenedor" value={q} placeholder="Busca: D5-04, Ø90, taller, F28…" onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="botones-eleccion" role="group" aria-label="Filtrar por pegatina">
+          {[['', 'Todas'], ...conf.pegatinas.map((p) => [p, p.charAt(0).toUpperCase() + p.slice(1)]), ['-', 'Sin pegatina']].map(([v, t]) => (
+            <button key={v} type="button" className={'boton peq' + (filtroPeg === v ? '' : ' sec')} aria-pressed={filtroPeg === v} onClick={() => setFiltroPeg(v)}>
+              {t} ({D.lista.filter((k) => k.estado !== 'baja' && (!v || (v === '-' ? !k.pegatina : k.pegatina === v))).length})</button>))}</div>
         <div className="lista">{encontrados.map(fila)}{!encontrados.length && <p className="nota">Ninguno coincide.</p>}</div></>))}
       {plegable('largos', 'Qué largo lleva cada máquina', () => (
         <div className="lista">{conf.largos.map((l) => (
@@ -76,6 +100,8 @@ export function Contenedores({ c }: { c: Catalogo; recargar: () => void }) {
 
       {ventana?.que === 'tipo' && ventana.t && <VentanaTipo c={c} conf={conf} D={D} t={ventana.t} apunta={apunta} alCerrar={() => setVentana(null)}
         alAbrir={(k) => setVentana({ que: 'ficha', k })} alAlta={() => setVentana({ que: 'inventario', t: ventana.t })} />}
+      {ventana?.que === 'enviar' && <EnviarTaller c={c} D={D} L={PT} alCerrar={() => setVentana(null)} alGuardar={listo} />}
+      {ventana?.que === 'vuelta' && ventana.k && <VueltaTaller conf={conf} D={D} k={ventana.k} alCerrar={() => setVentana(null)} alGuardar={listo} />}
       {ventana?.que === 'inventario' && <Inventario conf={conf} D={D} t0={ventana.t} alCerrar={() => setVentana(null)} alGuardar={listo} />}
       {ventana?.que === 'ficha' && ventana.k && <FichaContenedor c={c} conf={conf} D={D} k={D.lista.find((x) => x.id === ventana.k!.id) ?? ventana.k} apunta={apunta}
         alCerrar={() => setVentana(null)} alGuardar={listo} alPoner={(maq) => setVentana({ que: 'cambio', maq, poner: ventana.k!.id })} />}
@@ -99,11 +125,11 @@ function Panel({ conf, D, alTipo }: { conf: ConfContenedores; D: DatosCont; alTi
           {conf.diametros.map((d) => {
             const t = l.letra + d.num;
             if (!conf.tipos.includes(t)) return <span key={t} role="cell" className="panel-cont-c no">····</span>;
-            const k = cuentaTipo(D, t);
+            const k = cuentaTipo(D, t, conf);
             return (
               <button key={t} type="button" role="cell" className={`panel-cont-c${!k.tot ? ' vacio' : !k.est ? ' sin' : ''}`} onClick={() => alTipo(t)}
-                aria-label={`${t}: ${k.est} en la estantería, ${k.maq} puestos, ${k.tal} en el taller`}>
-                <b>{t}</b><span>{k.tot ? k.est : '—'}</span><small>{k.tot ? [k.maq ? `${k.maq} puesto${k.maq > 1 ? 's' : ''}` : null, k.tal ? `${k.tal} taller` : null].filter(Boolean).join(' · ') : 'sin alta'}</small></button>);
+                aria-label={`${t}: ${k.est} en la estantería, ${k.maq} puestos, ${k.tal} en el taller${k.rojas ? `, ${k.rojas} para el taller` : ''}`}>
+                <b>{t}</b><span>{k.tot ? k.est : '—'}</span><small>{k.tot ? [k.maq ? `${k.maq} puesto${k.maq > 1 ? 's' : ''}` : null, k.tal + k.rojas ? `${k.tal + k.rojas} taller` : null].filter(Boolean).join(' · ') : 'sin alta'}</small></button>);
           })}
         </div>))}
     </div>
@@ -112,13 +138,13 @@ function Panel({ conf, D, alTipo }: { conf: ConfContenedores; D: DatosCont; alTi
 
 function VentanaTipo({ c, conf, D, t, apunta, alCerrar, alAbrir, alAlta }: { c: Catalogo; conf: ConfContenedores; D: DatosCont; t: string; apunta: boolean;
   alCerrar: () => void; alAbrir: (k: Contenedor) => void; alAlta: () => void }) {
-  const L = D.lista.filter((k) => k.tipo === t), k = cuentaTipo(D, t), l = largoDe(conf, t);
+  const L = D.lista.filter((k) => k.tipo === t), k = cuentaTipo(D, t, conf), l = largoDe(conf, t);
   return (
     <Ventana titulo={textoTipo(conf, t)} alCerrar={alCerrar} pie={apunta ? <button type="button" className="boton" onClick={alAlta}>＋ Dar de alta</button> : undefined}>
       <p className="nota">Lo llevan: {l?.maquinas.map((id) => codMaq(c, id)).filter(Boolean).join(', ') || '—'}</p>
-      <p className="nota">{k.tot ? `${k.est} en la estantería · ${k.maq} puestos · ${k.tal} en el taller` : 'Todavía no hay ninguno dado de alta.'}</p>
+      <p className="nota">{k.tot ? `${k.est} en la estantería para poner · ${k.maq} puestos · ${k.tal} en el taller${k.rojas ? ` · ${k.rojas} para mandar al taller` : ''}` : 'Todavía no hay ninguno dado de alta.'}</p>
       <div className="lista">{L.map((x) => (
-        <button key={x.id} type="button" className="fila" onClick={() => alAbrir(x)}><span className="fila-txt"><b>{x.codigo}</b><small>{[x.grabado, x.pegatina ? `pegatina ${x.pegatina}` : null, x.notas].filter(Boolean).join(' · ')}</small></span>
+        <button key={x.id} type="button" className="fila" onClick={() => alAbrir(x)}><span className="fila-txt"><b>{x.codigo} <Pegatina p={x.pegatina} /></b><small>{[x.grabado, x.notas].filter(Boolean).join(' · ')}</small></span>
           <span className={CHAPA[donde(x)]}>{x.maquina_id ? codMaq(c, x.maquina_id) : ESTADOS[x.estado]}</span></button>))}</div>
     </Ventana>
   );
@@ -168,7 +194,10 @@ function FichaContenedor({ c, conf, D, k, apunta, alCerrar, alGuardar, alPoner }
   const [grab, setGrab] = useState(k.grabado ?? '');
   const [notas, setNotas] = useState(k.notas ?? '');
   const [elegir, setElegir] = useState(false);
-  const H = historial(D, k.id), l = largoDe(conf, k.tipo);
+  const [ampliar, setAmpliar] = useState<'' | 'si' | 'no'>('');
+  const { empresa } = useSesion();
+  const H = historial(D, k.id), l = largoDe(conf, k.tipo), E = D.eventos.filter((e) => e.contenedor_id === k.id).slice().reverse();
+  const poneRoja = !!conf.pegatina_retirar && peg === conf.pegatina_retirar && k.pegatina !== peg;
   const cod = (id: string | null) => D.lista.find((x) => x.id === id)?.codigo ?? '?';
   async function guardar() {
     const n = num.replace(/\D/g, '');
@@ -176,10 +205,16 @@ function FichaContenedor({ c, conf, D, k, apunta, alCerrar, alGuardar, alPoner }
     if (!n) return aviso('Pon el número grabado');
     const codigo = `${tipo}-${n.padStart(2, '0')}`;
     if (D.lista.some((x) => x.id !== k.id && x.codigo.toUpperCase() === codigo)) return aviso(`Ya existe el ${codigo}`);
-    const { error } = await alm().from('contenedores').update({ codigo, tipo, numero: n.padStart(2, '0'), ...(k.maquina_id ? {} : { estado }), pegatina: peg || null,
+    if (poneRoja && !ampliar) return aviso('Di si se puede ampliar a un Ø mayor.');
+    if (poneRoja && ampliar === 'no' && k.maquina_id) return aviso('Está puesto en una máquina: primero haz el cambio de contenedor y luego dalo de baja.');
+    const { error } = await alm().from('contenedores').update({ codigo, tipo, numero: n.padStart(2, '0'), ...(k.maquina_id || poneRoja ? {} : { estado }),
       grabado: grab.trim() || null, notas: notas.trim() || null }).eq('id', k.id);
     if (error) return aviso(textoError(error.message));
-    aviso('Guardado'); alGuardar();
+    if ((k.pegatina ?? '') !== peg) {
+      const r = await alm().rpc('evento_contenedor', { p: { empresa: empresa!.id, accion: 'pegatina', contenedor: k.id, fecha: hoy(), pegatina: peg || null, ...(poneRoja ? { ampliar: ampliar === 'si' } : {}) } });
+      if (r.error) return aviso(textoError(r.error.message));
+    }
+    aviso(poneRoja ? (ampliar === 'si' ? `${codigo}: para mandar al taller` : `${codigo}: de baja`) : 'Guardado'); alGuardar();
   }
   return (
     <Ventana titulo={`Contenedor ${k.codigo}`} alCerrar={alCerrar} pie={apunta ? <button type="button" className="boton" onClick={guardar}>Guardar</button> : undefined}>
@@ -192,6 +227,11 @@ function FichaContenedor({ c, conf, D, k, apunta, alCerrar, alGuardar, alPoner }
           {(['estanteria', 'taller', 'baja'] as Estado[]).map((x) => <button key={x} type="button" disabled={!apunta} className={'boton peq' + (estado === x ? '' : ' sec')} aria-pressed={estado === x} onClick={() => setEstado(x)}>{ESTADOS[x]}</button>)}</div></div>}
       <div className="campo"><span>Pegatina</span><div className="botones-eleccion" role="group" aria-label="Pegatina">
         {['', ...conf.pegatinas].map((x) => <button key={x} type="button" disabled={!apunta} className={'boton peq' + (peg === x ? '' : ' sec')} aria-pressed={peg === x} onClick={() => setPeg(x)}>{x ? x.charAt(0).toUpperCase() + x.slice(1) : 'Sin pegatina'}</button>)}</div></div>
+      {poneRoja && <div className="campo"><span>Pegatina {peg}: se retira. ¿Se puede ampliar a un Ø mayor?</span>
+        <div className="botones-eleccion" role="group" aria-label="Se puede ampliar">
+          <button type="button" className={'boton peq' + (ampliar === 'si' ? '' : ' sec')} aria-pressed={ampliar === 'si'} onClick={() => setAmpliar('si')}>Sí: para mandar al taller</button>
+          <button type="button" className={'boton peq' + (ampliar === 'no' ? '' : ' sec')} aria-pressed={ampliar === 'no'} onClick={() => setAmpliar('no')}>No: de baja</button></div>
+        {k.maquina_id && <small className="nota">Está puesto en la {codMaq(c, k.maquina_id)}: cámbialo en cuanto puedas.</small>}</div>}
       <label className="campo"><span>Lo que lleva grabado (fecha, marcas…)</span><input value={grab} maxLength={120} disabled={!apunta} placeholder="p. ej. TE 12/24" onChange={(e) => setGrab(e.target.value)} /></label>
       <label className="campo"><span>Notas</span><input value={notas} maxLength={500} disabled={!apunta} onChange={(e) => setNotas(e.target.value)} /></label>
       {apunta && !k.maquina_id && k.estado !== 'baja' && l && <>
@@ -200,6 +240,12 @@ function FichaContenedor({ c, conf, D, k, apunta, alCerrar, alGuardar, alPoner }
           <button key={id} type="button" className="boton sec peq" onClick={() => alPoner(id)}>{codMaq(c, id)}{puestoEn(D, id) ? ` (ahora ${puestoEn(D, id)!.codigo})` : ''}</button>))}</div>
           <p className="nota">Solo salen las máquinas de largo {l.letra} ({l.mm} mm).</p></div>}
       </>}
+      {E.length > 0 && <><h3 className="titulo-ir">Pegatinas y taller</h3>
+        <ul className="lista-simple">{E.map((e) => (
+          <li key={e.id}>{fCorta(e.fecha)} · {e.tipo === 'pegatina' ? `pegatina ${String(e.datos.a ?? 'quitada')}${e.datos.de ? ` (antes ${String(e.datos.de)})` : ''}`
+            : e.tipo === 'taller' ? `al taller${e.datos.albaran ? ` · alb. ${String(e.datos.albaran)}` : ''}`
+            : e.tipo === 'ampliado' ? `ampliado: era el ${String(e.datos.codigo_antes)}, ahora ${String(e.datos.codigo)}${e.datos.importe ? ` · ${String(e.datos.importe)} €` : ''}`
+            : e.tipo === 'sin_ampliar' ? 'no se pudo ampliar: de baja' : `de baja${e.datos.motivo ? ` (${String(e.datos.motivo)})` : ''}`}</li>))}</ul></>}
       {H.length > 0 && <><h3 className="titulo-ir">Historial</h3>
         <ul className="lista-simple">{H.map((x) => (
           <li key={x.id}>{fCorta(x.fecha)} · {x.puesto_id === k.id ? 'puesto en' : 'quitado de'} la {codMaq(c, x.maquina_id)}
@@ -247,6 +293,77 @@ function CambioContenedor({ c, conf, D, maq, poner, diamPiston, alCerrar, alGuar
         {(['estanteria', 'taller', 'baja'] as Estado[]).map((d) => <button key={d} type="button" className={'boton peq' + (dest === d ? '' : ' sec')} aria-pressed={dest === d} onClick={() => setDest(d)}>{d === 'estanteria' ? 'A la estantería' : d === 'taller' ? 'Al taller' : 'De baja'}</button>)}</div></div>}
       <label className="campo"><span>Quién lo apunta</span><select value={persona} onChange={(e) => setPersona(e.target.value)}><option value="">—</option>
         {c.personas.filter((p) => !p.baja).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+    </Ventana>
+  );
+}
+
+/** Mandar al taller los de la pegatina de retirar (para ampliarlos). */
+function EnviarTaller({ c, D, L, alCerrar, alGuardar }: { c: Catalogo; D: DatosCont; L: Contenedor[]; alCerrar: () => void; alGuardar: () => void }) {
+  const { empresa } = useSesion();
+  const [sel, setSel] = useState<Set<string>>(new Set(L.map((k) => k.id)));
+  const [fecha, setFecha] = useState(hoy());
+  const [prov, setProv] = useState('');
+  const [alb, setAlb] = useState('');
+  async function guardar() {
+    if (!sel.size) return aviso('Marca alguno');
+    const { error } = await alm().rpc('evento_contenedor', { p: { empresa: empresa!.id, accion: 'enviar', fecha, contenedores: [...sel], proveedor: prov || null, albaran: alb.trim() || null } });
+    if (error) return aviso(textoError(error.message));
+    aviso(`Mandado${sel.size > 1 ? 's' : ''} al taller (${sel.size})`); alGuardar();
+  }
+  return (
+    <Ventana titulo="Mandar al taller a ampliar" alCerrar={alCerrar} pie={<button type="button" className="boton" onClick={guardar}>Mandar ({sel.size})</button>}>
+      {L.map((k) => (
+        <label key={k.id} className="check"><input type="checkbox" checked={sel.has(k.id)} onChange={(e) => setSel((s) => { const n = new Set(s); if (e.target.checked) n.add(k.id); else n.delete(k.id); return n; })} />
+          {k.codigo} <small className="suave">{k.grabado ?? ''}</small></label>))}
+      <div className="fila-campos">
+        <label className="campo"><span>Fecha</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label className="campo"><span>Taller</span><select value={prov} onChange={(e) => setProv(e.target.value)}><option value="">—</option>
+          {c.proveedores.filter((p) => !p.baja).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+        <label className="campo"><span>Nº albarán (opcional)</span><input value={alb} maxLength={80} onChange={(e) => setAlb(e.target.value)} /></label>
+      </div>
+      <p className="nota">{D.lista.filter((k) => k.estado === 'taller').length ? `Ya hay ${D.lista.filter((k) => k.estado === 'taller').length} en el taller.` : ''}</p>
+    </Ventana>
+  );
+}
+
+/** Ha vuelto del taller: ampliado (con su código nuevo grabado: otro tipo y el siguiente número) o, si no se pudo, de baja. */
+function VueltaTaller({ conf, D, k, alCerrar, alGuardar }: { conf: ConfContenedores; D: DatosCont; k: Contenedor; alCerrar: () => void; alGuardar: () => void }) {
+  const { empresa } = useSesion();
+  const A = ampliables(conf, k.tipo);
+  const [ampliado, setAmpliado] = useState(A.length > 0);
+  const [tipo, setTipo] = useState(A[0] ?? '');
+  const [num, setNum] = useState(A[0] ? siguienteNumero(D, A[0]) : '');
+  const [fecha, setFecha] = useState(hoy());
+  const [importe, setImporte] = useState('');
+  const [alb, setAlb] = useState('');
+  const codigo = tipo && num ? `${tipo}-${num.padStart(2, '0')}` : '';
+  const repetido = !!codigo && D.lista.some((x) => x.id !== k.id && x.codigo === codigo);
+  async function guardar() {
+    if (ampliado && (!tipo || !num.replace(/\D/g, ''))) return aviso('Elige el tipo nuevo y el número grabado.');
+    if (ampliado && repetido) return aviso(`Ya existe el ${codigo}: pon el número que lleva grabado.`);
+    const e = importe.trim() === '' ? null : Number(importe.replace(',', '.'));
+    if (e != null && !(e >= 0)) return aviso('Importe no válido.');
+    const { error } = await alm().rpc('evento_contenedor', { p: { empresa: empresa!.id, accion: 'vuelta', fecha, contenedor: k.id, ampliado, tipo, numero: num.replace(/\D/g, ''), importe: e, albaran: alb.trim() || null } });
+    if (error) return aviso(textoError(error.message));
+    aviso(ampliado ? `Vuelve como ${codigo}` : `${k.codigo} de baja`); alGuardar();
+  }
+  return (
+    <Ventana titulo={`Ha vuelto del taller: ${k.codigo}`} alCerrar={alCerrar} pie={<button type="button" className="boton" onClick={guardar}>Guardar</button>}>
+      <div className="botones-eleccion" role="group" aria-label="Cómo vuelve">
+        <button type="button" disabled={!A.length} className={'boton peq' + (ampliado ? '' : ' sec')} aria-pressed={ampliado} onClick={() => setAmpliado(true)}>Ampliado</button>
+        <button type="button" className={'boton peq' + (!ampliado ? '' : ' sec')} aria-pressed={!ampliado} onClick={() => setAmpliado(false)}>No se pudo: de baja</button></div>
+      {!A.length && <p className="nota">No hay ningún tipo de su largo con un Ø mayor que el {k.tipo}.</p>}
+      {ampliado && <div className="fila-campos">
+        <label className="campo"><span>Ahora es</span><select value={tipo} onChange={(e) => { setTipo(e.target.value); setNum(siguienteNumero(D, e.target.value)); }}>
+          {A.map((t) => <option key={t} value={t}>{textoTipo(conf, t)}</option>)}</select></label>
+        <label className="campo"><span>Número que se le graba</span><input inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value)} /></label>
+      </div>}
+      {ampliado && codigo && <p className={repetido ? 'cuadre cuadre-mal' : 'nota'}>{repetido ? `Ya existe el ${codigo}.` : `Pasará a ser el ${codigo}, a la estantería y sin pegatina. En su historial queda que era el ${k.codigo}.`}</p>}
+      <div className="fila-campos">
+        <label className="campo"><span>Fecha</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label className="campo"><span>Importe (€)</span><input inputMode="decimal" value={importe} onChange={(e) => setImporte(e.target.value)} /></label>
+        <label className="campo"><span>Nº albarán</span><input value={alb} maxLength={80} onChange={(e) => setAlb(e.target.value)} /></label>
+      </div>
     </Ventana>
   );
 }

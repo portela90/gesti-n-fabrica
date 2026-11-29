@@ -9,6 +9,7 @@ import { FormMovimiento, type Inicial } from './Movimientos';
 import { usePistones } from './Pistones';
 import { useEjes } from './Ejes';
 import { avisosEjes } from './ejes';
+import { cargarContenedores, confContenedores, paraTaller, puestosRetirar, sinRepuesto, type DatosCont } from './contenedores';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
 interface Aviso { clave: string; nivel: 'bad' | 'warn' | 'info'; texto: string; detalle?: string; boton: string; accion: () => void }
@@ -26,6 +27,8 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const apunta = puede('almacen.movimiento.apuntar');
   const { P } = usePistones(c);
   const { D: DE } = useEjes(c);
+  const [DC, setDC] = useState<DatosCont | null>(null);
+  useEffect(() => { cargarContenedores(empresa!.id).then(setDC).catch(() => setDC(null)); }, [empresa, c]);
   useEffect(() => {
     if (!apunta) return;
     alm().from('notas').select('id').eq('empresa_id', empresa!.id).then(({ data }) => setNotas((data ?? []).length));
@@ -71,6 +74,15 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
     if (A.preparados) avisos.push({ clave: 'ejes-prep', nivel: 'warn', texto: `${A.preparados} eje${A.preparados > 1 ? 's' : ''} preparado${A.preparados > 1 ? 's' : ''} sin enviar`, boton: 'Ejes', accion: ir_ });
     if (A.revisar) avisos.push({ clave: 'ejes-rev', nivel: 'warn', texto: `${A.revisar} eje${A.revisar > 1 ? 's' : ''} llegado${A.revisar > 1 ? 's' : ''} del taller por revisar`, boton: 'Ejes', accion: ir_ });
     if (A.retrasados) avisos.push({ clave: 'ejes-retr', nivel: 'warn', texto: `${A.retrasados} eje${A.retrasados > 1 ? 's' : ''} pedido${A.retrasados > 1 ? 's' : ''} al taller con retraso`, boton: 'Ejes', accion: ir_ });
+  }
+  // contenedores: puestos con la pegatina de retirar, para mandar al taller y tipos sin repuesto
+  if (DC) {
+    const cc = confContenedores(c), ir_ = () => ir('/m/almacen/contenedores');
+    const PR = puestosRetirar(cc, DC), PT = paraTaller(cc, DC), SR = sinRepuesto(cc, DC);
+    if (PR.length) avisos.push({ clave: 'cont-roja', nivel: 'bad', texto: `${PR.length} contenedor${PR.length > 1 ? 'es' : ''} con pegatina ${cc.pegatina_retirar} puesto${PR.length > 1 ? 's' : ''}: cambiar`,
+      detalle: PR.map((k) => k.codigo).join(', '), boton: 'Contenedores', accion: ir_ });
+    if (PT.length) avisos.push({ clave: 'cont-taller', nivel: 'warn', texto: `${PT.length} contenedor${PT.length > 1 ? 'es' : ''} para mandar al taller a ampliar`, detalle: PT.map((k) => k.codigo).join(', '), boton: 'Contenedores', accion: ir_ });
+    if (SR.length) avisos.push({ clave: 'cont-sin', nivel: 'warn', texto: `Contenedores sin repuesto: ${SR.join(', ')}`, boton: 'Contenedores', accion: ir_ });
   }
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);

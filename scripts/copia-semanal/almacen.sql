@@ -537,7 +537,7 @@ begin
                              ('E', 520, '#B7B4BC', '{25,64}'::int[])) l(letra, mm, color, maqs)),
     'diametros', '[{"num": "1", "d": 60}, {"num": "2", "d": 70}, {"num": "3", "d": 80}, {"num": "4", "d": 90}, {"num": "5", "d": 100}]'::jsonb,
     'tipos', '["A1", "A2", "A3", "B1", "B2", "B3", "B4", "C2", "C3", "C4", "C5", "D3", "D4", "D5", "E4", "E5"]'::jsonb,
-    'pegatinas', '["verde", "naranja"]'::jsonb)
+    'pegatinas', '["verde", "naranja", "roja"]'::jsonb, 'pegatina_retirar', 'roja')
   on conflict (empresa_id, centro_id, modulo, clave) do nothing;
   with q as (
     insert into almacen.contenedores (empresa_id, codigo, tipo, numero, estado, pegatina, grabado, notas, alta, origen)
