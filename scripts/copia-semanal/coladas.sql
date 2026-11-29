@@ -1,4 +1,4 @@
--- Copia de Coladas de la app vieja a la nueva (trozos 1, 2a y 2b, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
+-- Copia de Coladas de la app vieja a la nueva (trozos 1, 2 y 3, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
 -- en este mismo Supabase) y escribe en nucleo.* y coladas.*. No toca la vieja. Se puede repetir: la vieja manda (en paralelo se apunta
 -- en la vieja), así que lo copiado antes se pone al día y lo que ya no está en la vieja se quita. Lo apuntado en la nueva a mano se respeta.
 -- Lo que no tiene columna va en extra. Todo o nada. Resumen al final. Se pega tal cual en el SQL Editor de colada-mapri.
@@ -232,6 +232,16 @@ begin
     values (v_emp, null, 'coladas', 'envio_parte', jsonb_build_object('tel', regexp_replace(coalesce(cfg->'envioParte'->>'tel', ''), '\D', '', 'g'), 'email', coalesce(cfg->'envioParte'->>'email', '')))
     on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
   end if;
+
+  -- ---------- recuentos físicos (trozo 3): cfg.recuentos {f, nave, donde, n, de, dif} ----------
+  insert into coladas.recuentos_fisicos (empresa_id, fecha, centro_id, externo, contadas, de, ajustes, origen, creado_por)
+  select v_emp, (x->>'f')::date, nv.id, x->>'donde' = 'externo', coalesce((x->>'n')::int, 0), coalesce((x->>'de')::int, 0), coalesce((x->>'dif')::int, 0),
+         'recfis-viejo:' || o, null
+    from jsonb_array_elements(coalesce(cfg->'recuentos', '[]')) with ordinality r(x, o)
+    join r_nave nv on nv.vieja = lower(replace(x->>'nave', ' ', ''))
+   where coalesce(x->>'f', '') ~ '^\d{4}-\d\d-\d\d$'
+  on conflict (origen) do nothing;
+  insert into r_resumen select 16, 'Recuentos físicos', count(*), null from coladas.recuentos_fisicos where empresa_id = v_emp;
 
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen

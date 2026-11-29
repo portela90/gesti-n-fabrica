@@ -20,7 +20,8 @@ insert into public.docs values
                             "sem": {"2026-11-02": {"Nave 1|Mañana": ["h1"], "Nave 1|Mañana|cuchara": ["h2", "h1"], "Nave 2|Noche": ["h3"]}},
                             "dia": {"2026-11-04|Nave 1|Mañana": ["h2"]}},
                    "rdiarioN": {"Nave 1": {"f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}},
-                   "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"}}'),
+                   "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"},
+                   "recuentos": [{"f": "2026-10-06", "nave": "Nave 1", "donde": "nave", "n": 2, "de": 2, "dif": 1}, {"f": "2026-10-07", "nave": "Nave 2", "donde": "externo", "n": 1, "de": 3, "dif": 0}]}'),
   ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
                               {"i": "r2", "f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}]}'),
   ('maq', '2026-10', '{"items": [{"i": "q1", "f": "2026-10-02", "u": "Mañana", "m": "F7", "on": false, "az": true, "cu": true},
@@ -73,6 +74,7 @@ select pruebas.ok((select cardinality(personas) = 2 and personas[1] = (select id
 select pruebas.ok((select count(*) = 1 from coladas.horneros_dia where fecha = '2026-11-04' and puesto = 'carga'), 'el cambio de un día');
 select pruebas.ok((select (select count(*) from jsonb_object_keys(valor)) = 3 from nucleo.ajustes where modulo = 'coladas' and clave = 'rotacion'), 'la rotación de los relevos');
 select pruebas.ok((select valor->>'tel' = '34600000000' from nucleo.ajustes where modulo = 'coladas' and clave = 'envio_parte'), 'a quién se manda el parte');
+select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos) and (select externo and contadas = 1 and de = 3 from coladas.recuentos_fisicos where fecha = '2026-10-07'), 'los recuentos físicos');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
@@ -82,5 +84,6 @@ select pruebas.ok((select count(*) = 5 from coladas.apuntes) and (select count(*
 select pruebas.ok((select count(*) = 2 from coladas.maquinas_eventos) and (select count(*) = 2 from coladas.paros), 'ni las máquinas ni los paros');
 select pruebas.ok((select cuantos = 0 from r_resumen where orden = 8), 'y sigue cuadrando');
 select pruebas.ok((select count(*) = 2 from coladas.recuentos) and (select count(*) = 3 from coladas.horneros) and (select count(*) = 3 from coladas.horneros_semana), 'ni los recuentos ni los horneros');
+select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos), 'ni los recuentos físicos');
 select pruebas.ok((select cardinality(personas) = 0 from coladas.horneros_semana where puesto = 'cuchara'), 'y lo cambiado en la nueva se queda');
 rollback;

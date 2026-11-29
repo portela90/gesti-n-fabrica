@@ -979,6 +979,20 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   sus semanas y cambios de un día, la rotación y a quién se manda el parte. Pruebas: BD 107 (39), 108 (29); `coladas-consumo.spec.ts` (15).
   Falta de la vieja en el recuento: «Ha subido del externo» y «Ha llegado un camión» (con el trozo 3) y las consultas por hornero (trozo 6).
 
+- **Trozo 3 hecho (29/11; 0066 SIN APLICAR, falta su «sí»):** pestañas **Entrada** y **Lotes**, como la vieja. **Entrada**: registrar un camión
+  (colada nueva y su entrada de una vez, `registrar_entrada`): proveedor, nº, coladas, nave, aleación, dónde se descarga, kilos, báscula
+  (diferencia con el albarán), fardos, fecha, «No se va a pesar», observaciones y **foto del albarán**; «No tengo el albarán todavía» (kilos
+  estimados con los kg por fardo medios) y **Sin albarán → Completar** (`completar_entrada`); **Pendientes de pesar → Poner peso / No se va a
+  pesar** (`poner_bascula`); granalla de cobre que llega y su ajuste. **Lotes**: cada nave en la nave y en el externo («Consumir ésta» /
+  «Traer ésta primero»), albarán y foto, **Ajustar**, **Traer a nave** (entera o una parte, `subir_externo`), **Recuento físico** de toda una
+  nave con la granalla (`coladas.recuentos_fisicos`) y coladas agotadas. En el **recuento diario**: «Ha subido del externo» y «Ha llegado un
+  camión» (la entrada ya rellena y se vuelve al recuento). **Fotos**: las nuevas en el almacén de archivos `coladas`; las 70 de la vieja
+  (almacén `albaranes`, no se toca) ya se ven en la ficha y en Lotes (política solo de ver las que tiene algún apunte de Coladas). La copia
+  trae los recuentos físicos (`cfg.recuentos`). Pruebas: BD 107 (41), 109 (21); `coladas-entradas.spec.ts` (7).
+  Falta de la vieja en Entrada: el precio de cada entrada y los camiones previstos del Plan (trozo 5), el aviso de la nave en la que descarga
+  cada proveedor (trozo 6) y **leer el albarán de la foto** (en la vieja con IA de pago: aquí haría falta una función con la IA gratis de
+  Cloudflare, como la del Almacén; pendiente de decidir con Cristian).
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

@@ -863,3 +863,21 @@ input.mal { border-color: #b91c1c; }
 .col-parte th:last-child, .col-parte td:last-child { white-space: nowrap; }
 @media (max-width: 520px) { .col-parte th, .col-parte td { padding: 6px 3px; font-size: 13px; } }
 .col-parte th:last-child { min-width: 3em; }
+
+/* Coladas, trozo 3: entrada, lotes y recuento físico */
+.col-ent { display: flex; flex-direction: column; gap: 10px; }
+.col-chk { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.col-chk input { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 2px; }
+.col-chk span { display: flex; flex-direction: column; min-width: 0; }
+.col-chk small { opacity: .75; }
+.col-calc { margin: 0; font-size: 14px; } .col-calc b { font-size: 20px; margin-right: 4px; }
+.col-neg { color: #b91c1c; } .col-ok { color: #15803d; }
+.col-thumb { display: block; border: 1px solid var(--linea); border-radius: 6px; padding: 0; background: none; cursor: pointer; margin-top: 4px; width: 64px; height: 48px; overflow: hidden; }
+.col-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.col-acc { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.col-lotes td:first-child, .col-lotes th, .col-rf td:first-child, .col-rf th { white-space: normal; }
+@media (max-width: 520px) { .col-lotes th:nth-child(2), .col-lotes td:nth-child(2), .col-lotes th:nth-child(5), .col-lotes td:nth-child(5) { display: none; } }
+.col-rf-in { width: 72px; }
+.col-rd-acc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.col-volver { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+@media (max-width: 520px) { .col-lotes .col-acc { flex-direction: column; align-items: stretch; } .col-lotes td.num, .col-lotes th.num { min-width: 3.4em; } }

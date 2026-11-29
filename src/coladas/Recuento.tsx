@@ -4,7 +4,8 @@
 // La app compara las dos cosas, avisa si no cuadran, apunta los consumos de cada relevo en las coladas que han bajado (aunque no sigan el
 // FIFO) y deja cada colada en lo contado con un ajuste si hace falta. Luego da el parte para compras. Los relevos ya apuntados se restan
 // solos: en cada relevo se escribe el total de la hoja. Los fardos gastados sin etiqueta en la hoja quedan «pendientes de etiqueta».
-// «Ha subido del externo» y «Ha llegado un camión» llegan con las entradas y los traslados (trozo 3).
+// «¿Hay fardos que no salen en la lista?»: «Ha subido del externo» (de esa nave y aleación) y «Ha llegado un camión» (abre la Entrada ya
+// rellena y al guardar se vuelve aquí; los camiones previstos del Plan llegan con el trozo 5).
 import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
@@ -15,6 +16,8 @@ import {
 import { fifoReparto, mediaCol, numsFardos, relevosDia, turnoAhora } from './dia';
 import { quienTxt } from './Horneros';
 import { recuentoHoy, textoParteCompras, ultRecuento, VentanaTexto } from './Parte';
+import { subirExterno } from './Lotes';
+import { IR_ENTRADA } from './Entrada';
 
 const RD_MAX = 12;
 const NOMDIA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -336,6 +339,7 @@ function CardLinea({ D, S, o, R, d, cambia, relLbl, relSub, plan, estado }: {
               <span className="col-rd-ya">{q && !esErr(q) ? (q.k.length ? `${q.fa} f · ${fmt(q.k.reduce((a, b) => a + b, 0))} kg` : `${q.fa} f`) : yl ? `ya ${yl} f` : ''}</span></div>; })}
         </div>)}
       </div>}
+      <AccionesRD D={D} S={S} n={o.n} m={o.m} />
       {o.msg.map(([t, x], i) => <p key={i} className={t === 'i' ? 'nota' : t === 'ok' ? 'aviso-linea ok' : t === 'w' ? 'aviso-linea' : 'aviso-linea mal'}>{x}</p>)}
       {verMot && <div className="col-rd-mot">
         <label className="campo"><span>¿Por qué no cuadra?</span>
@@ -370,6 +374,50 @@ function DlgPend({ D, r, alCerrar, recargar }: { D: DatosColadas; r: Mov; alCerr
       <p className="nota">{l?.nombre || '?'} · {nombreNave(D, l?.nave)} · {relTxt(D, r)} · {fmt(r.fa || 0)} f{r.kg ? ` · ${fmt(r.kg)} kg (peso medio)` : ''}</p>
       <p className="nota">Ya cuenta como consumo de ese relevo. Si ya han pegado la etiqueta en la hoja, ciérralo (y si quieres, pon los kilos de la etiqueta). Si la etiqueta se ha perdido, ciérralo como perdida: se queda con el peso medio.</p>
       <label className="campo"><span>Kilos de la etiqueta</span><input className="num" type="text" inputMode="decimal" placeholder="Opcional: kilos de la etiqueta" value={kg} onChange={(e) => setKg(e.target.value)} /></label>
+    </Ventana>
+  );
+}
+
+/** ¿Hay fardos que no salen en la lista? Lo que ha subido del externo (de esa nave y aleación) o un camión que ha llegado. */
+function AccionesRD({ D, S, n, m }: { D: DatosColadas; S: Record<string, Saldo>; n: string; m: string }) {
+  const { puede } = useSesion();
+  const [subida, setSubida] = useState(false);
+  if (!puede('coladas.apunte.apuntar')) return null;
+  const ext = D.lotes.filter((l) => l.nave === n && l.material === m && l.donde === 'externo' && S[l.id] && S[l.id].fa > 0).sort((a, b) => (a.entrada || '').localeCompare(b.entrada || ''));
+  const camion = () => {
+    try { sessionStorage.setItem(IR_ENTRADA, JSON.stringify({ fecha: hoy(), nave: n, mat: m, donde: 'nave', volver: 'rdiario' })); } catch { /* sin almacenamiento */ }
+    location.hash = '#/m/coladas/entrada';
+  };
+  return (
+    <div className="col-rd-acc"><span className="nota" style={{ margin: 0 }}>¿Hay fardos que no salen en la lista?</span>
+      {ext.length > 0 && <button type="button" className="boton sec peq" onClick={() => setSubida(true)}>Ha subido del externo ({ext.length})</button>}
+      <button type="button" className="boton sec peq" onClick={camion}>Ha llegado un camión</button>
+      {subida && <SubidaRD D={D} S={S} n={n} m={m} ext={ext} alCerrar={() => setSubida(false)} />}
+    </div>
+  );
+}
+function SubidaRD({ D, S, n, m, ext, alCerrar }: { D: DatosColadas; S: Record<string, Saldo>; n: string; m: string; ext: Lote[]; alCerrar: () => void }) {
+  const [st, setSt] = useState({ id: ext[0].id, modo: 'entera', n: '' });
+  const [yendo, setYendo] = useState(false);
+  const b = S[st.id], l = ext.find((x) => x.id === st.id)!;
+  async function ok() {
+    const nf = st.modo === 'entera' ? b.fa : parseInt(st.n, 10);
+    if (!(nf > 0)) return aviso('Pon cuántos fardos han subido');
+    if (nf > b.fa) return aviso(`En el externo solo hay ${fmt(b.fa)} fardos`);
+    setYendo(true);
+    try { await subirExterno(D, l, b, nf); aviso(`${fmt(nf)} f de ${l.nombre} subidos a ${nombreNave(D, n)}: ya salen en el recuento`); alCerrar(); window.dispatchEvent(new Event('coladas-recargar')); }
+    catch { aviso('No se pudo guardar'); setYendo(false); }
+  }
+  return (
+    <Ventana titulo={`Ha subido del externo · ${nombreNave(D, n)} · ${nombreAl(D, m)}`} alCerrar={alCerrar} pie={<><button type="button" className="boton sec" onClick={alCerrar}>Cancelar</button>
+      <button type="button" className="boton" disabled={yendo} onClick={ok}>Apuntar subida</button></>}>
+      <p className="nota">Solo salen las coladas del externo de esta nave y aleación.</p>
+      <div className="botones-eleccion">{ext.map((x, i) => <button key={x.id} type="button" className={'boton peq' + (st.id === x.id ? '' : ' sec')} aria-pressed={st.id === x.id} onClick={() => setSt({ ...st, id: x.id })}>
+        {x.nombre} · {fmt(S[x.id].fa)} f{i === 0 ? ' · la más antigua' : ''}</button>)}</div>
+      <div className="botones-eleccion" role="group" aria-label="Cuánto ha subido">{[['entera', `Entera (${fmt(b.fa)} f)`], ['parte', 'Solo una parte']].map(([v, t]) =>
+        <button key={v} type="button" className={'boton peq' + (st.modo === v ? '' : ' sec')} aria-pressed={st.modo === v} onClick={() => setSt({ ...st, modo: v })}>{t}</button>)}</div>
+      {st.modo === 'parte' && <label className="campo"><span>Fardos que han subido</span><input className="num" inputMode="numeric" value={st.n} onChange={(e) => setSt({ ...st, n: e.target.value })} /></label>}
+      {ext[0].id !== st.id && <p className="aviso-linea">Por FIFO tocaría subir antes {ext[0].nombre}.</p>}
     </Ventana>
   );
 }

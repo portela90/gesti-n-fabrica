@@ -1,15 +1,15 @@
 // Coladas → ficha de una colada (toda su historia), ficha de un albarán y editar o borrar un apunte, como la vieja
-// (09-ficha-de-colada-toda-su-historia.js y 01-editar-un-apunte.js). Las fotos de los albaranes de la vieja no se pueden traer:
-// salen como «foto en la app vieja».
+// (09-ficha-de-colada-toda-su-historia.js y 01-editar-un-apunte.js). Las fotos de los albaranes (las de la vieja también) se ven con
+// su miniatura.
 import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
+import { FotoAlbaran } from './Entrada';
 import {
   aFila, candado, col, colorAl, dmy, fmt, hoy, kgAp, kgVis, nombreAl, nombreNave, nombreTurno, numES, saldos, type DatosColadas, type Mov,
 } from './datos';
 
 const T: Record<string, string> = { C: 'Consumo', E: 'Entrada', A: 'Ajuste', G: 'Granalla de cobre', T: 'Traslado' };
-const fotoVieja = (ft?: string | null) => !!ft && !ft.includes('/');
 
 export function FichaColada({ D, id, alCerrar, recargar, abrir }: { D: DatosColadas; id: string; alCerrar: () => void; recargar: () => void; abrir: (id: string) => void }) {
   const { puede } = useSesion();
@@ -51,7 +51,7 @@ export function FichaColada({ D, id, alCerrar, recargar, abrir }: { D: DatosCola
         <dt>Albarán</dt><dd>{l.albaran ? <button type="button" className="enlace" onClick={() => setAlb(l.albaran)}>{l.albaran}</button> : '—'}</dd>
         <dt>Entrada</dt><dd>{l.entrada ? l.entrada.split('-').reverse().join('/') : '—'}</dd>
         {l.obs && <><dt>Notas</dt><dd>{l.obs}</dd></>}
-        {foto && <><dt>Foto del albarán</dt><dd>{fotoVieja(foto) ? 'En la app vieja (no se puede traer)' : 'Sí'}</dd></>}
+        {foto && <><dt>Foto del albarán</dt><dd><FotoAlbaran ft={foto} nombre={l.nombre} /></dd></>}
       </dl>
       <h3 className="titulo-ir">Historial <small className="nota">{fmt(filas.length)} apuntes</small></h3>
       <div className="tabla-scroll"><table className="tabla-inventario col-hist" aria-label="Historial de la colada">
@@ -196,7 +196,7 @@ export function EditarApunte({ D, r, alCerrar, alGuardar }: { D: DatosColadas; r
       {(r.t === 'E' || r.t === 'G') && <label className="campo"><span>Kilos</span><input className="num" inputMode="decimal" value={v.kg} onChange={(e) => pon('kg', e.target.value)} /></label>}
       {r.t === 'E' && <label className="campo"><span>Kilos de báscula (si se ha pesado)</span><input className="num" inputMode="decimal" placeholder="opcional" value={v.kb} onChange={(e) => pon('kb', e.target.value)} /></label>}
       {r.t === 'E' && <label className="campo"><span>Nº albarán</span><input value={v.a} onChange={(e) => pon('a', e.target.value)} /></label>}
-      {r.t === 'E' && r.ft && <p className="nota">{fotoVieja(r.ft) ? 'La foto del albarán está en la app vieja.' : 'Tiene foto del albarán.'}</p>}
+      {r.t === 'E' && r.ft && <FotoAlbaran ft={r.ft} nombre="esta entrada" />}
       {error && <p className="error" role="alert">{error}</p>}
     </Ventana>
   );

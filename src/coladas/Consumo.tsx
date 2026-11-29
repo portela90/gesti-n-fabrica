@@ -43,7 +43,8 @@ export function Panel({ tiles, vista, setVista, titulo, children }: { tiles: Til
 export function Consumo({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
   // «Apuntar ahora» desde Stock → Falta por apuntar: abre «Por relevo» con ese día y relevo
   const [ir] = useState<{ f: string; u: string } | null>(() => { try { const v = sessionStorage.getItem('coladas.relevo.ir'); sessionStorage.removeItem('coladas.relevo.ir'); return v ? JSON.parse(v) : null; } catch { return null; } });
-  const [vista, setVista] = useState<Vista>(ir ? 'relevo' : '');
+  // «Volver al recuento» desde Entrada: abre el recuento diario
+  const [vista, setVista] = useState<Vista>(() => { if (ir) return 'relevo'; try { const v = sessionStorage.getItem('coladas.consumo.ir'); sessionStorage.removeItem('coladas.consumo.ir'); if (v === 'rdiario') return 'rdiario'; } catch { /* sin almacenamiento */ } return ''; });
   const [relevoIni, setRelevoIni] = useState<{ f: string; u: string } | null>(ir);
   const H = useMemo(() => huecos(D), [D]);
   const nH = H.reduce((s, d) => s + d.falta.length, 0);

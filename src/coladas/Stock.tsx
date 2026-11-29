@@ -170,7 +170,7 @@ function ColadasStock({ D, f, abrir }: { D: DatosColadas; f: Filtro; abrir: (id:
 }
 
 /** «Ajustar por recuento» de la granalla de cobre. */
-function AjustarGranalla({ D, gk, recargar }: { D: DatosColadas; gk: number; recargar: () => void }) {
+export function AjustarGranalla({ D, gk, recargar }: { D: DatosColadas; gk: number; recargar: () => void }) {
   const { puede } = useSesion();
   const [abierto, setAbierto] = useState(false);
   const [v, setV] = useState('');

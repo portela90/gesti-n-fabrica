@@ -140,6 +140,8 @@ export function useColadas() {
     try { setD(await cargarColadas(empresa!.id)); setError(null); } catch (e) { setError((e as Error).message); }
   }, [empresa]);
   useEffect(() => { void cargar(); }, [cargar]);
+  // lo que se guarda desde una ventana que no tiene a mano «recargar» (p. ej. la subida del externo del recuento)
+  useEffect(() => { const f = () => { void cargar(); }; window.addEventListener('coladas-recargar', f); return () => window.removeEventListener('coladas-recargar', f); }, [cargar]);
   return { D, error, cargar };
 }
 
