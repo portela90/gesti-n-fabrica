@@ -1006,7 +1006,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   en la app nueva. El Excel no lleva colores ni celdas unidas. Falta la valoración en euros (trozo 5) y la tanda 4b (registro de cambios,
   informe anual, aprobaciones, repaso de la semana, gráficos).
 
-- **Tanda 4b hecha (29/11; 0068 SIN APLICAR, falta su «sí»):** en **Informes**, mosaicos **Repaso de la semana** (relevos sin consumo, ajustes
+- **Tanda 4b hecha (29/11; 0068 APLICADA el 29/11; pasados «más de 1.000 kg desde el 07/11» y los 2 vistos buenos de Cristian):** en **Informes**, mosaicos **Repaso de la semana** (relevos sin consumo, ajustes
   sin motivo con «¿por qué no cuadraba?» (`poner_motivo`), pendientes de pesar, fardos sin etiqueta de más de una semana, desvío de cada
   línea, coladas con kilos sueltos, sin albarán y báscula), **Registro de cambios** (`coladas.registro`, del historial del núcleo, con quién;
   también en la ficha del mes; permiso `coladas.historial.ver`), **Informe del año** (Excel con 5 hojas: resumen, camiones, por proveedor,
