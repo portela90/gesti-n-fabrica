@@ -3,6 +3,7 @@ import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { MiDia } from './MiDia';
+import { Hornos } from './Hornos';
 import { Hoy } from './Hoy';
 import { Finde } from './Finde';
 import { Incidencias } from './Incidencias';
@@ -66,7 +67,7 @@ export function encaja(texto: string, codigos: string | undefined) {
   });
 }
 
-type Pestana = 'hoy' | 'semana' | 'finde' | 'dia' | 'incidencias' | 'tareas' | 'checklists' | 'personas' | 'resumen';
+type Pestana = 'hoy' | 'semana' | 'finde' | 'dia' | 'incidencias' | 'tareas' | 'checklists' | 'hornos' | 'personas' | 'resumen';
 
 /** Los apartados de Limpieza que puede ver cada uno (salen en el menú lateral, debajo de «Limpieza»). */
 export function apartadosLimpieza(puede: (p: string) => boolean): [Pestana, string][] {
@@ -74,7 +75,7 @@ export function apartadosLimpieza(puede: (p: string) => boolean): [Pestana, stri
   const apunta = puede('limpieza.trabajo.apuntar');
   return ([['hoy', 'Hoy del equipo', puede('limpieza.trabajo.ver')], ['semana', 'Semana', puede('limpieza.trabajo.ver')],
     ['finde', 'Fin de semana', puede('limpieza.trabajo.repartir') || puede('limpieza.excel.editar')], ['dia', 'Mi día', apunta],
-    ['incidencias', 'Incidencias', apunta || puede('limpieza.incidencia.editar')], ['tareas', 'Tareas', ve], ['checklists', 'Checklists', ve], ['personas', 'Personas', ve],
+    ['incidencias', 'Incidencias', apunta || puede('limpieza.incidencia.editar')], ['tareas', 'Tareas', ve], ['checklists', 'Checklists', ve], ['hornos', 'Hornos', ve], ['personas', 'Personas', ve],
     ['resumen', 'Resumen', puede('limpieza.informe.ver') || puede('limpieza.informe.todo')]] as [Pestana, string, boolean][])
     .filter((p) => p[2]).map(([c, n]) => [c, n]);
 }
@@ -97,6 +98,7 @@ export function Limpieza({ ruta, ir }: { ruta: string; ir: (r: string) => void }
       {actual === 'dia' && <MiDia />}
       {actual === 'tareas' && <Tareas />}
       {actual === 'checklists' && <Checklists />}
+      {actual === 'hornos' && <Hornos />}
       {actual === 'semana' && <Semana />}
       {actual === 'personas' && <PersonasReparto />}
       {actual === 'finde' && <Finde />}

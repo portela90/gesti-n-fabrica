@@ -205,3 +205,23 @@ test('una habitual que gasta del almacén: el artículo (de la unidad con almac�
   await expect.poll(() => sim.filter((l) => l.metodo === 'PATCH').length).toBe(1);
   expect(sim.find((l) => l.metodo === 'PATCH')!.cuerpo).toMatchObject({ articulo_id: 'art-tal', cantidad: 190 });
 });
+
+test('hornos: añadir una pieza a un horno y un motivo', async ({ page }) => {
+  const t = { ...tablas(), hornos: [{ id: 'h1', empresa_id: UNIDAD, activo_id: F90, maquina: 'F90' }], horno_piezas: [], horno_motivos: [] };
+  const sim = await simular(page, { dentro: true, sesion: sesion(JEFE), tablas: t,
+    rpc: { articulos_para_consumo: () => [{ id: 'a-cono', codigo: 'C', nombre: 'Cono inventado', unidad: 'ud' }] } });
+  await page.goto('./#/m/limpieza/hornos');
+  await page.getByRole('button', { name: /F90/ }).click();
+  const s = page.getByRole('region', { name: 'Piezas de F90' });
+  await s.getByLabel('Grupo').fill('Cono');
+  await s.getByLabel('Pieza').selectOption({ label: 'Cono inventado' });
+  await s.getByRole('button', { name: 'Añadir pieza' }).click();
+  await expect.poll(() => sim.filter((l) => l.metodo === 'POST' && l.ruta.includes('horno_piezas')).length).toBe(1);
+  expect(sim.find((l) => l.metodo === 'POST' && l.ruta.includes('horno_piezas'))!.cuerpo).toMatchObject({ horno_id: 'h1', grupo: 'Cono', articulo_id: 'a-cono', cantidad: 1, marcada: true });
+  const m = page.getByRole('region', { name: 'Motivos de un cambio' });
+  await m.getByLabel('Motivo').fill('Rota');
+  await m.getByLabel('Código').fill('rotura');
+  await m.getByRole('button', { name: 'Añadir motivo' }).click();
+  await expect.poll(() => sim.filter((l) => l.metodo === 'POST' && l.ruta.includes('horno_motivos')).length).toBe(1);
+  expect(sim.find((l) => l.metodo === 'POST' && l.ruta.includes('horno_motivos'))!.cuerpo).toMatchObject({ texto: 'Rota', codigo: 'ROTURA' });
+});

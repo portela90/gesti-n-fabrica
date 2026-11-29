@@ -8,7 +8,14 @@ insert into nucleo.empresas (id, codigo, nombre) values ('d1d1d1d1-0000-0000-000
 insert into nucleo.empresa_modulos (empresa_id, modulo) values ('d1d1d1d1-0000-0000-0000-000000000009', 'almacen');
 insert into nucleo.articulos (id, empresa_id, codigo, nombre, unidad) values ('d1d1d1d1-0000-0000-0000-0000000000a1', 'd1d1d1d1-0000-0000-0000-000000000009', 'TAL', 'Taladrina', 'kg'),
   ('d1d1d1d1-0000-0000-0000-0000000000a2', 'd1d1d1d1-0000-0000-0000-000000000009', 'CER', 'Cera', 'kg');
-insert into almacen.equivalencias (empresa_id, clase, vieja, nueva) values ('d1d1d1d1-0000-0000-0000-000000000009', 'articulo', 'tal-vieja', 'd1d1d1d1-0000-0000-0000-0000000000a1'),
+insert into nucleo.tipos_activo (id, empresa_id, codigo, nombre) values ('d1d1d1d1-0000-0000-0000-0000000000b1', 'd1d1d1d1-0000-0000-0000-000000000001', 'horno', 'Horno');
+insert into nucleo.activos (id, empresa_id, tipo_id, codigo) values ('d1d1d1d1-0000-0000-0000-0000000000b2', 'd1d1d1d1-0000-0000-0000-000000000001', 'd1d1d1d1-0000-0000-0000-0000000000b1', 'H-F9'),
+  ('d1d1d1d1-0000-0000-0000-0000000000b3', 'd1d1d1d1-0000-0000-0000-000000000001', 'd1d1d1d1-0000-0000-0000-0000000000b1', 'H-F8');
+insert into nucleo.articulos (id, empresa_id, codigo, nombre, unidad) values ('d1d1d1d1-0000-0000-0000-0000000000a3', 'd1d1d1d1-0000-0000-0000-000000000009', 'CON', 'Cono', 'ud'),
+  ('d1d1d1d1-0000-0000-0000-0000000000a4', 'd1d1d1d1-0000-0000-0000-000000000009', 'JUN', 'Junta', 'ud');
+insert into almacen.equivalencias (empresa_id, clase, vieja, nueva) values ('d1d1d1d1-0000-0000-0000-000000000009', 'articulo', 'cono-viejo', 'd1d1d1d1-0000-0000-0000-0000000000a3'),
+  ('d1d1d1d1-0000-0000-0000-000000000009', 'articulo', 'junta-vieja', 'd1d1d1d1-0000-0000-0000-0000000000a4'),
+ ('d1d1d1d1-0000-0000-0000-000000000009', 'articulo', 'tal-vieja', 'd1d1d1d1-0000-0000-0000-0000000000a1'),
   ('d1d1d1d1-0000-0000-0000-000000000009', 'articulo', 'cera-vieja', 'd1d1d1d1-0000-0000-0000-0000000000a2');
 insert into nucleo.equipos (id, empresa_id, codigo, nombre) values
   ('d1d1d1d1-0000-0000-0000-0000000000e1', 'd1d1d1d1-0000-0000-0000-000000000001', 'semana', 'Semana'),
@@ -36,6 +43,8 @@ insert into v_th values ('d1d1d1d1-0000-0000-0000-0000000001c2', 'Derrame', 'Rec
 create temp table v_trab (id uuid, nombre text, equipos text[], activo boolean);
 insert into v_trab values ('d1d1d1d1-0000-0000-0000-0000000000f1', 'Ana', '{Semana}', true), ('d1d1d1d1-0000-0000-0000-0000000000f2', 'Bea', '{Finde}', true),
   ('d1d1d1d1-0000-0000-0000-0000000000f9', 'Prueba Vieja', '{Semana}', true);
+create temp table v_hornos (codigo text, recambios jsonb);
+insert into v_hornos values ('H-F9', '{"cono": "cono-viejo", "juntas_cono": [{"art": "junta-vieja", "cant": 2}], "otras": ["no-esta"]}'), ('H-F8', '{}');
 create temp table v_hab (trabajador uuid, habilidad text, activo boolean);
 insert into v_hab values ('d1d1d1d1-0000-0000-0000-0000000000f1', 'hornos', true);
 create temp table v_resp (resp uuid, operario uuid, activo boolean);
@@ -60,4 +69,9 @@ select pruebas.ok((select articulo_id = 'd1d1d1d1-0000-0000-0000-0000000000a1' a
 select pruebas.ok((select articulo_id = 'd1d1d1d1-0000-0000-0000-0000000000a2' and cantidad is null from limpieza.tareas where titulo = 'Reponer cera'), 'y la de cantidad variable, sin cantidad');
 select pruebas.ok((select articulo_id is null from limpieza.tareas where titulo = 'Con artículo que no está')
                   and (select cuantos = 1 from r_resumen where orden = 14), 'si el artículo no está en la nueva, se avisa');
+select pruebas.ok((select count(*) = 2 and bool_and(maquina in ('F9', 'F8')) from limpieza.hornos), 'los hornos, con la máquina de la Fábrica (H-F9 → F9)');
+select pruebas.ok((select count(*) = 3 from limpieza.horno_piezas) and (select bool_and(marcada) from limpieza.horno_piezas where grupo = 'Cono')
+                  and (select cantidad = 2 and not marcada from limpieza.horno_piezas where grupo = 'Juntas'), 'sus piezas por grupos: cono y su junta, y la junta suelta');
+select pruebas.ok((select cuantos = 1 and detalle = 'no-esta' from r_resumen where orden = 15), 'avisa de la pieza que no está en la nueva');
+select pruebas.ok((select count(*) = 9 from limpieza.horno_motivos), 'los motivos, la primera vez');
 rollback;

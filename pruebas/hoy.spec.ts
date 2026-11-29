@@ -41,7 +41,7 @@ test('hoy del equipo: los trabajos por persona, sin asignar primero, y repartir 
   const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(), rpc: rpc() });
   await page.goto('./#/m/limpieza');
   await abrirMenu(page);
-  await expect(page.getByRole('navigation', { name: 'Limpieza' }).getByRole('button')).toHaveText(['Hoy del equipo', 'Semana', 'Fin de semana', 'Mi día', 'Incidencias', 'Tareas', 'Checklists', 'Personas']);
+  await expect(page.getByRole('navigation', { name: 'Limpieza' }).getByRole('button')).toHaveText(['Hoy del equipo', 'Semana', 'Fin de semana', 'Mi día', 'Incidencias', 'Tareas', 'Checklists', 'Hornos', 'Personas']);
   await cerrarMenu(page);
   await expect(page.locator('.cabecera b')).toHaveText('Hoy del equipo');
   await expect(page.getByText('1 de 4 hechos.')).toBeVisible();

@@ -9,6 +9,9 @@ select concat(
     coalesce(activo, true) and not coalesce(borrado, false), solo_para, grupo, alm_art, alm_cant), E',\n' order by id) from tareas_habituales), ';', E'\n',
  'create temp table v_trab (id uuid, nombre text, equipos text[], activo boolean);', E'\n',
  'insert into v_trab values ', (select string_agg(format('(%L,%L,%L,%L)', id, nombre, equipos, coalesce(activo, true)), E',\n' order by id) from trabajadores), ';', E'\n',
+ 'create temp table v_hornos (codigo text, recambios jsonb);', E'\n',
+ coalesce('insert into v_hornos values ' || (select string_agg(format('(%L,%L)', codigo, coalesce(recambios, '{}'::jsonb)), E',\n' order by codigo)
+    from elementos where tipo = 'horno' and not coalesce(borrado, false)) || ';', ''), E'\n',
  'create temp table v_hab (trabajador uuid, habilidad text, activo boolean);', E'\n',
  coalesce('insert into v_hab values ' || (select string_agg(format('(%L,%L,%L)', trabajador, habilidad, coalesce(activo, true)), E',\n') from limp_habilidad) || ';', ''), E'\n',
  'create temp table v_resp (resp uuid, operario uuid, activo boolean);', E'\n',
@@ -20,6 +23,7 @@ $receta$-- Copia semanal de Limpieza · tareas y equipos (parte 8, decidido por 
 --    las habituales y si está activa). Lo que solo existe en la nueva (grupo de las fijas, máquina o zona) no se toca.
 --    Se reconocen por su origen «limpieza-cie:tareas_fijas:<id>» / «…tareas_habituales:<id>». Las inactivas que nunca se copiaron, no se crean.
 --  · Lo que gasta cada habitual del almacén (artículo y cantidad): de la vieja, con el artículo de la Fábrica (almacen.equivalencias).
+--  · Hornos (29/11): qué máquinas son hornos, sus piezas por grupos (las de la vieja las manda la vieja) y los motivos (la primera vez).
 --  · Equipos de cada trabajador, habilidades y responsable de hornos: solo se AVISA de las diferencias (no se cambia nada).
 --  · Todo o nada. Al final, un resumen.
 
@@ -87,6 +91,56 @@ begin
   insert into r_resumen select 5, 'Tareas habituales: lo que gastan del almacén', count(*), string_agg(titulo, ', ') from q;
   insert into r_resumen select 14, 'Aviso: habituales con un artículo del almacén que no está en la nueva', count(*), string_agg(r.titulo, ', ')
     from v_th r where r.vivo and r.alm_art is not null and not exists (select 1 from almacen.equivalencias e where e.clase = 'articulo' and e.vieja = r.alm_art);
+
+  -- =====================================================================================
+  -- HORNOS (29/11): qué máquinas son hornos (y a qué máquina de la Fábrica va su gasto: H-F29 → F29), sus piezas por grupos y los
+  -- motivos. Las piezas que vienen de la vieja las manda la vieja; las puestas a mano en la nueva no se tocan.
+  -- =====================================================================================
+  with q as (
+    insert into limpieza.hornos (empresa_id, activo_id, maquina, origen)
+    select v_emp, a.id, regexp_replace(h.codigo, '^H-', ''), 'limpieza-cie:elementos:' || h.codigo
+      from v_hornos h join nucleo.activos a on a.empresa_id = v_emp and a.codigo = h.codigo
+     where not exists (select 1 from limpieza.hornos x where x.activo_id = a.id)
+    returning id)
+  insert into r_resumen select 6, 'Hornos nuevos', count(*), null from q;
+  create temp table r_pz on commit drop as
+  select distinct on (ho.id, p.grupo, e.nueva) ho.id horno_id, p.grupo, e.nueva articulo_id, p.cant, p.marcada, p.orden,
+         'limpieza-cie:recambios:' || h.codigo || ':' || p.grupo || ':' || p.art origen_n
+    from v_hornos h join nucleo.activos a on a.empresa_id = v_emp and a.codigo = h.codigo join limpieza.hornos ho on ho.activo_id = a.id
+    cross join lateral (
+      select 'Cono' grupo, h.recambios->>'cono' art, 1::numeric cant, true marcada, 1 orden where h.recambios ? 'cono'
+      union all select 'Cono', j->>'art', coalesce((j->>'cant')::numeric, 1), true, 2 from jsonb_array_elements(case when h.recambios ? 'cono' then coalesce(h.recambios->'juntas_cono', '[]') else '[]' end) j
+      union all select 'Tolva', x, 1, false, 3 from unnest(array['hr-tolva-hierro', 'hr-tolva-refr']) x where h.recambios <> '{}'::jsonb
+      union all select 'Dosificador', h.recambios->>'tubo', 1, true, 4 where h.recambios ? 'tubo'
+      union all select 'Dosificador', h.recambios->>'junta_tubo', 1, true, 5 where h.recambios ? 'tubo' and h.recambios ? 'junta_tubo'
+      union all select 'Juntas', j->>'art', coalesce((j->>'cant')::numeric, 1), false, 6 from jsonb_array_elements(coalesce(h.recambios->'juntas_cono', '[]')) j
+      union all select 'Juntas', h.recambios->>'junta_tubo', 1, false, 7 where h.recambios ? 'junta_tubo'
+      union all select y.nombre, h.recambios->>y.k, 1, true, y.o from (values ('resistencia', 'Resistencia', 8), ('centrador', 'Centrador', 9),
+                  ('centrador_westofen', 'Centrador Westofen', 10), ('con_estrella', 'Conexión estrella', 11), ('con_fase', 'Conexión fase', 12)) y(k, nombre, o) where h.recambios ? y.k
+      union all select 'Otras piezas', o, 1, false, 13 from jsonb_array_elements_text(coalesce(h.recambios->'otras', '[]')) o) p
+    join almacen.equivalencias e on e.clase = 'articulo' and e.vieja = p.art
+   order by ho.id, p.grupo, e.nueva, p.orden;
+  with q as (delete from limpieza.horno_piezas x where x.origen like 'limpieza-cie:recambios:%'
+               and not exists (select 1 from r_pz r where r.horno_id = x.horno_id and r.grupo = x.grupo and r.articulo_id = x.articulo_id) returning 1)
+  insert into r_resumen select 7, 'Piezas de hornos quitadas (ya no están en la vieja)', count(*), null from q;
+  with q as (
+    insert into limpieza.horno_piezas as x (empresa_id, horno_id, grupo, articulo_id, cantidad, marcada, orden, origen)
+    select v_emp, r.horno_id, r.grupo, r.articulo_id, r.cant, r.marcada, r.orden, r.origen_n from r_pz r
+    on conflict (horno_id, grupo, articulo_id) do update set cantidad = excluded.cantidad, marcada = excluded.marcada, orden = excluded.orden, origen = excluded.origen
+     where x.origen is not null and (x.cantidad, x.marcada, x.orden) is distinct from (excluded.cantidad, excluded.marcada, excluded.orden)
+    returning 1)
+  insert into r_resumen select 8, 'Piezas de hornos nuevas o cambiadas', count(*), null from q;
+  insert into r_resumen select 15, 'Aviso: piezas de hornos de la vieja con un artículo que no está en la nueva', count(*), string_agg(distinct p, ', ')
+    from v_hornos h, lateral (select value p from jsonb_each_text(h.recambios - 'juntas_cono' - 'otras')
+                              union select j->>'art' from jsonb_array_elements(coalesce(h.recambios->'juntas_cono', '[]')) j
+                              union select o from jsonb_array_elements_text(coalesce(h.recambios->'otras', '[]')) o) x
+   where not exists (select 1 from almacen.equivalencias e where e.clase = 'articulo' and e.vieja = x.p);
+  -- los motivos de un cambio (los de la vieja), la primera vez
+  insert into limpieza.horno_motivos (empresa_id, texto, codigo, orden)
+  select v_emp, m.t, m.c, m.o from (values ('Tolva atascada', 'ATASCO', 1), ('Desbordamiento de material', 'OTRO', 2), ('Tubo dosificador atascado o desgastado', 'ATASCO', 3),
+      ('Rota o quemada', 'ROTURA', 4), ('No calienta o da fallo', 'FALLO', 5), ('Rota o desgastada', 'ROTURA', 6), ('Fuga o pérdida', 'FUGA', 7), ('Desgaste', 'DESGASTE', 8),
+      ('Cambio preventivo', 'PREVENTIVO', 9)) m(t, c, o)
+   where not exists (select 1 from limpieza.horno_motivos x where x.empresa_id = v_emp);
 
   -- solo avisos
   insert into r_resumen select 10, 'Aviso: trabajadores en otro equipo en la vieja (no se cambia; míralo en Configuración → Trabajadores)', count(*),

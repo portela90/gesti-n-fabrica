@@ -56,6 +56,9 @@ select concat(
     coalesce(activo, true) and not coalesce(borrado, false), solo_para, grupo, alm_art, alm_cant), E',\n' order by id) from tareas_habituales), ';', E'\n',
  'create temp table v_trab (id uuid, nombre text, equipos text[], activo boolean);', E'\n',
  'insert into v_trab values ', (select string_agg(format('(%L,%L,%L,%L)', id, nombre, equipos, coalesce(activo, true)), E',\n' order by id) from trabajadores), ';', E'\n',
+ 'create temp table v_hornos (codigo text, recambios jsonb);', E'\n',
+ coalesce('insert into v_hornos values ' || (select string_agg(format('(%L,%L)', codigo, coalesce(recambios, '{}'::jsonb)), E',\n' order by codigo)
+    from elementos where tipo = 'horno' and not coalesce(borrado, false)) || ';', ''), E'\n',
  'create temp table v_hab (trabajador uuid, habilidad text, activo boolean);', E'\n',
  coalesce('insert into v_hab values ' || (select string_agg(format('(%L,%L,%L)', trabajador, habilidad, coalesce(activo, true)), E',\n') from limp_habilidad) || ';', ''), E'\n',
  'create temp table v_resp (resp uuid, operario uuid, activo boolean);', E'\n',

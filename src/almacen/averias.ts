@@ -74,12 +74,13 @@ const usado = (A: DatosAverias, campo: keyof Enlace, id: string) => A.enlaces.so
 /** Cambios de horno que manda Limpieza por revisar (¿es avería?): agrupados por su orden de Limpieza. */
 export function limpiezaPorRevisar(c: Catalogo, A: DatosAverias) {
   const L = confAverias(c).limpieza;
-  if (!L.origen) return [];
   const G = new Map<string, { clave: string; maquina: string; fecha: string; movs: Mov[]; motivo: string }>();
   c.movs.forEach((m) => {
-    if (m.tipo !== 'salida' || !m.origen?.includes(L.origen) || !m.activos?.[0] || m.fecha < L.desde || A.revisados.has(m.id) || usado(A, 'movimiento_id', m.id)) return;
+    // los copiados de la vieja (su origen lleva L.origen) y los que apunta la Limpieza nueva al cambiar piezas de un horno (grupo «horno:…»)
+    const grupo = typeof m.extra?.grupo === 'string' && m.extra.grupo.startsWith('horno:') ? m.extra.grupo : null;
+    if (m.tipo !== 'salida' || !(grupo || (L.origen && m.origen?.includes(L.origen))) || !m.activos?.[0] || m.fecha < L.desde || A.revisados.has(m.id) || usado(A, 'movimiento_id', m.id)) return;
     if (m.motivo && !L.motivos.includes(m.motivo.toUpperCase())) return;
-    const k = m.origen.replace(/_(c\d+_)?\d+$/, '');
+    const k = grupo ?? m.origen!.replace(/_(c\d+_)?\d+$/, '');
     const g = G.get(k) ?? { clave: k, maquina: m.activos[0], fecha: m.fecha, movs: [], motivo: m.motivo ?? '' };
     g.movs.push(m); G.set(k, g);
   });

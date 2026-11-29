@@ -217,3 +217,33 @@ test('material de cantidad fija: dice lo que se descuenta y no pregunta', async 
   await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/terminar'))).toBe(true);
   expect(sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo).not.toHaveProperty('p_cantidad');
 });
+
+test('horno: vaciado y cambio de cono con sus piezas (salen marcadas), motivo y tiempo', async ({ page }) => {
+  const t = { ...tablas(),
+    activos: [{ id: 'act-h', empresa_id: UNIDAD, codigo: 'H-F77', nombre: null, baja: null }],
+    hornos: [{ id: 'h1', empresa_id: UNIDAD, activo_id: 'act-h', maquina: 'F77' }],
+    horno_piezas: [{ id: 'p1', empresa_id: UNIDAD, horno_id: 'h1', grupo: 'Cono', articulo_id: 'a-cono', cantidad: 1, marcada: true, orden: 1 },
+      { id: 'p2', empresa_id: UNIDAD, horno_id: 'h1', grupo: 'Cono', articulo_id: 'a-junta', cantidad: 2, marcada: true, orden: 2 },
+      { id: 'p3', empresa_id: UNIDAD, horno_id: 'h1', grupo: 'Tolva', articulo_id: 'a-tolva', cantidad: 1, marcada: false, orden: 3 }],
+    horno_motivos: [{ id: 'm1', empresa_id: UNIDAD, texto: 'Tolva atascada', codigo: 'ATASCO', orden: 1, baja: null }] };
+  const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: t, rpc: { ...rpc([]),
+    articulos_para_consumo: () => [{ id: 'a-cono', codigo: 'C', nombre: 'Cono inventado', unidad: 'ud' }, { id: 'a-junta', codigo: 'J', nombre: 'Junta inventada', unidad: 'ud' },
+      { id: 'a-tolva', codigo: 'T', nombre: 'Tolva inventada', unidad: 'ud' }], registrar_horno: () => 'nuevo' } });
+  await page.goto('./#/m/limpieza');
+  await page.getByRole('button', { name: 'Horno', exact: true }).click();
+  const v = page.getByRole('dialog', { name: 'Horno' });
+  await v.getByLabel('Qué horno').selectOption({ label: 'H-F77' });
+  await v.getByRole('group', { name: 'Qué se ha hecho' }).getByRole('button', { name: 'Vaciado' }).click();
+  await v.getByRole('group', { name: 'Qué se ha hecho' }).getByRole('button', { name: 'Cambio de cono' }).click();
+  await expect(v.getByLabel('Cono inventado', { exact: true })).toBeChecked();
+  await expect(v.getByLabel('Cuántos Junta inventada')).toHaveValue('2');
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect(v.getByRole('alert')).toHaveText('Elige por qué se ha cambiado.');
+  await v.getByRole('group', { name: 'Por qué' }).getByRole('button', { name: 'Tolva atascada' }).click();
+  await v.getByRole('group', { name: 'Minutos' }).getByRole('button', { name: '20 min' }).click();
+  expect(await desbordes(page)).toEqual([]);
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/registrar_horno'))).toBe(true);
+  expect(sim.find((l) => l.ruta.includes('/rpc/registrar_horno'))!.cuerpo).toMatchObject({ p_empresa: UNIDAD, p_horno: 'h1', p_hecho: 'Vaciado + Cambio de cono', p_motivo: 'Tolva atascada',
+    p_minutos: 20, p_fecha: null, p_piezas: [{ articulo_id: 'a-cono', cantidad: 1, grupo: 'Cono' }, { articulo_id: 'a-junta', cantidad: 2, grupo: 'Cono' }] });
+});

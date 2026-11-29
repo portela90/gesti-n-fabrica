@@ -5,6 +5,7 @@ import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alVaciarse, borrarErrores, encolar, useCola } from './cola';
+import { RegistrarHorno } from './Hornos';
 
 export interface Trabajo {
   id: string; empresa_id: string; fecha: string; clase: 'fija' | 'habitual' | 'suelto'; titulo: string; descripcion: string | null; lugar: string | null;
@@ -60,6 +61,7 @@ export function MiDia() {
   const [sinRed, setSinRed] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState(false);
+  const [horno, setHorno] = useState(false);
   const cola = useCola();
 
   const cargar = useCallback(async () => {
@@ -122,7 +124,9 @@ export function MiDia() {
       )}
       <div className="acciones-cal" style={{ marginTop: 14 }}>
         <button type="button" className="boton" onClick={() => setNuevo(true)}>+ Trabajo</button>
+        <button type="button" className="boton sec" onClick={() => setHorno(true)}>Horno</button>
       </div>
+      {horno && <RegistrarHorno alCerrar={() => setHorno(false)} alGuardar={() => { setHorno(false); setTimeout(() => { void cargar(); }, 800); }} />}
       {t && <TrabajoAbierto t={t} cambiar={(c) => cambiar(t.id, c)} alCerrar={() => setAbierto(null)} />}
       {nuevo && <NuevoTrabajo alCerrar={() => setNuevo(false)} alCrear={(id) => { setNuevo(false); cargar().then(() => setAbierto(id)); }} />}
     </>
