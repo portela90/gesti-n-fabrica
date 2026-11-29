@@ -993,7 +993,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   cada proveedor (trozo 6) y **leer el albarán de la foto** (en la vieja con IA de pago: aquí haría falta una función con la IA gratis de
   Cloudflare, como la del Almacén; pendiente de decidir con Cristian).
 
-- **Trozo 4a hecho (29/11; 0067 SIN APLICAR, falta su «sí»):** pestaña **Informes**, como la vieja. Arriba, las pestañas de los meses (al tocar uno,
+- **Trozo 4a hecho (29/11; 0067 APLICADA el 29/11 y pasadas las cifras de la fábrica de octubre, 3 líneas, y los cierres de septiembre y octubre):** pestaña **Informes**, como la vieja. Arriba, las pestañas de los meses (al tocar uno,
   la **ficha del mes** para la auditoría: resumen por nave y aleación, camiones con su foto, consumo por día y relevo, subidas del externo,
   ajustes con su motivo, coladas a fin de mes, comparación con la fábrica y si está cerrado; Excel del mes). Mosaicos: **Cierre de mes**
   (inicial + entradas − consumo ± ajustes = final, con arranque e inventario como la vieja; **Antes de cerrar**: relevos sin consumo, sin
