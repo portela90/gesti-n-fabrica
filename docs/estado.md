@@ -967,7 +967,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   por el núcleo (`nucleo.horas_extra`, como los consumos) para que Limpieza no toque tablas de Personal. **Checklists**: «No aplica» en los
   puntos bien/mal y de número, y puntos de **texto** (opcionales), al terminar un trabajo y en la del encargado; lo que no aplica no abre
   incidencias. Migración **0061**; pruebas: BD 104 (25); `quedarse.spec.ts` (8) y `finde.spec.ts` (+1).
-- **HOY DEL EQUIPO Y SEMANA COMO EN LA VIEJA (29/11, parte 3 del cotejo; 0062 SIN APLICAR, falta su «sí»).** **Hoy del equipo**: cifras
+- **HOY DEL EQUIPO Y SEMANA COMO EN LA VIEJA (29/11, parte 3 del cotejo; 0062 APLICADA por Claude con su «sí» el 29/11, comprobada con la semana del 30/11: 56 trabajos).** **Hoy del equipo**: cifras
   (total, por hacer, en curso, hechas); filtros por **persona** (o sin asignar), **estado** y **tipo** (fijas, habituales, abiertas por
   trabajadores, puestas por el jefe, urgentes), también en el móvil, con «Mostrando N de M» y «Quitar filtros»; **«Quién trabaja»**: cada
   uno con su horario, el trabajo frente a la jornada (en rojo si se pasa), la falta y quién le cubre, a quién cubre y las horas extra con su
