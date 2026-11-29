@@ -11,6 +11,44 @@ import {
   type Contador, type DatosAceites, type Grupo,
 } from './aceites';
 import { FichaArticulo } from './Stock';
+import { supabase } from '../nucleo/supabase';
+
+/** La foto, en JPEG de 1280 px como mucho (lo que se manda a la IA). */
+function aJpeg(f: File): Promise<string> {
+  return new Promise((ok, mal) => {
+    const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+      cv.getContext('2d')!.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); ok(cv.toDataURL('image/jpeg', 0.8)); };
+    im.onerror = () => { URL.revokeObjectURL(u); mal(new Error('No se ha podido abrir la foto')); };
+    im.src = u;
+  });
+}
+type Leido = { valor?: number | null; error?: string; fuera?: boolean; seguro?: boolean; dudosas?: number };
+/** Botón 📷: lee el contador con una foto (función «almacen-contador»); el número se pone en la casilla para comprobarlo. */
+function FotoContador({ k, prev, alLeer }: { k: Contador; prev: number | null; alLeer: (v: number) => void }) {
+  const [leyendo, setLeyendo] = useState(false);
+  async function foto(f: File | undefined) {
+    if (!f) return;
+    setLeyendo(true);
+    try {
+      const image = await aJpeg(f);
+      const mock = (window as unknown as { __CONT_MOCK?: (c: string) => Leido }).__CONT_MOCK;
+      let r: Leido;
+      if (mock) r = mock(k.id);
+      else { const { data, error } = await supabase.functions.invoke('almacen-contador', { body: { contador: k.id, image } }); if (error) throw new Error(error.message); r = data as Leido; }
+      if (r?.error) throw new Error(r.error);
+      const v = r?.valor ?? null;
+      if (v == null) aviso('No se ha podido leer el número: haz otra foto más cerca o escríbelo a mano');
+      else if (r.fuera || (prev != null && (v < prev - 1 || v > prev + Math.max(prev * 0.05, 3000)))) aviso(`La foto se lee como ${fmt(v)}, que no cuadra con la última lectura (${fmt(prev ?? 0)}). Haz otra foto más de frente o escríbelo a mano.`);
+      else { alLeer(v); aviso(`Leído ${fmt(v)}${r.seguro === false || r.dudosas ? ' · alguna cifra no estaba clara' : ''}: compruébalo antes de guardar`); }
+    } catch (e) { aviso(`No se ha podido leer la foto: ${(e as Error).message}`); }
+    setLeyendo(false);
+  }
+  return (
+    <label className={`boton sec foto-cont${leyendo ? ' desactivado' : ''}`} title="Leer el contador con una foto">{leyendo ? '…' : '📷'}
+      <input type="file" accept="image/*" capture="environment" hidden disabled={leyendo} aria-label={`Foto del contador ${k.nombre}`} onChange={(e) => { foto(e.target.files?.[0]); e.target.value = ''; }} /></label>
+  );
+}
 
 const CHAPA = { bad: 'chapa mal', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' } as const;
 const n1 = (x: number) => fmt(Math.round(x * 10) / 10);
@@ -112,6 +150,8 @@ export function Aceites({ c, recargar }: { c: Catalogo; recargar: () => void }) 
                 <td className="num">{t ? (t.dif < 0 ? '¿?' : `${n1(t.dif)} ${k.unidad}${t.dias > 1 ? ` (${t.dias} d)` : ''}`) : '—'}</td>
                 <td className="num">{mes ? `${n1(mes)} ${k.unidad}` : '—'}</td></tr>);
           }))}</tbody></table></div>))}
+      {vivos(D).filter((k) => k.dias === 'todos').map((k) => plegable(`todos-${k.id}`, `Contador ${k.nombre === 'Agua' ? 'del agua' : k.nombre}`, () => (
+        <AguaVista D={D} k={k} alCorregir={apunta ? (f) => setVentana({ que: 'lecturas', sitio: k.centro_id ?? k.id, fecha: f }) : undefined} />)))}
       {S.length > 0 && plegable('dias', 'Consumo por día y por mes', () => <PorDia c={c} D={D} />)}
       {gruposGrg(D).length > 0 && plegable('cotejo', 'Cotejo con los GRG', () => <Cotejo c={c} D={D} />)}
       {conf.deposito && plegable('deposito', 'Glicol · depósito', () => <DepositoVista D={D} grupo={conf.deposito!} alApuntar={apunta ? () => setVentana({ que: 'deposito' }) : undefined} />)}
@@ -219,7 +259,8 @@ function FormLecturas({ c, D, sitio0, fecha0, alCerrar, alGuardar }: { c: Catalo
         const a = ant(k), x = lee(v[k.id] ?? ''), d = a && x != null ? Math.round((x - a.valor) * 100) / 100 : null, t = x != null ? avisoLectura(D, k, fecha, x) : null;
         return (
           <label key={k.id} className="campo"><span>{k.nombre}{a ? ` · antes ${fmt(a.valor)} (${fCorta(a.fecha)})` : ' · primera lectura'}</span>
-            <input inputMode="decimal" autoComplete="off" value={v[k.id] ?? ''} placeholder={a ? fmt(a.valor) : 'lectura'} onChange={(e) => { setV((o) => ({ ...o, [k.id]: e.target.value })); setAvisado(null); }} />
+            <span className="fila-boton"><input inputMode="decimal" autoComplete="off" value={v[k.id] ?? ''} placeholder={a ? fmt(a.valor) : 'lectura'} onChange={(e) => { setV((o) => ({ ...o, [k.id]: e.target.value })); setAvisado(null); }} />
+              {k.pista && <FotoContador k={k} prev={a?.valor ?? null} alLeer={(x) => { setV((o) => ({ ...o, [k.id]: String(x).replace('.', ',') })); setAvisado(null); }} />}</span>
             {d != null && <small className={t ? 'error' : 'suave'}>{t ?? `= ${n1(d)} ${k.unidad}`}</small>}</label>);
       })}
       {enGrg && G.length > 0 && <div className="recuento-eje">
@@ -371,4 +412,28 @@ function Reinicio({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: DatosAceites;
       <label className="campo"><span>Hasta el día (incluido)</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
     </Ventana>
   );
+}
+
+/** Un contador que se lee todos los días (el agua): cifras y cada lectura, con las que no cuadran. */
+function AguaVista({ D, k, alCorregir }: { D: DatosAceites; k: Contador; alCorregir?: (f: string) => void }) {
+  const h = hoy(), T = tramos(D, k), ok = T.filter((t) => t.dif >= 0), L = lecturasDe(D, k), u = L[L.length - 1], t = T[T.length - 1];
+  const mes = h.slice(0, 7), ant = sumarDias(`${mes}-01`, -1).slice(0, 7), enMes = (m: string) => ok.filter((x) => x.f.startsWith(m)).reduce((s, x) => s + x.dif, 0);
+  const u30 = ok.filter((x) => x.f >= sumarDias(h, -30)), dd = u30.reduce((s, x) => s + x.dias, 0);
+  const dos = (x: number) => fmt(Math.round(x * 100) / 100);
+  return (<>
+    <dl className="cifras-ficha">
+      <div><dt>Última lectura</dt><dd>{u ? `${fmt(u.valor)} ${k.unidad}` : '—'}</dd></div>
+      <div><dt>Último consumo</dt><dd>{t ? (t.dif < 0 ? '¿?' : `${dos(t.dif)} ${k.unidad}${t.dias > 1 ? ` (${t.dias} d)` : ''}`) : '—'}</dd></div>
+      <div><dt>Este mes</dt><dd>{dos(enMes(mes))} {k.unidad}</dd></div>
+      <div><dt>El mes pasado</dt><dd>{dos(enMes(ant))} {k.unidad}</dd></div>
+      <div><dt>Al día (30 días)</dt><dd>{dd ? `${dos(u30.reduce((s, x) => s + x.dif, 0) / dd)} ${k.unidad}` : '—'}</dd></div>
+    </dl>
+    {T.length ? <div className="tabla-scroll"><table className="tabla-inventario" aria-label={`Lecturas de ${k.nombre}`}><thead><tr><th>Fecha</th><th className="num">Marca</th><th className="num">Gastado</th><th className="num">Días</th><th className="num">Al día</th><th>Cómo está</th></tr></thead>
+      <tbody>{[...T].reverse().slice(0, 60).map((x) => (
+        <tr key={x.f} className={alCorregir ? 'fila-link' : undefined} onClick={alCorregir ? () => alCorregir(x.f) : undefined}>
+          <td>{fCorta(x.f)}</td><td className="num">{fmt(x.l.valor)}</td><td className="num">{dos(x.dif)}</td><td className="num">{x.dias}</td><td className="num">{x.dif < 0 ? '—' : dos(x.lpd)}</td>
+          <td>{x.raro === 'baja' ? <span className="chapa mal">marca menos</span> : x.raro ? <span className="chapa mal">mucho más</span> : 'bien'}</td></tr>))}</tbody></table></div>
+      : <p className="nota">Todavía no hay dos lecturas seguidas para calcular el consumo.</p>}
+    <p className="nota">El contador marca el total que ha pasado, como el cuentakilómetros de un coche (1 m³ son 1000 litros). «Marca menos» casi siempre es un número mal apuntado: tócalo y corrígelo. «Mucho más» puede ser una fuga o un llenado.</p>
+  </>);
 }

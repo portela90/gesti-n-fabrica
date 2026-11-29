@@ -46,11 +46,15 @@ insert into almacen.depositos (empresa_id, grupo, fecha, tipo, kg, densidad, lit
 select pruebas.ok((select count(*) = 1 from almacen.grg_niveles) and (select count(*) = 1 from almacen.depositos), 'cambio de GRG y recarga de glicol');
 select pruebas.falla($q$insert into almacen.depositos (empresa_id, grupo, tipo) values ('b4b4b4b4-0000-0000-0000-000000000001', 'gli', 'nivel')$q$, 'un nivel sin nivel, no');
 
+update almacen.contadores set pista = 'Contador mecánico: lee la fila de abajo';
+select pruebas.ok((select almacen.contador_para_foto('b4b4b4b4-0000-0000-0000-0000000000f1') = '{"pista": "Contador mecánico: lee la fila de abajo", "unidad": "l", "nombre": "Engrase 220", "prev": 39095}'::jsonb),
+  'para leerlo con foto: su pista y la última lectura');
 select almacen.guardar_ajuste('b4b4b4b4-0000-0000-0000-000000000001', 'aceites', '{"grupos": [], "deposito": "gli"}');
 select pruebas.ok((select count(*) = 1 from nucleo.ajustes where clave = 'aceites'), 'el encargado guarda el ajuste de aceites');
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000b4c1', true);
 select pruebas.ok((select count(*) = 2 from almacen.lecturas), 'solo lectura ve las lecturas');
 select pruebas.falla($q$insert into almacen.lecturas (empresa_id, contador_id, fecha, valor) values ('b4b4b4b4-0000-0000-0000-000000000001', 'b4b4b4b4-0000-0000-0000-0000000000f1', '2026-11-05', 39120)$q$, 'pero no apunta');
+select pruebas.falla($q$select almacen.contador_para_foto('b4b4b4b4-0000-0000-0000-0000000000f1')$q$, 'ni lo lee con foto');
 update almacen.contadores set densidad = 1;
 select pruebas.ok((select densidad = 0.89 from almacen.contadores), 'ni cambia los contadores');
 rollback;

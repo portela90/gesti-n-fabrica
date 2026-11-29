@@ -363,7 +363,8 @@ function AjustesAceites({ c, recargar }: { c: Catalogo; recargar: () => void }) 
     const k = edita!;
     if (!k.nombre?.trim()) return aviso('Pon el nombre del contador');
     const fila = { nombre: k.nombre.trim(), centro_id: k.centro_id || null, grupo: k.grupo?.trim() || null, articulo_id: k.articulo_id || null, unidad: k.unidad?.trim() || 'l',
-      densidad: k.densidad ? Number(String(k.densidad).replace(',', '.')) : null, capacidad: k.capacidad ? Number(k.capacidad) : null, dias: k.dias ?? 'laborables', orden: Number(k.orden) || 0 };
+      densidad: k.densidad ? Number(String(k.densidad).replace(',', '.')) : null, capacidad: k.capacidad ? Number(k.capacidad) : null, dias: k.dias ?? 'laborables', orden: Number(k.orden) || 0,
+      pista: k.pista?.trim() || null };
     const r = k.id ? await alm().from('contadores').update(fila).eq('id', k.id)
       : await alm().from('contadores').insert({ ...fila, empresa_id: empresa!.id, codigo: `${(fila.grupo ?? fila.nombre).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}` });
     if (r.error) return aviso(textoError(r.error.message));
@@ -402,6 +403,7 @@ function AjustesAceites({ c, recargar }: { c: Catalogo; recargar: () => void }) 
             <option value="laborables">Los días laborables</option><option value="todos">Todos los días</option></select></label>
           <label className="campo"><span>Orden</span><input inputMode="numeric" value={edita.orden ?? 0} onChange={(e) => setEdita({ ...edita, orden: Number(e.target.value) || 0 })} /></label>
         </div>
+        <label className="campo"><span>Para leerlo con una foto: cómo es y qué número leer (vacío = sin foto)</span><textarea rows={3} value={edita.pista ?? ''} placeholder="p. ej. Contador mecánico: lee solo la fila de abajo, la que pone TOTALE" onChange={(e) => setEdita({ ...edita, pista: e.target.value })} /></label>
         <div className="acciones-cal"><button type="button" className="boton peq" onClick={guardarContador}>Guardar contador</button><button type="button" className="boton sec peq" onClick={() => setEdita(null)}>Cancelar</button></div>
       </div>}
       <div className="fila-campos">

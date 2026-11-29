@@ -147,6 +147,8 @@ begin
   perform pruebas.ok((select count(*) = 11 from almacen.contadores where empresa_id = e), 'los 11 contadores (5 por nave y el agua)');
   perform pruebas.ok((select densidad = 0.9 and articulo_id is not null from almacen.contadores where codigo = 'n1-e220'), 'con la densidad y el aceite de los ajustes de la vieja');
   perform pruebas.ok((select contar_desde = '2026-11-03' from almacen.contadores where codigo = 'n1-pre'), 'y el «empezar de nuevo»');
+  perform pruebas.ok((select pista like '%Itron%' from almacen.contadores where codigo = 'agua') and (select pista like '%TOTALE%' from almacen.contadores where codigo = 'n2-i46'),
+                     'con la pista para leerlos con foto');
   perform pruebas.ok((select count(*) from almacen.lecturas where empresa_id = e) = 5, 'las lecturas, una por contador y día');
   perform pruebas.ok((select valor = 1234.5 from almacen.lecturas l join almacen.contadores k on k.id = l.contador_id where k.codigo = 'agua'), 'la del agua');
   perform pruebas.ok((select count(*) = 2 and count(*) filter (where arriba is null and abajo = 300) = 1 from almacen.grg_niveles where empresa_id = e), 'el cambio y el nivel de los GRG');

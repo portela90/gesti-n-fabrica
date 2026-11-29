@@ -595,6 +595,11 @@ begin
     contar_desde = excluded.contar_desde
     where (almacen.contadores.articulo_id, almacen.contadores.densidad, almacen.contadores.capacidad, almacen.contadores.contar_desde)
       is distinct from (excluded.articulo_id, excluded.densidad, excluded.capacidad, excluded.contar_desde);
+  -- la pista para leerlos con foto (la de la función de la vieja), solo si no tienen
+  update almacen.contadores k set pista = case when k.grupo = 'gli' then 'Es un contador digital con pantalla LCD de números de segmentos. Lee SOLO el número grande de la línea «TOTAL» (litros), incluido su decimal si tiene punto. Ignora la línea pequeña «RATE» y «L/MIN».'
+      when k.grupo = 'agua' then 'Es un contador de agua mecánico (Itron) que marca metros cúbicos (m³). Lee SOLO los números negros de la fila del contador, de izquierda a derecha. Ignora los números rojos o de las esferas pequeñas, y los números de serie o códigos de barras de las etiquetas.'
+      else 'Es un contador mecánico de aceite (marca Chierici Tito) con dos filas de números. Lee SOLO la fila pequeña de abajo, la que pone «TOTALE» (unas 6 cifras en rueditas). NO leas los números grandes de arriba («LITRI»). Si una ruedita está a medio girar entre dos cifras, pon la cifra menor (la que está saliendo por arriba), salvo entre 9 y 0, que es 9.' end
+   where k.empresa_id = v_emp and k.origen like 'colada-mapri:contador:%' and k.pista is null;
   -- lecturas (colección alm_cont: {f, nave, c: {e220, ter, pre, i46, gli | agua}})
   with q as (
     insert into almacen.lecturas (empresa_id, contador_id, fecha, valor, quien_texto, origen, creado)

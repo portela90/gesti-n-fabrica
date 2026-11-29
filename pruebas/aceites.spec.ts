@@ -31,8 +31,10 @@ const tablas = () => { n = 0; return ({
   'almacen.movimientos': [],
   'almacen.contadores': [k('k1', 'n1-e220', 'Engrase 220', N1, { grupo: 'e220', articulo_id: AC, densidad: 0.89, capacidad: 1000, orden: 1 }),
     k('k2', 'n1-ter', 'Térmico', N1, { orden: 2 }), k('k3', 'n2-e220', 'Engrase 220', N2, { grupo: 'e220', articulo_id: AC, densidad: 0.89, capacidad: 1000, orden: 11 }),
-    k('k4', 'n1-gli', 'Glicol', N1, { grupo: 'gli', densidad: 1.06, orden: 5 })],
-  'almacen.lecturas': [...dias.map((f, i) => lec('k1', f, 1000 + i * 10)), ...dias.map((f, i) => lec('k2', f, 5000 + i * 3)), ...dias.map((f, i) => lec('k4', f, 200 + i * 20))],
+    k('k4', 'n1-gli', 'Glicol', N1, { grupo: 'gli', densidad: 1.06, orden: 5, pista: 'Digital: lee la línea TOTAL' }),
+    k('k5', 'agua', 'Agua', null, { grupo: 'agua', unidad: 'm³', dias: 'todos', orden: 21, pista: 'Contador de agua' })],
+  'almacen.lecturas': [...dias.map((f, i) => lec('k1', f, 1000 + i * 10)), ...dias.map((f, i) => lec('k2', f, 5000 + i * 3)), ...dias.map((f, i) => lec('k4', f, 200 + i * 20)),
+    ...Array.from({ length: 8 }, (_, i) => lec('k5', antes(8 - i), 1234 + i * 2)).map((l, i) => (i === 7 ? { ...l, valor: 1230 } : l))],
   'almacen.grg_niveles': [], 'almacen.depositos': [{ id: 'd1', empresa_id: U, grupo: 'gli', fecha: dias[0], tipo: 'nivel', kg: null, densidad: null, litros: null, antes: null, despues: null, nivel: 300, albaran: null }],
 }); };
 const llamadas = (ll: { metodo: string; ruta: string; cuerpo: unknown }[], metodo: string, ruta: string) => ll.filter((l) => l.metodo === metodo && l.ruta.startsWith(ruta)).map((l) => l.cuerpo);
@@ -68,6 +70,7 @@ test('apuntar lecturas: avisa de una rara antes de guardar y, en la nave de los 
   await page.getByRole('button', { name: 'Apuntar lecturas' }).click();
   const v = page.getByRole('dialog', { name: 'Lectura de contadores' });
   const u = 1000 + (dias.length - 1) * 10;
+  await v.getByRole('group', { name: 'Dónde' }).getByRole('button', { name: 'Nave 1' }).click();
   await v.getByLabel(/^Engrase 220/).fill(String(u - 5));
   await expect(v.getByText(/Marca menos/)).toBeVisible();
   await v.getByRole('button', { name: 'Guardar' }).click();
@@ -78,7 +81,9 @@ test('apuntar lecturas: avisa de una rara antes de guardar y, en la nave de los 
   await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/lecturas').length).toBe(1);
   expect(llamadas(ll, 'POST', '/rest/v1/lecturas')[0]).toMatchObject({ contador_id: 'k1', fecha: hoy(), valor: u + 12 });
   // entre semana pasa sola a la Nave 2 (le falta la de hoy), donde están los GRG
-  if (finde) { await expect(v).toBeHidden(); await page.getByRole('button', { name: 'Apuntar lecturas' }).click(); await v.getByRole('group', { name: 'Dónde' }).getByRole('button', { name: 'Nave 2' }).click(); }
+  // entre semana sigue abierto con lo que falta; en fin de semana se cierra
+  if (finde) { await expect(v).toBeHidden(); await page.getByRole('button', { name: 'Apuntar lecturas' }).click(); }
+  await v.getByRole('group', { name: 'Dónde' }).getByRole('button', { name: 'Nave 2' }).click();
   await expect(v.getByRole('group', { name: 'Dónde' }).getByRole('button', { name: 'Nave 2' })).toHaveAttribute('aria-pressed', 'true');
   await v.getByRole('group', { name: 'GRG' }).getByRole('button', { name: 'Engrase 220' }).click();
   await v.getByRole('group', { name: 'GRG de Engrase 220' }).getByRole('button', { name: 'Se ha cambiado' }).click();
@@ -136,4 +141,29 @@ test('Aceites en el móvil más estrecho: nada se aplasta ni se sale', async ({ 
   expect(await desbordes(page), 'aceites').toEqual([]);
   await page.getByRole('button', { name: 'Apuntar lecturas' }).click();
   expect(await desbordes(page), 'lecturas').toEqual([]);
+});
+
+test('leer un contador con una foto: pone el número para comprobarlo; si no cuadra, no lo pone', async ({ page }) => {
+  const err = vigilar(page);
+  await page.addInitScript(() => { (window as unknown as { __CONT_MOCK: (c: string) => unknown }).__CONT_MOCK = (c: string) => (c === 'k4' ? { valor: 380.5, seguro: true } : { valor: 99999, fuera: true }); });
+  await abrir(page);
+  await page.getByRole('button', { name: 'Apuntar lecturas' }).click();
+  const v = page.getByRole('dialog', { name: 'Lectura de contadores' });
+  await v.getByRole('group', { name: 'Dónde' }).getByRole('button', { name: 'Nave 1' }).click();
+  await expect(v.getByLabel('Foto del contador Engrase 220')).toHaveCount(0);           // sin pista, sin foto
+  await v.getByLabel('Foto del contador Glicol').setInputFiles({ name: 'g.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await expect(v.getByLabel(/^Glicol/)).toHaveValue('380,5');
+  await v.getByRole('group', { name: 'Dónde' }).getByRole('button', { name: 'Agua' }).click();
+  await v.getByLabel('Foto del contador Agua').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await expect(page.getByText(/no cuadra con la última lectura/)).toBeVisible();
+  await expect(v.getByLabel(/^Agua/)).toHaveValue('');
+  expect(err).toEqual([]);
+});
+
+test('el agua: cifras y cada lectura, con la que marca menos', async ({ page }) => {
+  await abrir(page);
+  await page.getByText(/^Contador del agua/).click();
+  const t = page.getByRole('table', { name: 'Lecturas de Agua' });
+  await expect(t.getByText('marca menos')).toBeVisible();
+  await expect(page.getByText('Al día (30 días)')).toBeVisible();
 });

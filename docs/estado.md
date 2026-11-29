@@ -792,6 +792,14 @@ Decidido por Cristian (22/11):
   `grg_niveles`, `depositos`, ajuste `aceites`); copia ampliada (los 11 contadores de la vieja —5 por nave y el agua— con su aceite,
   densidad y «empezar de nuevo», lecturas, GRG, depósito y el grupo de cada consumible). Pruebas: BD 84 (60) y 93 (11); `aceites.spec.ts` (6).
 
+- **Trozo 3b AGUA Y FOTO hecho (29/11); 0048 y función SIN APLICAR NI INSTALAR (esperan el «sí»):** decidido por Cristian: **función nueva**
+  `almacen-contador` (copia de «leer-contador» de la vieja con los permisos de la nueva; usa los secretos CF_ACCOUNT_ID y CF_AI_TOKEN que ya
+  hay en colada-mapri; si lo leído no cuadra con la última lectura prueba otro modelo). Botón 📷 junto a cada contador que tenga **pista**
+  (`almacen.contadores.pista`, en Ajustes: cómo es y qué número leer; la copia pone las de la vieja): el número se pone en la casilla para
+  comprobarlo; si no cuadra, no se pone y avisa. Plegado **Contador del agua** (última lectura, último consumo, este mes, mes pasado, al día
+  en 30 días y cada lectura con «marca menos / mucho más», tocar para corregir). El aviso de «falta la lectura de hoy», solo entre semana
+  (como la vieja). Migración **0048** (`contadores.pista`, `almacen.contador_para_foto`). Pruebas: BD 93 (13), 84 (61); `aceites.spec.ts` (8).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

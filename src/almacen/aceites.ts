@@ -5,7 +5,7 @@ import { alm, todas, type Catalogo, type Mov } from './datos';
 import { laborables } from './ejes';
 
 export interface Contador { id: string; codigo: string; nombre: string; centro_id: string | null; grupo: string | null; articulo_id: string | null; unidad: string;
-  densidad: number | null; capacidad: number | null; dias: 'laborables' | 'todos'; contar_desde: string | null; orden: number; baja: string | null }
+  densidad: number | null; capacidad: number | null; dias: 'laborables' | 'todos'; contar_desde: string | null; orden: number; baja: string | null; pista?: string | null }
 export interface Lectura { id: string; contador_id: string; fecha: string; valor: number; persona_id: string | null; quien_texto: string | null; creado: string }
 export interface GrgNivel { id: string; grupo: string; fecha: string; abajo: number; arriba: number | null }
 export interface Deposito { id: string; grupo: string; fecha: string; tipo: 'recarga' | 'nivel'; kg: number | null; densidad: number | null; litros: number | null;
@@ -86,9 +86,10 @@ export function sitios(D: DatosAceites, c: Catalogo) {
   });
   return [...S.values()];
 }
-/** Sitios a los que les falta la lectura de hoy (los de laborables, solo entre semana). */
+/** Sitios a los que les falta la lectura de hoy (solo entre semana). */
 export function faltaHoy(D: DatosAceites, c: Catalogo, h: string) {
-  return sitios(D, c).filter((s) => s.contadores.some((k) => (k.dias === 'todos' || !finde(h)) && lecturasDe(D, k).length && !lecturasDe(D, k).some((l) => l.fecha === h)));
+  if (finde(h)) return [];   // como la vieja: entre semana (el agua también, aunque su consumo cuente todos los días)
+  return sitios(D, c).filter((s) => s.contadores.some((k) => lecturasDe(D, k).length && !lecturasDe(D, k).some((l) => l.fecha === h)));
 }
 export const litrosMes = (D: DatosAceites, k: Contador, mes: string) => tramos(D, k).filter((t) => t.f.startsWith(mes) && t.dif > 0).reduce((s, t) => s + t.dif, 0);
 /** Litros que marcan unos contadores entre dos fechas (repartiendo cada tramo por días). cub = hay lecturas desde el principio. */
