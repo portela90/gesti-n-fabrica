@@ -49,7 +49,13 @@ export interface DatosColadas {
   aprob: { desde?: string; ajuste_kg?: number };
   /** Precios del aluminio (€/t) por mes, proveedor (null = general) y aleación; nº de pedido por mes y proveedor; los proveedores de aluminio. */
   precios: { mes: string; prov: string | null; mat: string; eur: number }[]; pedidos: { mes: string; prov: string; numero: string }[]; provAlu: string[];
+  /** El plan: camiones contratados, camiones del calendario, consumo previsto forzado, nave de cada proveedor, colores y reglas de descarga. */
+  planCam: PlanCam[]; planEnt: PlanEnt[]; planConsumo: Record<string, Record<string, number>>; naveProv: Record<string, string>; colorProv: Record<string, string>;
+  descargas: { max?: Record<string, number>; sin?: number[] };
 }
+export interface PlanCam { id: string; mes: string; p: string; m: string; n: number; orden: number }
+/** Un camión del calendario, con la forma de la vieja: k = «nave|aleación» o '' (por decidir); o = C (camión) o B (del externo). */
+export interface PlanEnt { id: string; f: string; k: string; fa: number; o: 'C' | 'B'; p: string | null; extra: boolean; auto: boolean; rec: null | { f: string; l: string | null; k: string | null; parte: boolean } }
 /** Un recuento físico (cfg.recuentos de la vieja): n contadas de las que había (de) y los ajustes (dif). */
 export interface RecFis { f: string; nave: string; donde: 'nave' | 'externo'; n: number; de: number; dif: number }
 
@@ -87,7 +93,7 @@ async function todas<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown
 export async function cargarColadas(emp: string): Promise<DatosColadas> {
   // precios y pedidos: si todavía no están en la base de datos (o no se pueden ver), sin ellos
   const suave = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
-  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf, pc, pd] = await Promise.all([
+  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf, pc, pd, plc, ple] = await Promise.all([
     col().from('aleaciones').select('*').eq('empresa_id', emp).order('orden').order('codigo'),
     nucleo().from('centros').select('id, nombre, orden').eq('empresa_id', emp).is('baja', null).order('orden').order('nombre'),
     nucleo().from('turnos').select('id, nombre, orden, inicio, fin').eq('empresa_id', emp).is('baja', null).order('orden'),
@@ -108,6 +114,9 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     todas<{ fecha: string; centro_id: string; externo: boolean; contadas: number; de: number; ajustes: number }>((a, b) => col().from('recuentos_fisicos').select('*').eq('empresa_id', emp).range(a, b)),
     suave(todas<{ mes: string; proveedor_id: string | null; aleacion_id: string; eur_t: number }>((a, b) => col().from('precios').select('mes, proveedor_id, aleacion_id, eur_t').eq('empresa_id', emp).range(a, b))),
     suave(todas<{ mes: string; proveedor_id: string; numero: string }>((a, b) => col().from('pedidos').select('mes, proveedor_id, numero').eq('empresa_id', emp).range(a, b))),
+    suave(todas<{ id: string; mes: string; proveedor_id: string; aleacion_id: string; camiones: number; orden: number }>((a, b) => col().from('plan_camiones').select('*').eq('empresa_id', emp).range(a, b))),
+    suave(todas<{ id: string; fecha: string; centro_id: string | null; aleacion_id: string | null; fardos: number; tipo: 'C' | 'B'; proveedor_id: string | null; extra: boolean; auto: boolean;
+      rec_fecha: string | null; rec_colada: string | null; rec_centro: string | null; rec_aleacion: string | null; rec_parte: boolean }>((a, b) => col().from('plan_entradas').select('*').eq('empresa_id', emp).range(a, b))),
   ]);
   for (const r of [al, nv, tu, pr, mc, aj, ac, hn]) if (r.error) throw new Error(r.error.message);
   const proveedores = (pr.data ?? []) as Proveedor[];
@@ -153,6 +162,14 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     // los proveedores de aluminio: los del ajuste o, si no está, los que tienen alguna colada
     provAlu: Array.isArray(ajustes.get('proveedores')) ? (ajustes.get('proveedores') as string[])
       : [...new Set(co.map((c) => c.proveedor_id).filter(Boolean) as string[])],
+    planCam: plc.map((x) => ({ id: x.id, mes: x.mes, p: x.proveedor_id, m: x.aleacion_id, n: x.camiones, orden: x.orden })).sort((a, b) => a.orden - b.orden),
+    planEnt: ple.map((x) => ({ id: x.id, f: x.fecha, k: x.centro_id && x.aleacion_id ? key(x.centro_id, x.aleacion_id) : '', fa: x.fardos, o: x.tipo, p: x.proveedor_id, extra: x.extra, auto: x.auto,
+      rec: x.rec_fecha ? { f: x.rec_fecha, l: x.rec_colada, k: x.rec_centro && x.rec_aleacion ? key(x.rec_centro, x.rec_aleacion) : null, parte: x.rec_parte } : null }))
+      .sort((a, b) => a.f.localeCompare(b.f) || a.id.localeCompare(b.id)),
+    planConsumo: (ajustes.get('plan_consumo') ?? {}) as Record<string, Record<string, number>>,
+    naveProv: (ajustes.get('nave_proveedor') ?? {}) as Record<string, string>,
+    colorProv: (ajustes.get('color_proveedor') ?? {}) as Record<string, string>,
+    descargas: (ajustes.get('descargas') ?? {}) as DatosColadas['descargas'],
   };
 }
 

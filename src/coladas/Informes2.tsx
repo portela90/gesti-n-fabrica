@@ -1,17 +1,18 @@
 // Coladas → Informes, tanda 4b, como la vieja: Registro de cambios (06e), Informe del año (06f), Por aprobar (06i), Repaso de la semana
 // (06b vRepaso, con «¿por qué no cuadraba?» de cada ajuste) y Aluminio por mes (06 cardGraficos).
 // Diferencias con la vieja: aprueban quienes tienen el permiso «coladas.aprobacion.dar» (en la vieja, una lista de personas); el aviso al
-// móvil de lo que hay por aprobar y los camiones del Plan en el repaso llegan más adelante; el Excel del año va sin precios (trozo 5).
+// móvil de lo que hay por aprobar llega más adelante.
 import { useEffect, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { bajarArchivo, cab, libro, neg, type Celda } from '../componentes/informes';
-import { col, colorAl, dmy, dmyA, dondeEn, fmt, hoy, key, kgAp, lineas, mesDe, nombreAl, nombreNave, nomLote, nomMes, saldos, sumarDias, type DatosColadas, type Lote, type Mov } from './datos';
+import { col, colorAl, dmy, dmyA, dondeEn, fmt, hoy, key, kgAp, lineas, mesDe, nombreAl, nombreNave, nomLote, nomMes, saldos, sumarDias, type DatosColadas, type Lote, type Mov, type PlanEnt } from './datos';
 import { coladasConResto, diaSem, huecos } from './dia';
 import { AJ_MOT, difBascula, informeMes, Mayus, nomLinea, tipoTxt } from './informe';
 import { pedidoDe, valoracion } from './precio';
 import { DlgPend, pendientesEt } from './Recuento';
 import { EditarApunte } from './Ficha';
+import { YaMetido } from './Plan';
 
 const PILL = { ok: 'chapa firmado', bad: 'chapa sin-cuadrar', warn: 'chapa pendiente', na: 'chapa sin' } as const;
 const hora = (t: string) => { const d = new Date(t); return `${dmy(d.toLocaleDateString('sv-SE'))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -222,6 +223,7 @@ export function Repaso({ D, recargar }: { D: DatosColadas; recargar: () => void 
   const [mot, setMot] = useState<Mov | null>(null);
   const [pend, setPend] = useState<Mov | null>(null);
   const [apunte, setApunte] = useState<Mov | null>(null);
+  const [ya, setYa] = useState<PlanEnt | null>(null);
   const h = hoy(), d1 = sumarDias(lunesDe(h), -7 * sem), d7 = sumarDias(d1, 6), dn = d7 < h ? d7 : h;
   type It = { ok: boolean; t: string; det?: string | null; chips?: { t: string; fn: () => void }[] };
   const it: It[] = [];
@@ -237,6 +239,15 @@ export function Repaso({ D, recargar }: { D: DatosColadas; recargar: () => void 
   it.push({ ok: !PB.length, t: PB.length ? `${PB.length}${PB.length === 1 ? ' entrada pendiente de pesar' : ' entradas pendientes de pesar'}` : 'Todas las entradas tienen su peso de báscula (o no se pesan)',
     det: PB.length ? 'Pon el peso de la báscula de la fábrica para que el cierre compare con el albarán.' : null,
     chips: PB.map((r) => ({ t: `${nomLote(D, r.d)} · ${dmy(r.f)} · ${fmt(r.kg)} kg`, fn: () => { location.hash = '#/m/coladas/entrada'; } })) });
+  // camiones del plan unidos a una entrada que no es suya (otra nave o aleación) o dos camiones con la misma entrada
+  { const usa: Record<string, PlanEnt[]> = {}; D.planEnt.forEach((x) => { if (x.rec?.l) (usa[x.rec.l] ??= []).push(x); });
+    const mal: { x: PlanEnt; mot: string }[] = [];
+    Object.values(usa).forEach((L) => L.forEach((x, i) => { const l = D.lotes.find((z) => z.id === x.rec!.l);
+      const mot = !l ? 'su entrada ya no existe' : x.k && x.k !== key(l.nave, l.material) ? `está unido a ${l.nombre || '?'} de ${nomLinea(D, { nave: l.nave, mat: l.material })}` : L.length > 1 && i > 0 ? `la entrada ${l.nombre || '?'} también está unida a otro camión` : null;
+      if (mot) mal.push({ x, mot }); }));
+    it.push({ ok: !mal.length, t: mal.length ? `${mal.length}${mal.length === 1 ? ' camión unido a una entrada que no es suya' : ' camiones unidos a una entrada que no es suya'}` : 'Cada camión recibido está unido a su entrada',
+      det: mal.length ? 'Toca uno y elige con qué entrada llegó de verdad («Ya está metido»).' : null,
+      chips: mal.map(({ x, mot }) => ({ t: `${dmy(x.f)} · ${x.k ? nomLinea(D, { nave: x.k.split('|')[0], mat: x.k.split('|')[1] }) : '?'}: ${mot}`, fn: () => setYa(x) })) }); }
   const PV = pendientesEt(D).filter((r) => r.f < sumarDias(h, -7));
   it.push({ ok: !PV.length, t: PV.length ? `${PV.length}${PV.length === 1 ? ' fardo pendiente de etiqueta' : ' fardos pendientes de etiqueta'} desde hace más de una semana` : 'Ningún fardo lleva más de una semana sin etiqueta',
     det: PV.length ? 'Mira si ya han pegado la etiqueta en la hoja de ese relevo o si se ha perdido, y ciérralo.' : null,
@@ -270,6 +281,7 @@ export function Repaso({ D, recargar }: { D: DatosColadas; recargar: () => void 
       {mot && <MotivoAjuste D={D} r={mot} alCerrar={() => setMot(null)} recargar={recargar} />}
       {pend && <DlgPend D={D} r={pend} alCerrar={() => setPend(null)} recargar={recargar} />}
       {apunte && <EditarApunte D={D} r={apunte} alCerrar={() => setApunte(null)} alGuardar={() => { setApunte(null); recargar(); }} />}
+      {ya && <YaMetido D={D} x={ya} alCerrar={() => setYa(null)} recargar={recargar} />}
     </section>
   );
 }

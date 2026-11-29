@@ -36,7 +36,7 @@ const tablas = () => {
     ],
     'coladas.meses_cerrados': [], 'coladas.maquinas_eventos': [] as Record<string, unknown>[], 'coladas.paros': [] as Record<string, unknown>[],
     'coladas.recuentos': [] as Record<string, unknown>[], 'coladas.horneros': [] as Record<string, unknown>[], 'coladas.horneros_semana': [] as Record<string, unknown>[],
-    'coladas.horneros_dia': [] as Record<string, unknown>[], 'coladas.recuentos_fisicos': [] as Record<string, unknown>[], 'coladas.precios': [] as Record<string, unknown>[], 'coladas.pedidos': [] as Record<string, unknown>[],
+    'coladas.horneros_dia': [] as Record<string, unknown>[], 'coladas.recuentos_fisicos': [] as Record<string, unknown>[], 'coladas.precios': [] as Record<string, unknown>[], 'coladas.plan_camiones': [] as Record<string, unknown>[], 'coladas.plan_entradas': [] as Record<string, unknown>[], 'coladas.pedidos': [] as Record<string, unknown>[],
   };
 };
 const RPC = { guardar_ajuste: () => null, horneros_lista: () => [], registrar_entrada: () => 'NUEVA', completar_entrada: () => null, poner_bascula: () => null, subir_externo: () => 'L2' };

@@ -2,13 +2,16 @@
 // ponerBascula, granCard «E»): registrar un camión (una colada nueva y su entrada), con o sin albarán (con kilos estimados por los kg por
 // fardo medios), con o sin peso de báscula, con foto del albarán; completar las que entraron sin albarán y poner el peso de báscula
 // después; y la granalla de cobre que llega.
-// Lo que llega más adelante: los camiones previstos del Plan (trozo 5b), el aviso de la nave en la que
+// Con el Plan: los camiones previstos (al registrar, el camión queda recibido). Lo que llega más adelante: el aviso de la nave en la que
 // descarga cada proveedor (trozo 6) y leer el albarán de la foto con la IA gratis (como en el Almacén).
 import { useEffect, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
-import { aFila, candado, col, dmy, fmt, granallaKg, hoy, mesDe, nombreAl, nombreNave, nomMes, numES, type DatosColadas, type Lote, type Mov } from './datos';
+import { aFila, candado, col, dmy, fmt, granallaKg, hoy, key, mesDe, nombreAl, nombreNave, nomMes, numES, sumarDias, type DatosColadas, type Lote, type Mov, type PlanEnt } from './datos';
 import { mediaCamion } from './dia';
+import { pendientesPlan } from './plan';
+import { YaMetido } from './Plan';
+import { nomLinea } from './informe';
 import { eur, eurKg, precioDe, provsAlu } from './precio';
 import { subirFoto, urlFoto } from './fotos';
 import { AjustarGranalla } from './Stock';
@@ -17,7 +20,7 @@ const GRANALLA = '#D08A57';
 /** Lo que se manda desde el recuento diario («Ha llegado un camión»): la entrada ya rellena y, al guardar, se vuelve allí. */
 export const IR_ENTRADA = 'coladas.entrada.ir';
 interface Borr { prov: string; alb: string; colada: string; nave: string; mat: string; donde: 'nave' | 'externo'; kg: string; kb: string; fardos: string; fecha: string;
-  noPesa: boolean; sinAlb: boolean; obs: string; volver?: string }
+  noPesa: boolean; sinAlb: boolean; obs: string; volver?: string; plan?: string }
 const errTxt = (m: string) => (/MES_CERRADO/.test(m) ? m.replace(/^.*MES_CERRADO: /, '') : 'No se pudo guardar');
 export function difBasTxt(kb: number, kg: number) {
   if (!(kb > 0) || !(kg > 0)) return { t: '', mal: false };
@@ -63,16 +66,30 @@ export function Entrada({ D, recargar }: { D: DatosColadas; recargar: () => void
     try {
       if (foto) { setYendo('Subiendo la foto…'); try { ft = await subirFoto(D.emp, foto); } catch { aviso('La foto no se pudo subir; guardo la entrada sin ella'); } }
       setYendo('Guardando…');
-      const { error } = await col().rpc('registrar_entrada', { p_empresa: D.emp, p: {
+      const { data: colId, error } = await col().rpc('registrar_entrada', { p_empresa: D.emp, p: {
         nombre: d.colada.trim(), aleacion_id: d.mat, centro_id: d.nave, externo: d.donde === 'externo', proveedor_id: d.prov || null, albaran: d.alb.trim(), fecha: d.fecha,
         kg, fardos: nf, kg_bascula: numES(d.kb) > 0 ? numES(d.kb) : null, no_pesa: d.noPesa, sin_albaran: d.sinAlb, kg_estimado: !!est, obs: d.obs.trim(), foto: ft } });
       if (error) { aviso(errTxt(error.message)); setYendo(''); return; }
-      aviso(`Entrada registrada${d.sinAlb ? ' sin albarán' : ''}${ft ? ' con foto' : ''}: ${fmt(kg)} kg${est ? ' estimados' : ''}`);
+      let msg = `Entrada registrada${d.sinAlb ? ' sin albarán' : ''}${ft ? ' con foto' : ''}: ${fmt(kg)} kg${est ? ' estimados' : ''}`;
+      // el camión del plan queda recibido: el elegido o, si no, el previsto de esa nave y aleación más cercano (±4 días)
+      const k = key(d.nave, d.mat), dist = (f: string) => Math.abs((new Date(f).getTime() - new Date(d.fecha).getTime()) / 864e5);
+      const cam = d.plan ? D.planEnt.find((x) => x.id === d.plan) : pendientesPlan(D).filter((x) => (x.k === k || !x.k) && dist(x.f) <= 4).sort((a, b) => (a.k === k ? 0 : 1) - (b.k === k ? 0 : 1) || dist(a.f) - dist(b.f))[0];
+      if (cam && colId) {
+        const { error: e2 } = await col().rpc('marcar_plan', { p_empresa: D.emp, p_entrada: cam.id, p_rec: { colada: colId, fecha: d.fecha, centro: d.nave, aleacion: d.mat } });
+        msg = e2 ? 'Entrada registrada, pero no se pudo marcar el camión del plan' : d.plan ? 'Entrada registrada y camión del plan marcado como recibido' : `${msg} · camión previsto del ${dmy(cam.f)} marcado como recibido`;
+      }
+      aviso(msg);
       if (d.volver === 'rdiario') { volverRD(); recargar(); return; }
-      setD({ ...d, alb: '', colada: '', kg: '', kb: '', fardos: '', obs: '', noPesa: false, sinAlb: false }); setFoto(null); recargar();
+      setD({ ...d, alb: '', colada: '', kg: '', kb: '', fardos: '', obs: '', noPesa: false, sinAlb: false, plan: undefined }); setFoto(null); recargar();
     } catch { aviso('No se pudo guardar'); }
     setYendo('');
   }
+  const nomK = (k: string) => { const [n, m] = k.split('|'); return nomLinea(D, { nave: n, mat: m }); };
+  const planSel = d.plan ? D.planEnt.find((x) => x.id === d.plan && !x.rec) : undefined;
+  const previstos = pendientesPlan(D).filter((x) => x.f <= sumarDias(hoy(), 2));
+  const [ya, setYa] = useState<PlanEnt | null>(null);
+  const elegirPlan = (x: PlanEnt) => { const [n, mt] = (x.k || '|').split('|'); const ps = [...new Set(D.planCam.filter((c) => c.mes === x.f.slice(0, 7) && (!mt || c.m === mt)).map((c) => c.p))];
+    setD({ ...d, fecha: hoy(), nave: n || d.nave, mat: mt || d.mat, donde: 'nave', fardos: String(x.fa), prov: x.p || (ps.length === 1 ? ps[0] : d.prov), plan: x.id }); };
   const volverRD = () => { try { sessionStorage.setItem('coladas.consumo.ir', 'rdiario'); } catch { /* sin almacenamiento */ } location.hash = '#/m/coladas/consumo'; };
   const sinAlb = D.movs.filter((r) => r.t === 'E' && r.sa && !r.h && entradaDe(D, r)).sort((a, b) => a.f.localeCompare(b.f));
   const pendB = D.movs.filter((r) => r.t === 'E' && r.extra?.pb && !r.h && !((r.kb ?? 0) > 0) && entradaDe(D, r)).sort((a, b) => a.f.localeCompare(b.f));
@@ -83,6 +100,13 @@ export function Entrada({ D, recargar }: { D: DatosColadas; recargar: () => void
     <>
       {d.volver === 'rdiario' && <p className="aviso-linea col-volver">Vienes del recuento diario: al registrar la entrada vuelves allí con la colada nueva para contarla.
         <button type="button" className="boton sec peq" onClick={volverRD}>Volver al recuento</button></p>}
+      {planSel ? <p className="aviso-linea col-volver"><span>Camión previsto del {dmy(planSel.f)}{planSel.k ? ` para ${nomK(planSel.k)}` : ''} ({fmt(planSel.fa)} f). {d.nave && d.mat && planSel.k && key(d.nave, d.mat) !== planSel.k ? `Lo estás metiendo en ${nomK(key(d.nave, d.mat))}: quedará como desviado. ` : 'Si hay que meterlo en otra nave, cámbiala abajo. '}Al registrar quedará marcado como recibido en el Plan.</span>
+        <span className="botones-eleccion"><button type="button" className="boton sec peq" onClick={() => setYa(planSel)}>Ya está metido</button><button type="button" className="boton sec peq" onClick={() => pon({ plan: undefined })}>No es ese</button></span></p>
+        : previstos.length > 0 && <section className="tarjeta-seccion" aria-label="Camiones previstos">
+          <div className="col-hd"><h3>Camiones previstos</h3><span className="nota" style={{ margin: 0 }}>toca el que ha llegado</span></div>
+          <div className="botones-eleccion">{previstos.map((x) => <button key={x.id} type="button" className={'boton sec peq' + (x.f < hoy() ? ' col-warn' : '')} onClick={() => elegirPlan(x)}>
+            {dmy(x.f)} · {x.k ? nomK(x.k) : 'por decidir'} · {fmt(x.fa)} f{x.f < hoy() ? ' · retrasado' : ''}</button>)}</div></section>}
+      {ya && <YaMetido D={D} x={ya} alCerrar={() => { setYa(null); pon({ plan: undefined }); }} recargar={recargar} />}
       {sinAlb.length > 0 && <section className="tarjeta-seccion" aria-label="Sin albarán">
         <div className="col-hd"><h3>Sin albarán ({sinAlb.length})</h3><span className="nota" style={{ margin: 0 }}>complétalas cuando llegue</span></div>
         {sinAlb.map((r) => { const l = entradaDe(D, r)!; return <div key={r.i} className="col-fila">

@@ -1025,6 +1025,20 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   La copia trae precios (prov → AlSi9, provAz → AlSi12, azul → general AlSi12), pedidos y la lista. Pruebas: BD 107 (52), 112 (12);
   `coladas-precios.spec.ts` (4). Falta la tanda 5b (plan del mes, camiones, calendario de camiones, días de trabajo, proyección, pedido propuesto).
 
+- **Tanda 5b hecha (29/11; 0070 SIN APLICAR, falta su «sí»):** pestaña **Plan**, como la vieja: el mes y mosaicos **Calendario de camiones** (cada día
+  los fardos que habrá de cada línea al empezar, en rojo o amarillo, y los camiones del color de su proveedor; tocar para mover de día, nave
+  o proveedor, arrastrar en el ordenador, tocar un hueco para añadir, «pincel» de proveedor, aviso de nave no permitida), **Días de trabajo**
+  (tocar un día cambia sus relevos), **Valor del stock**, **Camiones contratados** (con la nave en la que descarga cada proveedor), **Calendario
+  de entradas** (destino, por decidir, fardos, «Ha llegado», «Traído», «Traído en parte», retrasado, urgencia; **Completar plan
+  automáticamente** y **Rehacer desde mañana**), **Consumo previsto por día**, **Pedido para el mes siguiente** (y pasarlo a contratados) y la
+  **proyección** de cada línea (cuándo se acaba). En **Entrada**: los camiones previstos, el banner del camión elegido con «Ya está metido» y,
+  al registrar, el camión queda recibido (el elegido o el más cercano ±4 días). En el **recuento diario**, «Ha llegado un camión» enseña los
+  previstos. En el **repaso**, los camiones unidos a una entrada que no es suya. **Ajustes → Reglas del plan** (color y nave de cada proveedor,
+  cargas al día de cada aleación y días sin descarga). Tablas `plan_camiones` y `plan_entradas` (un camión recibido no se mueve;
+  `marcar_plan` lo marca quien apunta), permiso `coladas.plan.editar`, ajustes «plan_consumo», «nave_proveedor», «color_proveedor» y
+  «descargas». La copia trae el plan de cada mes, la nave de cada proveedor (GRUPAL ART solo en Nave 2), los colores y las reglas de la
+  vieja. Pruebas: BD 107 (61), 113 (17); `coladas-plan.spec.ts` (5). Con esto el trozo 5 está completo.
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

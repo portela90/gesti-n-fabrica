@@ -926,3 +926,39 @@ input.mal { border-color: #b91c1c; }
   .col-precios td[data-t]::before { content: attr(data-t); display: block; font-size: 12px; opacity: .7; font-weight: 400; }
   .col-precios .col-sin-movil { display: none; }
 }
+
+/* Coladas, tanda 5b: plan del mes */
+.col-cc { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.col-cc-h { font-size: 12px; text-align: center; font-weight: 600; opacity: .7; }
+.col-cc-d { min-width: 0; min-height: 70px; border: 1px solid var(--linea); border-radius: 6px; padding: 3px; background: var(--sup); display: flex; flex-direction: column; gap: 2px; }
+.col-cc-d.vacio { border: 0; background: none; } .col-cc-d.finde { background: color-mix(in srgb, var(--sup) 85%, #94a3b8); }
+.col-cc-d.libre { opacity: .7; } .col-cc-d.hoy { outline: 2px solid var(--acento); } .col-cc-d.pasado { opacity: .55; }
+.col-cc-dn { font-size: 11px; font-weight: 600; }
+.col-cc-l { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 11px; border-left: 3px solid var(--lc); padding-left: 3px; cursor: pointer; min-height: 18px; }
+.col-cc-n { opacity: .7; } .col-cc-v.neg { color: #b91c1c; } .col-cc-v.bajo { color: #b45309; }
+.col-cc-chip { border: 0; border-radius: 999px; padding: 1px 6px; font: inherit; font-size: 11px; font-weight: 700; color: #fff; background: var(--cc); cursor: pointer; }
+.col-cc-chip.rec { opacity: .55; } .col-cc-chip.b { color: #111; }
+.col-cc-provs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.col-cc-prov { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; border: 1px solid var(--linea); border-radius: 8px; padding: 4px 8px; background: var(--sup); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.col-cc-prov.on { outline: 2px solid var(--cc); }
+@media (max-width: 640px) {
+  .col-cc { grid-template-columns: 1fr; } .col-cc-h, .col-cc-d.vacio { display: none; }
+  .col-cc-d { min-height: 0; } .col-cc-d.libre:not(:has(.col-cc-l)) { display: none; }
+}
+.col-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 420px; }
+.col-cal-h { text-align: center; font-size: 12px; opacity: .7; }
+.col-cal-d { border: 1px solid var(--linea); border-radius: 6px; padding: 4px 2px; background: var(--sup); color: inherit; font: inherit; font-size: 12px; display: flex; flex-direction: column; align-items: center; cursor: pointer; min-width: 0; }
+.col-cal-d span { font-size: 10px; opacity: .8; } .col-cal-d.r0 { background: #e5e7eb; } .col-cal-d.r1, .col-cal-d.r2 { background: #fef3c7; }
+.col-cal-d.cambio { border-color: #d97706; } .col-cal-d.hoy { outline: 2px solid var(--acento); }
+.col-ym { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; border: 1px solid var(--linea); border-radius: 8px; padding: 8px 10px; background: var(--sup); color: inherit; font: inherit; cursor: pointer; margin-bottom: 6px; }
+.col-plan-fa { width: 64px; }
+.col-ped-res { margin: 6px 0; }
+.col-cont td:first-child, .col-cont th, .col-plan-ent td, .col-plan-ent th, .col-pedido td:first-child, .col-pedido th { white-space: normal; }
+.col-cont input { width: 64px; }
+@media (max-width: 520px) {
+  .col-cont th:nth-child(4), .col-cont td:nth-child(4) { display: none; } .col-cont select { min-width: 0; width: 100%; }
+  .col-plan-ent thead { display: none; }
+  .col-plan-ent tr { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+  .col-plan-ent td { display: block; border: 0; padding: 0; } .col-plan-ent td:nth-child(n+4) { grid-column: 1 / -1; } .col-plan-ent td.num { text-align: left; }
+  .col-pedido th:nth-child(4), .col-pedido td:nth-child(4) { display: none; } .col-pedido td.num .nota { white-space: nowrap; }
+}

@@ -23,6 +23,10 @@ insert into public.docs values
                    "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"},
                    "precios": {"2026-10": {"prov": {"ALUMINIOS UNO": 2787.5}, "provAz": {"METALES DOS": 2900}, "azul": 2850}, "2026-11": {"prov": {"NADIE": 1}}},
                    "pedidos": {"2026-10": {"METALES DOS": "4500123"}},
+                   "plan": {"2026-10": {"camiones": [{"p": "Metales Dos", "m": "L-2521-B", "n": 3}], "consumo": {"Nave 2|L-2521-B": 12},
+                            "entradas": [{"f": "2026-10-01", "k": "Nave 2|L-2521-B", "fa": 30, "o": "C", "p": "Metales Dos", "rec": {"f": "2026-10-01", "k": "Nave 2|L-2521-B", "l": "L02"}},
+                                         {"f": "2026-10-20", "k": "", "fa": 37, "o": "C"}, {"f": "2026-10-21", "k": "Nave 1|L-2630", "fa": 10, "o": "B"}]}},
+                   "provNave": {"Metales Dos": "Nave 2"},
                    "aprob": {"desde": "2026-10-01", "quien": ["x"], "ajuste_kg": 500}, "fab": {"2026-10": {"Nave 1|L-2630": {"ini": 14000, "fin": 13300.5, "raro": "x"}}}, "cierres": {"2026-09": {"enviado": "2026-10-01T08:00:00Z", "a": "jefe@ejemplo.invalid"}},
                    "recuentos": [{"f": "2026-10-06", "nave": "Nave 1", "donde": "nave", "n": 2, "de": 2, "dif": 1}, {"f": "2026-10-07", "nave": "Nave 2", "donde": "externo", "n": 1, "de": 3, "dif": 0}]}'),
   ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
@@ -89,6 +93,14 @@ select pruebas.ok((select eur_t = 2850 and proveedor_id is null from coladas.pre
 select pruebas.ok((select p.eur_t = 2900 and a.codigo = 'L-2521-B' from coladas.precios p join coladas.aleaciones a on a.id = p.aleacion_id join nucleo.proveedores v on v.id = p.proveedor_id where v.nombre = 'Metales Dos'), 'el de AlSi12 de un proveedor');
 select pruebas.ok((select numero = '4500123' from coladas.pedidos), 'el nº de pedido');
 select pruebas.ok((select jsonb_array_length(valor) = 2 from nucleo.ajustes where modulo = 'coladas' and clave = 'proveedores'), 'los dos proveedores de aluminio');
+select pruebas.ok((select camiones = 3 from coladas.plan_camiones), 'los camiones contratados');
+select pruebas.ok((select count(*) = 3 from coladas.plan_entradas), 'los camiones del calendario');
+select pruebas.ok((select rec_colada = (select id from coladas.coladas where nombre = 'COL-B') and rec_fecha = '2026-10-01' from coladas.plan_entradas where fecha = '2026-10-01'), 'el recibido, con su entrada');
+select pruebas.ok((select centro_id is null and aleacion_id is null from coladas.plan_entradas where fecha = '2026-10-20'), 'el por decidir');
+select pruebas.ok((select tipo = 'B' from coladas.plan_entradas where fecha = '2026-10-21'), 'la traída del externo');
+select pruebas.ok((select (select count(*) from jsonb_object_keys(valor->'2026-10')) = 1 from nucleo.ajustes where modulo = 'coladas' and clave = 'plan_consumo'), 'el consumo previsto');
+select pruebas.ok((select (select count(*) from jsonb_object_keys(valor)) = 1 from nucleo.ajustes where modulo = 'coladas' and clave = 'nave_proveedor'), 'la nave en la que descarga un proveedor');
+select pruebas.ok((select jsonb_typeof(valor->'max') = 'object' and valor->'sin' = '[5]' from nucleo.ajustes where modulo = 'coladas' and clave = 'descargas'), 'las reglas de descarga');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
@@ -101,5 +113,6 @@ select pruebas.ok((select count(*) = 2 from coladas.recuentos) and (select count
 select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos), 'ni los recuentos físicos');
 select pruebas.ok((select count(*) = 1 from coladas.aprobaciones), 'ni los vistos buenos');
 select pruebas.ok((select count(*) = 3 from coladas.precios) and (select count(*) = 1 from coladas.pedidos), 'ni los precios ni los pedidos');
+select pruebas.ok((select count(*) = 3 from coladas.plan_entradas) and (select count(*) = 1 from coladas.plan_camiones), 'ni el plan');
 select pruebas.ok((select cardinality(personas) = 0 from coladas.horneros_semana where puesto = 'cuchara'), 'y lo cambiado en la nueva se queda');
 rollback;

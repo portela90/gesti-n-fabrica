@@ -5,18 +5,20 @@
 // FIFO) y deja cada colada en lo contado con un ajuste si hace falta. Luego da el parte para compras. Los relevos ya apuntados se restan
 // solos: en cada relevo se escribe el total de la hoja. Los fardos gastados sin etiqueta en la hoja quedan «pendientes de etiqueta».
 // «¿Hay fardos que no salen en la lista?»: «Ha subido del externo» (de esa nave y aleación) y «Ha llegado un camión» (abre la Entrada ya
-// rellena y al guardar se vuelve aquí; los camiones previstos del Plan llegan con el trozo 5).
+// rellena, con el camión previsto del Plan si se elige, y al guardar se vuelve aquí).
 import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import {
   aFila, candado, col, colorAl, dmy, fifoLista, fmt, hoy, key, lineas, nombreAl, nombreNave, nomLote, numES, saldos, sumarDias,
-  type DatosColadas, type Lote, type Mov, type Saldo,
+  type DatosColadas, type Lote, type Mov, type PlanEnt, type Saldo,
 } from './datos';
 import { fifoReparto, mediaCol, numsFardos, relevosDia, turnoAhora } from './dia';
 import { quienTxt } from './Horneros';
 import { recuentoHoy, textoParteCompras, ultRecuento, VentanaTexto } from './Parte';
 import { subirExterno } from './Lotes';
+import { pendientesPlan } from './plan';
+import { diaSem as diaSemC } from './dia';
 import { IR_ENTRADA } from './Entrada';
 
 const RD_MAX = 12;
@@ -384,14 +386,24 @@ function AccionesRD({ D, S, n, m }: { D: DatosColadas; S: Record<string, Saldo>;
   const [subida, setSubida] = useState(false);
   if (!puede('coladas.apunte.apuntar')) return null;
   const ext = D.lotes.filter((l) => l.nave === n && l.material === m && l.donde === 'externo' && S[l.id] && S[l.id].fa > 0).sort((a, b) => (a.entrada || '').localeCompare(b.entrada || ''));
-  const camion = () => {
-    try { sessionStorage.setItem(IR_ENTRADA, JSON.stringify({ fecha: hoy(), nave: n, mat: m, donde: 'nave', volver: 'rdiario' })); } catch { /* sin almacenamiento */ }
+  const [elegir, setElegir] = useState(false);
+  const cam = pendientesPlan(D).filter((x) => x.k === key(n, m) && x.f <= sumarDias(hoy(), 1));
+  const ir = (x: PlanEnt | null) => {
+    const ps = x ? [...new Set(D.planCam.filter((c) => c.mes === x.f.slice(0, 7) && c.m === m).map((c) => c.p))] : [];
+    try { sessionStorage.setItem(IR_ENTRADA, JSON.stringify({ fecha: hoy(), nave: n, mat: m, donde: 'nave', volver: 'rdiario', ...(x ? { fardos: String(x.fa), prov: x.p || (ps.length === 1 ? ps[0] : ''), plan: x.id } : {}) })); } catch { /* sin almacenamiento */ }
     location.hash = '#/m/coladas/entrada';
   };
+  const camion = () => { if (cam.length) setElegir(true); else ir(null); };
   return (
     <div className="col-rd-acc"><span className="nota" style={{ margin: 0 }}>¿Hay fardos que no salen en la lista?</span>
       {ext.length > 0 && <button type="button" className="boton sec peq" onClick={() => setSubida(true)}>Ha subido del externo ({ext.length})</button>}
-      <button type="button" className="boton sec peq" onClick={camion}>Ha llegado un camión</button>
+      <button type="button" className="boton sec peq" onClick={camion}>Ha llegado un camión{cam.length ? ` (${cam.length} previsto${cam.length === 1 ? '' : 's'})` : ''}</button>
+      {elegir && <Ventana titulo={`¿Qué camión ha llegado? · ${nombreNave(D, n)} · ${nombreAl(D, m)}`} alCerrar={() => setElegir(false)} pie={<button type="button" className="boton sec" onClick={() => setElegir(false)}>Cancelar</button>}>
+        {cam.map((x) => <button key={x.id} type="button" className="col-ym" onClick={() => ir(x)}><b>{D.proveedores.find((p) => p.id === x.p)?.nombre || 'Proveedor sin poner'} · {fmt(x.fa)} f</b>
+          <span className="nota" style={{ margin: 0 }}>previsto el {diaSemC(x.f)} {dmy(x.f)}{x.f < hoy() ? ' · con retraso' : ''}</span></button>)}
+        <button type="button" className="col-ym" onClick={() => ir(null)}><b>Otro camión</b><span className="nota" style={{ margin: 0 }}>no estaba en el calendario</span></button>
+        <p className="nota">Se abre la entrada ya rellena: pon el número de colada y los kilos del albarán. Al guardar vuelves al recuento.</p>
+      </Ventana>}
       {subida && <SubidaRD D={D} S={S} n={n} m={m} ext={ext} alCerrar={() => setSubida(false)} />}
     </div>
   );

@@ -302,6 +302,54 @@ begin
   on conflict do nothing;
   insert into r_resumen select 19, 'Nº de pedido', count(*), null from coladas.pedidos where empresa_id = v_emp;
 
+  -- ---------- plan del mes (trozo 5b): cfg.plan[mes] = {camiones: [{p, m, n}], consumo: {"Nave 1|L-2630": f/día}, entradas: [{f, k, fa, o, p, extra,
+  -- auto, rec: {f, k, l, parte}}]}; la nave de cada proveedor (cfg.provNave y, escrito en la vieja, GRUPAL ART solo en Nave 2); los colores
+  -- de los proveedores y las reglas de descarga (en la vieja, escritos en el programa) ----------
+  delete from coladas.plan_camiones where empresa_id = v_emp and origen like 'plan-viejo:%';
+  insert into coladas.plan_camiones (empresa_id, mes, proveedor_id, aleacion_id, camiones, orden, origen, creado_por)
+  select v_emp, mm.k, pr.id, al.id, coalesce((c->>'n')::int, 0), o::int, 'plan-viejo:' || mm.k || ':cam:' || o, null
+    from jsonb_each(coalesce(cfg->'plan', '{}')) mm(k, v) cross join lateral jsonb_array_elements(coalesce(mm.v->'camiones', '[]')) with ordinality x(c, o)
+    join r_prov pr on pr.vieja = lower(trim(c->>'p')) join r_al al on al.vieja = c->>'m'
+   where mm.k ~ '^\d{4}-\d\d$';
+  delete from coladas.plan_entradas where empresa_id = v_emp and origen like 'plan-viejo:%';
+  insert into coladas.plan_entradas (empresa_id, fecha, centro_id, aleacion_id, fardos, tipo, proveedor_id, extra, auto,
+                                     rec_fecha, rec_colada, rec_centro, rec_aleacion, rec_parte, origen, creado_por)
+  select v_emp, (e->>'f')::date, nv.id, al.id, greatest(1, round((e->>'fa')::numeric)::int), case when e->>'o' = 'B' then 'B' else 'C' end,
+         (select id from r_prov where vieja = lower(trim(e->>'p'))), coalesce((e->>'extra')::boolean, false), coalesce((e->>'auto')::boolean, false),
+         case when e ? 'rec' then coalesce(nullif(e->'rec'->>'f', '')::date, (e->>'f')::date) end,
+         (select id from r_col where vieja = e->'rec'->>'l'),
+         (select id from r_nave where vieja = lower(replace(split_part(e->'rec'->>'k', '|', 1), ' ', ''))), (select id from r_al where vieja = split_part(e->'rec'->>'k', '|', 2)),
+         coalesce((e->'rec'->>'parte')::boolean, false), 'plan-viejo:' || mm.k || ':ent:' || o, null
+    from jsonb_each(coalesce(cfg->'plan', '{}')) mm(k, v) cross join lateral jsonb_array_elements(coalesce(mm.v->'entradas', '[]')) with ordinality x(e, o)
+    left join r_nave nv on nv.vieja = lower(replace(split_part(e->>'k', '|', 1), ' ', '')) and coalesce(e->>'k', '') <> ''
+    left join r_al al on al.vieja = split_part(e->>'k', '|', 2) and coalesce(e->>'k', '') <> ''
+   where mm.k ~ '^\d{4}-\d\d$' and coalesce(e->>'f', '') ~ '^\d{4}-\d\d-\d\d$' and (e->>'fa')::numeric > 0
+     and (e->>'o' is distinct from 'B' or nv.id is not null) and ((nv.id is null) = (al.id is null));
+  insert into r_resumen select 20, 'Plan: camiones contratados y colocados', (select count(*) from coladas.plan_entradas where empresa_id = v_emp),
+         (select count(*) from coladas.plan_camiones where empresa_id = v_emp) || ' líneas de contratados'
+    from (select 1) z;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'plan_consumo', coalesce(jsonb_object_agg(m.k, m.v), '{}')
+    from (select mm.k, coalesce((select jsonb_object_agg(nv.id || '|' || al.id, l.v) from jsonb_each(coalesce(mm.v->'consumo', '{}')) l(k, v)
+                                   join r_nave nv on nv.vieja = lower(replace(split_part(l.k, '|', 1), ' ', '')) join r_al al on al.vieja = split_part(l.k, '|', 2)
+                                  where jsonb_typeof(l.v) = 'number'), '{}') v
+            from jsonb_each(coalesce(cfg->'plan', '{}')) mm(k, v) where mm.k ~ '^\d{4}-\d\d$') m
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'nave_proveedor', coalesce(jsonb_object_agg(pr.id, nv.id), '{}')
+    from jsonb_each_text('{"GRUPAL ART": "Nave 2"}'::jsonb || coalesce(cfg->'provNave', '{}')) e(k, v)
+    join r_prov pr on pr.vieja = lower(trim(e.k)) join r_nave nv on nv.vieja = lower(replace(e.v, ' ', ''))
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'color_proveedor', coalesce(jsonb_object_agg(p.id, c.col), '{}')
+    from nucleo.proveedores p join (values ('befesa', '#1F5FBF'), ('grupal', '#C62828'), ('idalsa', '#2E7D32'), ('estrella', '#111111')) c(pal, col) on lower(p.nombre) like '%' || c.pal || '%'
+   where p.empresa_id = v_emp
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'descargas', jsonb_build_object('max', coalesce(jsonb_object_agg(al.id, x.n), '{}'), 'sin', '[5]'::jsonb)
+    from (values ('L-2630', 2), ('L-2521-B', 1)) x(ale, n) join r_al al on al.vieja = x.ale
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen
   select 8, 'Coladas con fardos distintos vieja / nueva', count(*), string_agg(nombre, ', ')
