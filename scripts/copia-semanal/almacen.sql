@@ -716,6 +716,17 @@ begin
            where f.empresa_id = v_emp and coalesce(f.atributos->>'informar', '') <> '' and coalesce(fa.codigo, '') <> 'piston' and a.baja is null
            group by 1) x
   on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  -- =====================================================================================
+  -- APROBACIONES (29/11): los límites de la vieja (quién aprueba ya no: en la nueva es un permiso) y el día de baja de los ejes
+  -- =====================================================================================
+  if jsonb_typeof(c->'aprob') = 'object' then
+    insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+    values (v_emp, null, 'almacen', 'aprobaciones', jsonb_strip_nulls(jsonb_build_object('desde', c->'aprob'->>'desde', 'salida_eur', (c->'aprob'->>'salida_eur')::numeric,
+              'baja_eje', coalesce((c->'aprob'->>'baja_eje')::boolean, true))))
+    on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  end if;
+  update almacen.ejes e set baja_en = (e.extra->>'baja')::date
+   where e.empresa_id = v_emp and e.origen like 'colada-mapri:eje:%' and e.estado = 'baja' and e.extra->>'baja' ~ '^\d{4}-\d\d-\d\d' and e.baja_en is distinct from (e.extra->>'baja')::date;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

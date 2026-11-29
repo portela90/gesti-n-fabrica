@@ -12,6 +12,7 @@ import { useAceites } from './Aceites';
 import { confAceites, type Contador } from './aceites';
 import { pasosDe, TIPOS, type Paso, type TipoPaso } from './ronda';
 import { confAverias, type Causa } from './averias';
+import { confAprob } from './Aprobaciones';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -27,6 +28,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <AjustesAceites c={c} recargar={recargar} />
       <AjustesRonda c={c} recargar={recargar} />
       <AjustesAverias c={c} recargar={recargar} />
+      <AjustesAprobaciones c={c} recargar={recargar} />
     </>
   );
 }
@@ -519,6 +521,34 @@ function AjustesAverias({ c, recargar }: { c: Catalogo; recargar: () => void }) 
         <label className="campo"><span>Con estos motivos (o sin motivo)</span><textarea rows={4} value={motivos} onChange={(e) => setMotivos(e.target.value)} /></label>
       </div>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de averías</button>
+    </section>
+  );
+}
+
+function AjustesAprobaciones({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = confAprob(c) ?? {};
+  const [desde, setDesde] = useState(ini.desde ?? hoy());
+  const [eur, setEur] = useState(ini.salida_eur != null ? String(ini.salida_eur) : '');
+  const [baja, setBaja] = useState(ini.baja_eje !== false);
+  async function guardar() {
+    const n = eur.trim() === '' ? null : Number(eur.replace(',', '.'));
+    if (n != null && (!Number.isFinite(n) || n < 0)) return aviso('El importe tiene que ser un número.');
+    const valor = { ...((c.ajustesCrudos.get('aprobaciones') ?? {}) as object), desde, salida_eur: n, baja_eje: baja };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'aprobaciones', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ajustes de aprobaciones guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Aprobaciones">
+      <h2 className="titulo-ir">Aprobaciones</h2>
+      <p className="nota">Qué pide el visto bueno de quien tiene el permiso «Dar el visto bueno».</p>
+      <div className="fila-campos">
+        <label className="campo"><span>Salidas de más de (€, vacío = ninguna)</span><input inputMode="decimal" value={eur} onChange={(e) => setEur(e.target.value)} /></label>
+        <label className="campo"><span>Desde el</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+      </div>
+      <label className="casilla"><input type="checkbox" checked={baja} onChange={(e) => setBaja(e.target.checked)} /> Las bajas de ejes</label>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de aprobaciones</button>
     </section>
   );
 }

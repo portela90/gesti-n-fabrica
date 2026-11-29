@@ -13,6 +13,7 @@ import { avisosAceites, useAceites } from './Aceites';
 import { TarjetaRonda } from './Ronda';
 import { useAverias } from './Averias';
 import { limpiezaPorRevisar } from './averias';
+import { useAprobaciones } from './Aprobaciones';
 import { cargarContenedores, confContenedores, paraTaller, puestosRetirar, sinRepuesto, type DatosCont } from './contenedores';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
@@ -33,6 +34,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const { D: DE } = useEjes(c);
   const { D: DA } = useAceites(c);
   const { A: AV } = useAverias(c);
+  const { L: AP } = useAprobaciones(c, true);
   const [DC, setDC] = useState<DatosCont | null>(null);
   useEffect(() => { cargarContenedores(empresa!.id).then(setDC).catch(() => setDC(null)); }, [empresa, c]);
   useEffect(() => {
@@ -97,6 +99,12 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
     const LR = limpiezaPorRevisar(c, AV), sc = AV.averias.filter((a) => !a.causa && a.fecha < h).length;
     if (LR.length && apunta) avisos.push({ clave: 'aver-limp', nivel: 'warn', texto: `${LR.length} cambio${LR.length > 1 ? 's' : ''} de horno de Limpieza por revisar (¿es avería?)`, boton: 'Averías', accion: () => ir('/m/almacen/averias') });
     if (sc) avisos.push({ clave: `aver-causa-${h}`, nivel: 'info', texto: `${sc} avería${sc > 1 ? 's' : ''} sin causa`, boton: 'Averías', accion: () => ir('/m/almacen/averias') });
+  }
+  // aprobaciones: lo pendiente, para quien da el visto bueno; lo rechazado, para todos
+  if (AP) {
+    const np = AP.filter((x) => !x.estado).length, nr = AP.filter((x) => x.estado === 'no').length, ir_ = () => ir('/m/almacen/aprobaciones');
+    if (np && puede('almacen.aprobacion.dar')) avisos.push({ clave: 'aprob-pend', nivel: 'warn', texto: `${np} apunte${np > 1 ? 's' : ''} por aprobar`, boton: 'Por aprobar', accion: ir_ });
+    if (nr) avisos.push({ clave: 'aprob-no', nivel: 'bad', texto: `${nr} apunte${nr > 1 ? 's' : ''} rechazado${nr > 1 ? 's' : ''}: hay que corregir`, boton: 'Por aprobar', accion: ir_ });
   }
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);

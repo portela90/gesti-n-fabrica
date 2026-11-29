@@ -34,7 +34,7 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "contCfg": {"e220": {"art": "aceite", "cap": 1000, "dens": 0.9}}, "contIni": {"Nave 1|pre": "2026-11-03"}, "rondaOrden": ["ag", "c1"],
   "contens": [{"id": "k1", "cod": "D5-01", "num": "01", "tipo": "D5", "estado": "estanteria", "peg": "verde", "grab": "TE 12/24", "notas": null, "alta": "2026-11-02"},
               {"id": "k2", "cod": "A1-03", "num": "03", "tipo": "A1", "estado": "taller", "peg": "", "alta": "2026-11-02"}],
-  "ajustes": {"ultInfPers": {"persona-a": "2026-11-20"}, "taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
+  "aprob": {"desde": "2026-11-07", "quien": ["alguien"], "baja_eje": true, "salida_eur": 300}, "ajustes": {"ultInfPers": {"persona-a": "2026-11-20"}, "taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
   "pusados": {"ev": [
     {"id": "pu1", "t": "cuenta", "f": "2026-10-01", "ts": 1790000000000, "b": {"Z1": {"Ø 80": 2}, "Z2": {"Ø 80": 1}, "R": {}, "M": {}, "C": {}}},
     {"id": "pu2", "t": "saca", "f": "2026-10-06", "ts": 1790000000001, "nv": "N2", "d": "Ø 80", "n": 1, "maq": "F2"},
@@ -166,6 +166,8 @@ begin
                              and count(piston_id) = (select count(*) from almacen.pistones where origen = 'colada-mapri:alm_pist:p2') from almacen.averia_enlaces where empresa_id = e),
                      'lo que se cambió por ella (la salida, y el pistón si está; lo que no está, no)');
   perform pruebas.ok((select jsonb_array_length(valor->'causas') = 6 from nucleo.ajustes where empresa_id = e and clave = 'averias'), 'las causas como ajuste');
+  perform pruebas.ok((select valor = '{"desde": "2026-11-07", "baja_eje": true, "salida_eur": 300}'::jsonb from nucleo.ajustes where empresa_id = e and clave = 'aprobaciones'),
+                     'los límites de las aprobaciones (sin la lista de quién: es un permiso)');
   perform pruebas.ok((select valor->'personas'->0->>'codigo' = 'persona-a' and jsonb_array_length(valor->'personas'->0->'articulos') = 1 and valor->'personas'->0->>'ultimo' = '2026-11-20'
                         from nucleo.ajustes where empresa_id = e and clave = 'informes'), 'las personas de los informes, con sus artículos y el último envío');
   perform pruebas.ok((select pegatina = 'verde' and grabado = 'TE 12/24' and maquina_desde = '2026-11-05' and maquina_id is not null from almacen.contenedores where codigo = 'D5-01'),

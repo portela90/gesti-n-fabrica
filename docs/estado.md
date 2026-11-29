@@ -833,6 +833,15 @@ Decidido por Cristian (22/11):
   deja guardarlo. La copia saca las personas de lo marcado en cada artículo de la vieja (ficha «informar»), con su nombre puesto en
   mayúscula desde ese código (no se escriben nombres en el repositorio) y el último envío. Pruebas: BD 96 (3), 84 (67); `informes.spec.ts` (3).
 
+- **APROBACIONES hechas (29/11; 0052 y copia SIN APLICAR, falta el «sí» de Cristian).** Decidido «con un permiso»: `almacen.aprobacion.dar`
+  (de partida, encargado; el administrador por su `*`). Piden visto bueno las **salidas de más de X €** (cantidad × precio) y las **bajas de ejes**
+  (`ejes.baja_en`, lo pone un disparador al dar de baja), desde la fecha del ajuste `aprobaciones` (`desde`, `salida_eur`, `baja_eje`).
+  El apunte cuenta desde el principio: esto es solo el visto bueno. Tabla `almacen.aprobaciones` (solo se añade; la última marca manda:
+  ok aprobado, no rechazado con motivo, corr corregido —este lo pone quien apunta—); `almacen.por_aprobar(empresa)` da la lista (los € solo
+  a quien ve precios o aprueba). Apartado **Almacén → Por aprobar** (pendientes, rechazados «hay que corregir», últimos vistos), avisos en
+  **Hoy** (pendientes a quien aprueba; rechazados a todos) y **Ajustes → Aprobaciones**. La copia trae el ajuste de la vieja (`aprob`) y la
+  baja de los ejes. Pruebas: BD 97 (9), 84 (68); `aprobaciones.spec.ts` (4).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera
