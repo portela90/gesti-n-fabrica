@@ -1,6 +1,6 @@
 // Averías (trozo 4a): datos y cuentas, las de la app vieja (avLinks, avCoste, datosAverias, limpPorRevisar). Las causas, los motivos
 // que preguntan «¿es por una avería?» y cómo se reconocen los cambios de Limpieza son el ajuste «averias».
-import { alm, todas, type Catalogo, type Mov } from './datos';
+import { alm, codMaq, dias, nombreDe, sumarDias, todas, type Catalogo, type Mov } from './datos';
 import { costeRep, type DatosEjes } from './ejes';
 import { articuloDe, type DatosPistones } from './pistones';
 
@@ -98,4 +98,43 @@ export function candidatos(c: Catalogo, A: DatosAverias, av: Averia, E: DatosEje
   (E?.cuarentena ?? []).filter((q) => q.maquina_id === av.maquina_id && enRango(q.fecha) && !usado(A, 'cuarentena_id', q.id))
     .forEach((q) => out.push({ texto: `Eje en cuarentena${q.motivo ? ` · ${q.motivo.toLowerCase()}` : ''}`, fecha: q.fecha, campo: 'cuarentena_id', id: q.id }));
   return out.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+/** Pistas para decidir la causa, sacadas de lo que ya se apunta (como pistasAveria de la vieja). «Rotura» = un cambio con uno de los
+ *  motivos que preguntan «¿es por una avería?» (Ajustes → Averías). w = llama la atención. */
+export interface Pista { w: boolean; texto: string }
+export function pistas(c: Catalogo, A: DatosAverias, av: Averia, P: DatosPistones | null): Pista[] {
+  const out: Pista[] = []; if (!P) return out;
+  const maq = codMaq(c, av.maquina_id), rot = new Set(confAverias(c).preguntar.map((x) => x.toUpperCase()));
+  const esRot = (m: string | null) => !!m && rot.has(m.trim().toUpperCase());
+  const quien = (x: { persona_id: string | null; quien_texto: string | null }) => (x.quien_texto?.trim() || (x.persona_id ? nombreDe(c.personas, x.persona_id) : '')).toUpperCase();
+  const L = P.cambios.filter((x) => x.activo_id === av.maquina_id).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.creado.localeCompare(b.creado));
+  const idP = A.enlaces.find((e) => e.averia_id === av.id && e.piston_id)?.piston_id, pr = idP ? L.find((x) => x.id === idP) ?? null : null;
+  // 1) cuánto duró el pistón frente a lo normal en esa máquina
+  if (pr) {
+    const i = L.indexOf(pr), ant = i > 0 ? L[i - 1] : null;
+    const fs = [...new Set(L.map((x) => x.fecha))].sort(), iv = fs.slice(1).map((f, k) => dias(fs[k], f)).filter((x) => x > 0).sort((a, b) => a - b);
+    const med = iv.length >= 3 ? iv[Math.floor(iv.length / 2)] : null;
+    if (ant) { const d = dias(ant.fecha, pr.fecha), poco = !!med && d < 0.5 * med;
+      out.push({ w: poco, texto: `El pistón duró ${d === 1 ? '1 día' : `${d} días`}${med ? `; en la ${maq} suelen durar unos ${med} días${poco ? '. Mucho menos de lo normal: suele ser cómo se ha trabajado, no desgaste.' : d > 1.5 * med ? '. Más de lo normal: puede ser desgaste.' : '.'}` : '.'}` }); }
+  }
+  // 2) roturas y averías de esa máquina en los 2 meses anteriores
+  const d60 = sumarDias(av.fecha, -60);
+  const nr = L.filter((x) => x.fecha >= d60 && x.fecha <= av.fecha && esRot(x.motivo) && x.id !== pr?.id).length;
+  const na = A.averias.filter((x) => x.id !== av.id && x.maquina_id === av.maquina_id && x.fecha >= d60 && x.fecha <= av.fecha).length;
+  if (nr || na) out.push({ w: nr + na >= 2, texto: `En los 2 meses anteriores la ${maq} tuvo ${[nr ? `${nr} ${nr === 1 ? 'pistón roto o agarrotado' : 'pistones rotos o agarrotados'}` : null,
+    na ? `${na} ${na === 1 ? 'avería' : 'averías'}` : null].filter(Boolean).join(' y ')}.${nr + na >= 2 ? ' Se repite en la máquina: mira refrigeración, eje y molde.' : ''}` });
+  else out.push({ w: false, texto: `La ${maq} no tuvo roturas ni averías en los 2 meses anteriores.` });
+  // 3) quien hizo ese cambio frente a los demás (90 días)
+  const q = pr ? quien(pr) : '';
+  if (q) {
+    const d90 = sumarDias(av.fecha, -90), T = P.cambios.filter((x) => x.fecha >= d90 && x.fecha <= av.fecha), suyo = T.filter((x) => quien(x) === q), otros = T.filter((x) => quien(x) !== q);
+    if (suyo.length >= 3) {
+      const r1 = suyo.filter((x) => esRot(x.motivo)).length / suyo.length, s1 = suyo.filter((x) => !x.motivo?.trim()).length;
+      const r0 = otros.length ? otros.filter((x) => esRot(x.motivo)).length / otros.length : 0, alto = r1 >= 0.4 && r1 >= 2 * Math.max(r0, 0.05);
+      const nom = q.charAt(0) + q.slice(1).toLowerCase();
+      out.push({ w: alto || s1 >= 2, texto: `${nom}: ${suyo.length} cambios en 90 días, ${Math.round(r1 * 100)} % por rotura o agarrotado (los demás, ${Math.round(r0 * 100)} %)${s1 ? `; ${s1} sin motivo` : ''}.${alto ? ' Por encima de lo normal.' : ''}` });
+    }
+  }
+  return out;
 }

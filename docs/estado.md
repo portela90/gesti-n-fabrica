@@ -852,6 +852,13 @@ Decidido por Cristian (22/11):
   su Ø nuevo y, si cuadra con lo que hay en el taller, se apunta la llegada en Pistones usados (`apuntar_usados` «recep»). La copia trae lo
   aprendido en la vieja (`albMap`). Pruebas: BD 98 (11), 84 (69); `albaran.spec.ts` (4). La IA y el lector de verdad hay que probarlos con el móvil.
 
+- **PISTAS DE LAS AVERÍAS hechas (29/11; sin migración, ya en marcha al publicarse).** En la ficha de cada avería, «Pistas para la causa»
+  (como pistasAveria de la vieja), sacadas de lo apuntado: 1) cuánto duró el pistón enlazado frente a la mediana de esa máquina (menos de la
+  mitad = aviso: «suele ser cómo se ha trabajado»); 2) roturas de pistón y averías de esa máquina en los 60 días anteriores (2 o más = «se
+  repite»); 3) quien hizo ese cambio: sus cambios en 90 días y su % de roturas frente a los demás. «Rotura» = los motivos que preguntan «¿es por
+  una avería?» (Ajustes → Averías; nada escrito en el código). Pruebas: `averias.spec.ts` (6). Sigue sin hacer de la vieja: «Investigar» y
+  «Apuntar acción» (conclusiones que se comprueban a las N semanas), que es un apartado aparte.
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

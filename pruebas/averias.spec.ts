@@ -39,8 +39,8 @@ const tablas = () => ({
   'almacen.averia_enlaces': [], 'almacen.averia_revisados': [],
 });
 const llamadas = (ll: { metodo: string; ruta: string; cuerpo: unknown }[], metodo: string, ruta: string) => ll.filter((l) => l.metodo === metodo && l.ruta.startsWith(ruta)).map((l) => l.cuerpo);
-async function abrir(page: Page, ruta = 'averias') {
-  const ll = await simular(page, { dentro: true, sesion, tablas: tablas(), rpc: { guardar_ajuste: () => null, apuntar_cambio_recambio: () => 'mov-nuevo' } });
+async function abrir(page: Page, ruta = 'averias', t = tablas()) {
+  const ll = await simular(page, { dentro: true, sesion, tablas: t, rpc: { guardar_ajuste: () => null, apuntar_cambio_recambio: () => 'mov-nuevo' } });
   await page.goto(`./#/m/almacen/${ruta}`);
   return ll;
 }
@@ -104,4 +104,19 @@ test('Averías en el móvil más estrecho: nada se aplasta ni se sale', async ({
   expect(await desbordes(page), 'averías').toEqual([]);
   await page.getByRole('button', { name: /Nº 1 · F55/ }).click();
   expect(await desbordes(page), 'ficha').toEqual([]);
+});
+
+test('ficha: pistas para la causa (cuánto duró el pistón, si se repite en la máquina, quién lo cambió)', async ({ page }) => {
+  const t = tablas();
+  const pc = (id: string, n: number, motivo: string, quien: string) => ({ id, empresa_id: U, fecha: antes(n), activo_id: F55, diametro: 'Ø 80', cantidad: 1, motivo, destino: null,
+    persona_id: null, quien_texto: quien, relevo: null, gestor_id: null, nota: null, movimiento_id: null, origen: null, extra: {}, creado: `${antes(n)}T10:00:00Z`, creado_por: null });
+  t['almacen.pistones'] = [pc('p1', 70, 'DESGASTE', 'ANA'), pc('p2', 50, 'DESGASTE', 'ANA'), pc('p3', 30, 'ROTURA', 'KEPA'), pc('p4', 10, 'ROTURA', 'KEPA'), pc('p5', 2, 'ROTURA', 'KEPA')];
+  t['almacen.averia_enlaces'] = [{ id: 'en1', empresa_id: U, averia_id: 'av1', piston_id: 'p5', movimiento_id: null, reparacion_id: null, cuarentena_id: null }];
+  await abrir(page, 'averias', t);
+  await page.getByRole('button', { name: /Nº 1 · F55 · Resistencia con fallo/ }).click();
+  const g = page.getByRole('dialog', { name: /Avería Nº 1/ }).getByRole('group', { name: 'Pistas' });
+  await expect(g).toContainText('El pistón duró 8 días; en la F55 suelen durar unos 20 días. Mucho menos de lo normal');
+  await expect(g).toContainText('En los 2 meses anteriores la F55 tuvo 2 pistones rotos o agarrotados. Se repite en la máquina');
+  await expect(g).toContainText('Kepa: 3 cambios en 90 días, 100 % por rotura o agarrotado (los demás, 0 %). Por encima de lo normal.');
+  expect(await desbordes(page)).toEqual([]);
 });

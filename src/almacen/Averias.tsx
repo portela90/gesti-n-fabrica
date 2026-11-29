@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, textoError, type Catalogo } from './datos';
-import { candidatos, cargarAverias, confAverias, coste, datos, limpiezaPorRevisar, lineas, type Averia, type DatosAverias } from './averias';
+import { candidatos, cargarAverias, confAverias, coste, datos, limpiezaPorRevisar, lineas, pistas, type Averia, type DatosAverias } from './averias';
 import { useEjes } from './Ejes';
 import { usePistones } from './Pistones';
 
@@ -196,6 +196,8 @@ function FichaAveria({ c, A, a, E, P, apunta, borra, verPrecios, alCerrar, alCam
         {verPrecios && <div><dt>Coste</dt><dd>{eur(tot)}</dd></div>}
       </dl>
       {rep.length > 0 && <p className="cuadre cuadre-ojo">Se repite: la {codMaq(c, a.maquina_id)} tuvo «{a.que}» también el {rep.map((x) => fLarga(x.fecha)).join(', ')}.</p>}
+      {(() => { const PI = pistas(c, A, a, P); return PI.length > 0 && <div className="campo" role="group" aria-label="Pistas"><span>Pistas para la causa (salen solas de lo apuntado)</span>
+        {PI.map((x, i) => <p key={i} className={`cuadre ${x.w ? 'cuadre-ojo' : 'cuadre-ok'}`} style={{ margin: 0 }}>{x.texto}</p>)}</div>; })()}
       <label className="campo"><span>Qué se ha roto</span><input value={que} maxLength={200} disabled={!apunta} onChange={(e) => setQue(e.target.value)} /></label>
       <div className="campo"><span>Causa: ¿por qué se ha roto?</span>
         <div className="botones-eleccion" role="group" aria-label="Causa">
