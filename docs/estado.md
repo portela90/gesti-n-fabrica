@@ -859,7 +859,7 @@ Decidido por Cristian (22/11):
   una avería?» (Ajustes → Averías; nada escrito en el código). Pruebas: `averias.spec.ts` (6). Sigue sin hacer de la vieja: «Investigar» y
   «Apuntar acción» (conclusiones que se comprueban a las N semanas), que es un apartado aparte.
 
-- **INVESTIGAR Y APUNTAR ACCIÓN hechos (29/11; 0054 SIN APLICAR, falta el «sí» de Cristian; en la vieja no había ninguna acción: nada que copiar).**
+- **INVESTIGAR Y APUNTAR ACCIÓN hechos; 0054 APLICADA por Claude con el «sí» de Cristian (29/11; RLS con 4 políticas e historial; en la vieja no había ninguna acción: nada que copiar).**
   Decidido por Cristian: **apartado + fichas** y **completar tocando el apunte**. Apartado **Almacén → Investigar** (máquina, artículo, nave o
   familia → panel de los últimos 90 días; debajo, acciones en marcha y cerradas), botón «🔎 Investigar» en la ficha de cada **avería** (máquina,
   desde 2 meses antes; con «Apuntar acción» unida a la avería) y en la del **artículo**. El panel (`src/almacen/investigar.ts`, como datosInv de
