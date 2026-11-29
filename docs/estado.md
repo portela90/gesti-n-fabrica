@@ -756,7 +756,7 @@ Decidido por Cristian (22/11):
   (49) y 90 (15); `recambios.spec.ts` (6). **No hecho (va con Averías, trozo 4):** preguntar si el cambio fue una avería y revisar los
   cambios de horno que apunta Limpieza; pedidos al proveedor con plano (con los planos); leer albarán de consumibles con foto.
 
-- **Trozo 2d CONTENEDORES hecho (29/11); 0045 y copia SIN APLICAR (esperan el «sí» de Cristian):** decidido por Cristian: **apartado
+- **Trozo 2d CONTENEDORES hecho; 0045 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; 90 contenedores idénticos a la vieja, las 33 máquinas en su largo del panel):** decidido por Cristian: **apartado
   propio «Contenedores»**. Como la vieja: cifras (contenedores, en la estantería, puestos, en el taller), aviso de tipos sin ninguno de
   repuesto, **el panel de la pared** (largo × Ø: cuántos hay en la estantería, en rojo si ninguno; tocar → los de ese tipo y dar de alta),
   **Cambio en una máquina** (solo los de su largo, primero los del Ø del pistón de esa máquina —el último cambio de pistón— y los de la
