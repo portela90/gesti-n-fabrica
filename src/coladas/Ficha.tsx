@@ -54,7 +54,7 @@ export function FichaColada({ D, id, alCerrar, recargar, abrir }: { D: DatosCola
         {foto && <><dt>Foto del albarán</dt><dd>{fotoVieja(foto) ? 'En la app vieja (no se puede traer)' : 'Sí'}</dd></>}
       </dl>
       <h3 className="titulo-ir">Historial <small className="nota">{fmt(filas.length)} apuntes</small></h3>
-      <div className="tabla-scroll"><table className="tabla-inventario" aria-label="Historial de la colada">
+      <div className="tabla-scroll"><table className="tabla-inventario col-hist" aria-label="Historial de la colada">
         <thead><tr><th>Fecha</th><th>Qué</th><th className="num">Fardos</th><th className="num">Kg</th><th className="num">Quedan</th></tr></thead>
         <tbody>
           <tr><td className="nota">—</td><td className="nota">{l.fardosInv || l.kgInv ? 'Inventario de arranque' : 'Alta de la colada'}</td>
@@ -102,7 +102,7 @@ export function FichaAlbaran({ D, alb, alCerrar, abrir }: { D: DatosColadas; alb
           <div><dt>Quedan</dt><dd>{fmt(qFa)} f <small>{fmt(qKg)} kg</small></dd></div>
           <div><dt>Consumido</dt><dd>{fmt(Math.max(0, tFa - qFa))} f <small>{tKg ? `${Math.round((Math.max(0, tKg - qKg) / tKg) * 100)} % del albarán` : ''}</small></dd></div>
         </dl>
-        <div className="tabla-scroll"><table className="tabla-inventario" aria-label="Coladas del albarán">
+        <div className="tabla-scroll"><table className="tabla-inventario col-hist" aria-label="Coladas del albarán">
           <thead><tr><th>Colada</th><th className="num">Entró</th><th className="num">Quedan</th></tr></thead>
           <tbody>{filas.map(({ l, b, eFa, eKg }) => <tr key={l.id}>
             <td><span className="col-dot" style={{ background: colorAl(D, l.material) }} /> <button type="button" className="enlace" onClick={() => abrir(l.id)}>{l.nombre}</button>

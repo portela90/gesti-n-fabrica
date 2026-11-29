@@ -789,3 +789,5 @@ div.fila { cursor: default; }
 .col-stk td:first-child, .col-stk th { white-space: normal; }
 .col-dia th, .col-dia td:first-child { white-space: normal; }
 @media (max-width: 520px) { .col-dia th:nth-child(2), .col-dia td:nth-child(2) { display: none; } }
+.col-hist th, .col-hist td, .col-hist td:first-child { white-space: normal; padding: 6px 3px; }
+.col-hist { font-size: 13px; }
