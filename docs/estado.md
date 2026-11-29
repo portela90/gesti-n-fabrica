@@ -902,7 +902,12 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   Otras piezas) y los 9 motivos (la primera vez). Comprobado (29/11): los 43 artículos de las piezas de la vieja están en la nueva.
   No hecho de la vieja: descontar solo las juntas que falten si ya se cambiaron ese día en ese horno. Pruebas: BD 101 (11), 79 (17);
   `midia.spec.ts` (+1), `limpieza.spec.ts` (+1).
-- Parte 3 (lista del día del cambio del Almacén): por hacer.
+- **Parte 3, LISTA del día del cambio del Almacén hecha (29/11)**, dentro de `docs/dia-del-cambio.md` (una sola lista): cuándo (antes del
+  turno), la última copia del Almacén, comprobarlo con `scripts/dia-del-cambio/comprobar-almacen.sql` (solo mira: stock pareja a pareja de
+  lo copiado, movimientos vieja/nueva, lo apuntado a mano en la nueva, si ya descuenta lo de Limpieza y consumos/salidas; probado el 29/11
+  con los datos de verdad: 0 distintas en 122 parejas, 687/687), encender «Lo que gasta Limpieza» con la fecha del día, invitar a las dos
+  personas del almacén viejo (decidido: **Encargado** quien apunta y **Solo lectura** quien consulta), avisar a los de hornos (los QR abren
+  la vieja), comprobar al acabar el día; después, se acaban las copias y queda lo pendiente (ficha del horno con QR, «toca vaciar», gasto en €, planos).
 
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
