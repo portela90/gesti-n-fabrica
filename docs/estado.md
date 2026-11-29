@@ -1015,7 +1015,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   librerías). La copia trae `cfg.aprob` y el visto bueno de cada ajuste. Pruebas: BD 107 (46), 111 (16); `coladas-informes.spec.ts` (9).
   Falta: el aviso al móvil de lo que hay por aprobar, los camiones del Plan en el repaso y los precios del informe del año (trozo 5).
 
-- **Tanda 5a hecha (29/11; 0069 SIN APLICAR, falta su «sí»):** pestaña **Precios** (permiso `coladas.precio.ver`; poner, `coladas.precio.editar`,
+- **Tanda 5a hecha (29/11; 0069 APLICADA el 29/11; pasados 13 precios = vieja, 4 nº de pedido y los 6 proveedores de aluminio):** pestaña **Precios** (permiso `coladas.precio.ver`; poner, `coladas.precio.editar`,
   de partida administrador y encargado), como la vieja: precio de cada mes por proveedor y aleación en €/kg (se guarda en €/t; lo vacío
   toma el del mes anterior, en gris), el **general** de cada aleación («Otros»; en la vieja solo AlSi12), el **nº de pedido** de cada proveedor,
   entradas sin precio y **precio para el cierre** (media de los camiones del mes; si no hay, de la tarifa). Tablas `coladas.precios` y
