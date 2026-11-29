@@ -756,3 +756,36 @@ div.fila { cursor: default; }
 .caja-semana { display: none; }
 @media (min-width: 700px) { .caja-semana { display: block; } }
 .gente-dia button.chapa { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+/* Coladas: mosaicos y fichas del stock (como la vieja) */
+.col-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; flex: none; }
+.col-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.col-tile { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border: 1px solid var(--linea); border-left: 4px solid var(--linea); border-radius: 12px; background: var(--sup); color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.col-tile.s-bad { border-left-color: var(--mal); } .col-tile.s-warn { border-left-color: #d97706; } .col-tile.s-ok { border-left-color: #15803d; }
+.col-tile-hd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .col-tile-t { font-weight: 600; flex: 1; min-width: 0; }
+.col-tile-big b { font-size: 28px; font-variant-numeric: tabular-nums; } .col-tile-sub { color: var(--suave); font-size: 13px; }
+.col-tile.mini { padding: 8px 10px; } .col-tile.mini .col-tile-big b { font-size: 18px; } .col-tile.mini.on { outline: 2px solid var(--acento); }
+.col-pan { display: grid; gap: 14px; } .col-side { display: none; } .col-det { min-width: 0; }
+.col-det-hd { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .col-det-hd h2 { margin: 0; }
+@media (min-width: 900px) { .col-pan { grid-template-columns: 220px minmax(0, 1fr); } .col-side { display: flex; flex-direction: column; gap: 6px; } .col-volver-m { display: none; } }
+.col-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; margin: 10px 0; }
+.col-card { padding: 12px 14px; border: 1px solid var(--linea); border-top: 4px solid var(--linea); border-radius: 12px; background: var(--sup); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.col-card.s-bad { border-top-color: var(--mal); } .col-card.s-warn { border-top-color: #d97706; } .col-card.s-ok { border-top-color: #15803d; }
+.col-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .col-card-top .chapa { margin-left: auto; }
+.col-dias b { font-size: 30px; font-variant-numeric: tabular-nums; margin-right: 6px; } .col-dias i { color: var(--suave); font-style: normal; font-size: 13px; }
+.col-split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; } .col-split dt { color: var(--suave); font-size: 12px; } .col-split dd { margin: 0; font-variant-numeric: tabular-nums; }
+.col-split small { color: var(--suave); }
+.col-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--suave); } .col-foot b { color: var(--texto, inherit); }
+.col-grp td { background: color-mix(in srgb, var(--suave) 8%, transparent); } .col-ext td { color: var(--suave); } .col-subtot td { font-weight: 600; }
+.col-filtro summary { flex-wrap: wrap; } .col-fg { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.col-sel { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.col-bar { display: flex; height: 18px; border-radius: 6px; overflow: hidden; border: 1px solid var(--linea); margin: 6px 0; }
+.col-seg { display: block; height: 100%; } .col-seg.ext { background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.55) 4px 8px) !important; }
+.col-graf { display: flex; align-items: flex-end; gap: 2px; height: 60px; }
+.col-gb { flex: 1; min-width: 0; border: 0; padding: 0; border-radius: 2px 2px 0 0; opacity: .55; cursor: pointer; } .col-gb.on { opacity: 1; outline: 2px solid var(--acento); }
+.col-aleacion { align-items: flex-end; flex-wrap: wrap; } .col-aleacion .campo { flex: 1 1 140px; min-width: 0; }
+.col-solo-movil { display: none; margin: 0; }
+@media (max-width: 520px) { .col-stk th:nth-child(2), .col-stk td:nth-child(2), .col-stk th:nth-child(3), .col-stk td:nth-child(3) { display: none; }
+  .col-stk .col-grp td, .col-stk .col-subtot td { display: table-cell; } .col-solo-movil { display: block; } }
+.col-stk td:first-child, .col-stk th { white-space: normal; }
+.col-dia th, .col-dia td:first-child { white-space: normal; }
+@media (max-width: 520px) { .col-dia th:nth-child(2), .col-dia td:nth-child(2) { display: none; } }

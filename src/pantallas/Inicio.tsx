@@ -13,6 +13,7 @@ import { Personal } from '../personal/Personal';
 import { Prevencion } from '../prevencion/Prevencion';
 import { Limpieza } from '../limpieza/Limpieza';
 import { Almacen } from '../almacen/Almacen';
+import { Coladas } from '../coladas/Coladas';
 import { MisNotificaciones, Tablon } from '../nucleo/Tablon';
 import { AvisosMovil } from '../nucleo/AvisosMovil';
 
@@ -120,6 +121,7 @@ export function PantallaModulo({ codigo, ruta, ir }: { codigo: string; ruta: str
   if (codigo === 'prevencion') return <Prevencion ruta={ruta} ir={ir} />;
   if (codigo === 'limpieza') return <Limpieza ruta={ruta} ir={ir} />;
   if (codigo === 'almacen') return <Almacen ruta={ruta} ir={ir} />;
+  if (codigo === 'coladas') return <Coladas ruta={ruta} ir={ir} />;
   return (
     <main className="contenido estrecho" style={{ ['--area' as string]: m.color }}>
       <h1 className="titulo con-icono"><span className="mosaico-icono"><Icono d={m.icono} /></span>{m.nombre}</h1>

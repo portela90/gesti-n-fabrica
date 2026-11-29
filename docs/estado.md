@@ -941,6 +941,22 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   «archivo de la app vieja». La copia semanal respeta las revisiones hechas en la nueva. Migración **0059**; pruebas: BD 102 (10);
   `planos.spec.ts` (6). Ajuste «planos» puesto en la base de datos (nombre y material del cajetín; familia de barras y tornillos).
 
+## Fase 4: Coladas (Fábrica) — EN CURSO (empezada el 29/11)
+Decidido por Cristian (29/11): **lo más parecida posible a la vieja** (mismos apartados, botones, cuentas y textos), pero **sin nada de la
+planta en el código** (naves = nucleo.centros, aleaciones = coladas.aleaciones con color y palabras, relevos = nucleo.turnos, proveedores del
+núcleo, mínimos y granalla en Ajustes). **De momento solo la usa el administrador** (los permisos coladas.* ya están; los operarios no entran).
+Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el mes, 5 plan, 6 consultas); el día del cambio, antes del 1/1.
+- **Trozo 1 hecho (29/11; 0063 SIN APLICAR, falta su «sí»; falta exponer `coladas` en «Exposed schemas»):** migración **0063** (esquema
+  `coladas`: aleaciones, coladas, apuntes E/C/A/G/T como en la vieja, meses cerrados con su candado en la base de datos, ajustes mínimos y
+  granalla, permisos). Copia `scripts/copia-semanal/coladas.sql` (lee public.docs lotes/mov/cfg; la vieja manda; crea relevos, aleaciones y
+  proveedores de aluminio que falten; comprueba los fardos de cada colada). Pantallas: **Stock** con mosaicos (cada nave y aleación con sus
+  días de material, granalla, stock de un día, mínimos), stock de cada línea con sus coladas (FIFO), **ficha de la colada** con su historial
+  y **ficha del albarán**, **editar/borrar un apunte** (respeta los meses cerrados), ajustar la granalla por recuento, mínimos y
+  **Ajustes → Aleaciones**. Las cuentas del stock son las de la vieja tal cual (`src/coladas/datos.ts`); una prueba ejecuta las de la vieja
+  (`pruebas/datos/coladas-vieja-saldos.js`) con los mismos datos y comprueba que salen iguales. Pendiente para el trozo 2: máquinas, falta
+  por apuntar, parte del día, previsión y el «contado» del recuento en el stock de un día. Las fotos de albaranes de la vieja no se traen.
+  Pruebas: BD 106 (14) y 107 (18); `coladas.spec.ts` (11).
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.
