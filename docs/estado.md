@@ -842,7 +842,7 @@ Decidido por Cristian (22/11):
   **Hoy** (pendientes a quien aprueba; rechazados a todos) y **Ajustes → Aprobaciones**. La copia trae el ajuste de la vieja (`aprob`) y la
   baja de los ejes. Pruebas: BD 97 (9), 84 (68); `aprobaciones.spec.ts` (4).
 
-- **LEER EL ALBARÁN CON FOTO hecho (29/11; 0053, copia y función `almacen-albaran` SIN APLICAR, falta el «sí» de Cristian).** Botón
+- **LEER EL ALBARÁN CON FOTO hecho; 0053 y copia APLICADAS y función `almacen-albaran` instalada por Claude con el «sí» de Cristian (29/11; 13 textos aprendidos = vieja).** Botón
   **«📷 Leer albarán»** en **Almacén → Apuntar** (decidido por Cristian). Solo gratis: la IA de Cloudflare (función nueva `almacen-albaran`,
   mismos secretos que los contadores; modelo con `CF_MODELO_ALBARAN`) y, si falla o se gasta el cupo, el lector del móvil (Tesseract)
   con las reglas de cada proveedor (`contacto.albaran_lee`; proveedor por su CIF o su nombre). La app manda el catálogo con ids cortos y la
