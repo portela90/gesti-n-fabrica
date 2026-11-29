@@ -5,7 +5,7 @@ import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alVaciarse, borrarErrores, encolar, useCola } from './cola';
-import { Maquinas } from './Hornos';
+import { ElegirCambios, FotosTrabajo, Maquinas, type CambiosHorno } from './Hornos';
 
 export interface Trabajo {
   id: string; empresa_id: string; fecha: string; clase: 'fija' | 'habitual' | 'suelto'; titulo: string; descripcion: string | null; lugar: string | null;
@@ -15,6 +15,10 @@ export interface Trabajo {
   checklist: { texto: string; valor: unknown }[] | null; asignados: string[]; todo_equipo: boolean; equipo_id: string | null; aviso_reparto?: string | null;
   /** Lo que gasta del almacén (cantidad null = la pone quien la hace, con la nave). */
   material?: { articulo: string; unidad: string; cantidad: number | null } | null;
+  /** Piezas de horno de una OT de cambio (se revisan al terminar). */
+  piezas_info?: { articulo_id: string; cantidad: number; grupo: string | null; nombre: string }[] | null;
+  /** Si la máquina es un horno (al terminar: «¿Se ha cambiado algo?»), lo hecho y el motivo. */
+  horno_id?: string | null; accion?: string | null; motivo?: string | null;
 }
 interface Punto { texto: string; tipo: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean; plantilla: string }
 interface Habitual { id: string; titulo: string; descripcion: string | null; grupo: string | null; lugar: string | null; minutos_est: number | null; maquina: string | null }
@@ -196,10 +200,14 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir }: { t: Trabaj
         {t.nombres.length > 1 && <><dt>Con</dt><dd>{t.nombres.join(', ')}</dd></>}
         {t.estado !== 'pendiente' && !hecho && <><dt>Llevas</dt><dd>{durTxt(minutosHastaAhora(t)) || '0 min'}{t.estado === 'pausado' ? ' (en pausa)' : ''}</dd></>}
         {hecho && <><dt>Hecho</dt><dd>{durTxt(t.minutos)}{t.hecho_por_nombre ? ` · ${t.hecho_por_nombre}` : ''}</dd></>}
+        {t.accion && <><dt>Lo hecho</dt><dd>{t.accion}</dd></>}
+        {t.motivo && <><dt>Motivo</dt><dd>{t.motivo}</dd></>}
+        {!!t.piezas_info?.length && <><dt>{hecho ? 'Piezas cambiadas' : 'Piezas a cambiar'}</dt><dd>{t.piezas_info.map((p) => `${p.cantidad > 1 ? `${p.cantidad} × ` : ''}${p.nombre}`).join(', ')}</dd></>}
         {t.nota && <><dt>Nota</dt><dd>{t.nota}</dd></>}
       </dl>
       {t.problema && <p className="aviso-linea">Aviso: {t.problema}</p>}
-      {t.fotos.length > 0 && <p className="nota">{t.fotos.length === 1 ? '1 foto' : `${t.fotos.length} fotos`} guardadas.</p>}
+      {hecho && !!t.checklist?.length && <Checklist c={t.checklist} />}
+      {t.fotos.length > 0 && <FotosTrabajo rutas={t.fotos.map((f) => f.ruta)} />}
       {t.puedo && <div className="acciones-cal">
         <label className="boton sec peq">Añadir foto<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void ponerFoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
         {paso === 'ver' && <button type="button" className="boton sec peq" onClick={() => setPaso('problema')}>Hay un problema</button>}
@@ -233,6 +241,9 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
   const [error, setError] = useState<string | null>(null);
   // material del almacén de cantidad variable: cuánto y en qué nave (las naves se guardan para cuando no hay red)
   const variable = !!t.material && t.material.cantidad == null;
+  // piezas de horno de la OT: salen marcadas; se desmarca lo que al final no se ha cambiado
+  const [pz, setPz] = useState<Record<string, string>>(() => Object.fromEntries((t.piezas_info ?? []).map((p) => [p.articulo_id, String(p.cantidad)])));
+  const [cambios, setCambios] = useState<CambiosHorno | null>(null);   // limpieza de un horno: lo cambiado durante el trabajo
   const [cant, setCant] = useState('');
   const [nave, setNave] = useState('');
   const [naves, setNaves] = useState<{ id: string; nombre: string }[]>(() => leer(`limpieza.naves.${t.empresa_id}`) ?? []);
@@ -279,10 +290,15 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
     const kg = Number(cant.replace(',', '.'));
     if (variable && !(kg > 0 && kg <= 5000)) return setError(`Pon cuánto ${t.material!.unidad} de ${t.material!.articulo} has gastado.`);
     if (variable && !nave) return setError('Elige la nave.');
+    const piezas = (t.piezas_info ?? []).filter((p) => (pz[p.articulo_id] ?? '').trim() !== '').map((p) => ({ articulo_id: p.articulo_id, cantidad: Number(pz[p.articulo_id].replace(',', '.')), grupo: p.grupo }));
+    if (piezas.some((p) => !(p.cantidad > 0 && p.cantidad <= 50))) return setError('Las cantidades de las piezas tienen que ser entre 1 y 50.');
+    if (cambios?.error) return setError(cambios.error);
+    const conCambios = !!cambios?.cambios.length;
     const checklist = puntos.map((p, i) => ({ valor: p.tipo === 'num' ? Number((resp[i].valor ?? '').replace(',', '.')) : resp[i].valor, ...(resp[i].foto ? { foto: resp[i].foto } : {}) }));
     const cuando = new Date().toISOString();
     void encolar({ tipo: 'rpc', fn: 'terminar', args: { p_trabajo: t.id, p_minutos: minutosFinal, p_checklist: checklist, p_nota: nota.trim() || null, p_cuando: cuando,
-      ...(variable ? { p_cantidad: kg, p_centro: nave } : {}) },
+      ...(variable ? { p_cantidad: kg, p_centro: nave } : {}), ...(t.piezas_info?.length ? { p_piezas: piezas } : conCambios ? { p_piezas: cambios!.piezas } : {}),
+      ...(conCambios ? { p_cambios: cambios!.cambios, p_motivo: cambios!.motivo } : {}) },
       trabajo: t.id, texto: `Terminar «${t.titulo}»` });
     alTerminar({ estado: 'hecho', fin: cuando, minutos: t.minutos_est ? Math.max(minutosFinal, t.minutos_est) : minutosFinal, nota: nota.trim() || t.nota });
   }
@@ -340,6 +356,14 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
                 onChange={(e) => setMinutos(e.target.value)} placeholder="por ejemplo, 25" /></label>)}
         </>
       )}
+      {!!t.piezas_info?.length && <section aria-label="Piezas cambiadas"><h3 className="subtitulo">Piezas que se han cambiado</h3>
+        <p className="nota" style={{ marginTop: 0 }}>Desmarca lo que al final no se ha cambiado: solo se descuenta del almacén lo marcado.</p>
+        {t.piezas_info.map((p) => <div key={p.articulo_id} className="fila check">
+          <input type="checkbox" className="casilla" aria-label={p.nombre} checked={(pz[p.articulo_id] ?? '') !== ''} onChange={(e) => setPz((c) => ({ ...c, [p.articulo_id]: e.target.checked ? String(p.cantidad) : '' }))} />
+          <span className="fila-txt">{p.nombre}</span>
+          {(pz[p.articulo_id] ?? '') !== '' && <input aria-label={`Cuántos ${p.nombre}`} inputMode="numeric" style={{ width: 64 }} value={pz[p.articulo_id]} onChange={(e) => setPz((c) => ({ ...c, [p.articulo_id]: e.target.value }))} />}
+        </div>)}</section>}
+      {t.horno_id && !t.piezas_info?.length && <ElegirCambios horno={t.horno_id} alCambiar={setCambios} />}
       {t.material && <section aria-label="Material del almacén"><h3 className="subtitulo">Material del almacén</h3>
         {variable ? <>
           <div className="filtros">
@@ -416,4 +440,12 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas }: { alCerrar: () => 
       {error && <p className="error" role="alert">{error}</p>}
     </Ventana>
   );
+}
+
+/** Lo contestado en la checklist: lo que está mal, primero. */
+export function Checklist({ c }: { c: { texto: string; valor: unknown }[] }) {
+  const mal = c.filter((x) => x.valor === 'mal'), bien = c.filter((x) => x.valor === 'bien').length, num = c.filter((x) => typeof x.valor === 'number');
+  return <div className="campo"><span>Checklist</span>
+    <p className="nota" style={{ margin: 0 }}>{[bien ? `${bien} bien` : null, mal.length ? `${mal.length} mal: ${mal.map((x) => x.texto).join(', ')}` : null,
+      ...num.map((x) => `${x.texto}: ${x.valor}`)].filter(Boolean).join(' · ') || 'Sin contestar'}</p></div>;
 }

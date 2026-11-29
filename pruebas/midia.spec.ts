@@ -287,3 +287,50 @@ test('horno: vaciado y cambio de cono con sus piezas (salen marcadas), motivo y 
   expect(sim.find((l) => l.ruta.includes('/rpc/registrar_horno'))!.cuerpo).toMatchObject({ p_empresa: UNIDAD, p_horno: 'h1', p_hecho: 'Vaciado + Cambio de cono', p_motivo: 'Tolva atascada',
     p_minutos: 20, p_fecha: null, p_piezas: [{ articulo_id: 'a-cono', cantidad: 1, grupo: 'Cono' }, { articulo_id: 'a-junta', cantidad: 2, grupo: 'Cono' }] });
 });
+
+test('terminar una OT de cambio de horno: se desmarca la pieza que al final no se cambió', async ({ page }) => {
+  const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(),
+    rpc: rpc([trabajo('t9', 'Cambio de cono · H-F77', { clase: 'suelto', minutos_est: null,
+      piezas_info: [{ articulo_id: 'a-cono', cantidad: 1, grupo: 'Cono', nombre: 'Cono inventado' }, { articulo_id: 'a-junta', cantidad: 2, grupo: 'Cono', nombre: 'Junta inventada' }] })]) });
+  await page.goto('./#/m/limpieza');
+  await page.locator('.fila-grande').click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  const tv = page.getByRole('dialog', { name: 'Terminar: Cambio de cono · H-F77' });
+  const s = tv.getByRole('region', { name: 'Piezas cambiadas' });
+  await expect(s.getByLabel('Cono inventado', { exact: true })).toBeChecked();
+  await s.getByLabel('Cono inventado', { exact: true }).uncheck();
+  await s.getByLabel('Cuántos Junta inventada').fill('1');
+  await tv.getByRole('group', { name: 'Minutos' }).getByRole('button', { name: '30 min', exact: true }).click();
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/terminar'))).toBe(true);
+  expect(sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo).toMatchObject({ p_trabajo: 't9', p_piezas: [{ articulo_id: 'a-junta', cantidad: 1, grupo: 'Cono' }] });
+});
+
+test('terminar la limpieza de un horno diciendo que se cambió el cono: lo hecho, el motivo y las piezas', async ({ page }) => {
+  const t = { ...tablas(),
+    hornos: [{ id: 'h1', empresa_id: UNIDAD, activo_id: 'act-h', maquina: 'F77' }],
+    horno_piezas: [{ id: 'p1', empresa_id: UNIDAD, horno_id: 'h1', grupo: 'Cono', articulo_id: 'a-cono', cantidad: 1, marcada: true, orden: 1 }],
+    horno_motivos: [{ id: 'm1', empresa_id: UNIDAD, texto: 'Tolva atascada', codigo: 'ATASCO', orden: 1, baja: null }],
+    activos: [{ id: 'act-h', empresa_id: UNIDAD, codigo: 'H-F77', nombre: null, baja: null }] };
+  const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: t,
+    rpc: { ...rpc([trabajo('t10', 'Limpieza horno F77', { clase: 'habitual', maquina: 'H-F77', horno_id: 'h1' })]),
+      articulos_para_consumo: () => [{ id: 'a-cono', codigo: 'C', nombre: 'Cono inventado', unidad: 'ud' }] } });
+  await page.goto('./#/m/limpieza');
+  await page.locator('.fila-grande').click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  const tv = page.getByRole('dialog', { name: 'Terminar: Limpieza horno F77' });
+  const c = tv.getByRole('region', { name: 'Cambios en el horno' });
+  await c.getByRole('button', { name: 'Sí' }).click();
+  await c.getByRole('button', { name: 'Cambio de cono' }).click();
+  await expect(c.getByLabel('Cono inventado', { exact: true })).toBeChecked();
+  await tv.getByRole('group', { name: 'Minutos' }).getByRole('button', { name: '30 min', exact: true }).click();
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect(tv.getByRole('alert')).toHaveText('Elige por qué se ha cambiado.');
+  await c.getByRole('group', { name: 'Por qué' }).getByRole('button', { name: 'Tolva atascada' }).click();
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/terminar'))).toBe(true);
+  expect(sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo).toMatchObject({ p_trabajo: 't10', p_cambios: ['Cambio de cono'], p_motivo: 'Tolva atascada',
+    p_piezas: [{ articulo_id: 'a-cono', cantidad: 1, grupo: 'Cono' }] });
+});

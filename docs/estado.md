@@ -915,6 +915,14 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   los trae de la vieja: 180 días en los 34). Ojo (29/11): en la vieja solo 7 hornos tienen un vaciado apuntado; para los demás se puede poner
   el último vaciado conocido. La copia de trabajos trae lo hecho en cada trabajo de horno (`accion`) y el motivo.
   Pruebas: BD 101 (18), 79 (18), 78 (15); `midia.spec.ts`.
+- **TERMINAR UN TRABAJO EN UN HORNO CON TODO LO HECHO (29/11, pedido por Cristian; 0058 SIN APLICAR, falta el «sí»).** En todos los hornos
+  salen todos los cambios (los grupos de piezas de todos los hornos; si ese horno no tiene piezas para ese cambio, avisa de que no
+  descuenta nada, como los «hornos abiertos» de la vieja). Al **terminar** una OT de cambio salen marcadas sus piezas y se desmarca lo que
+  no se cambió; al terminar **cualquier trabajo en un horno** (su limpieza) «¿Se ha cambiado algo?» → cambios, motivo y piezas, que se
+  descuentan (queda «Limpieza + Cambio de cono»). El **detalle del trabajo** enseña lo hecho, el motivo, las piezas, la checklist, el aviso y
+  las **fotos**; en la ficha de la máquina cada línea del historial se toca y abre ese detalle (para el encargado y los jefes; las fotos,
+  quien puede ver ese trabajo). Migración **0058** (`terminar` con `p_piezas`, `p_cambios`, `p_motivo`; `mi_dia` con `piezas_info` y
+  `horno_id`; `maquina_ficha` con checklist, aviso y fotos). Pruebas: BD 101 (22); `midia.spec.ts` (+3).
 - **Parte 3, LISTA del día del cambio del Almacén hecha (29/11)**, dentro de `docs/dia-del-cambio.md` (una sola lista): cuándo (antes del
   turno), la última copia del Almacén, comprobarlo con `scripts/dia-del-cambio/comprobar-almacen.sql` (solo mira: stock pareja a pareja de
   lo copiado, movimientos vieja/nueva, lo apuntado a mano en la nueva, si ya descuenta lo de Limpieza y consumos/salidas; probado el 29/11

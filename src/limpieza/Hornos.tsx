@@ -50,6 +50,13 @@ export function useHornos() {
   return { D, cargar };
 }
 const gruposDe = (D: Datos, horno: string) => [...new Set(D.piezas.filter((p) => p.horno_id === horno).sort((a, b) => a.orden - b.orden).map((p) => p.grupo))];
+/** Los cambios que se pueden apuntar en cualquier horno: los grupos de piezas de todos (como la vieja: un horno sin piezas puestas
+ *  también puede tener un cambio de cono o de tolva; solo que no descuenta nada). Primero los de ese horno. */
+const cambiosDe = (D: Datos, horno: string) => {
+  const orden = new Map<string, number>(); D.piezas.forEach((p) => orden.set(p.grupo, Math.min(orden.get(p.grupo) ?? 999, p.orden)));
+  const suyos = gruposDe(D, horno);
+  return [...suyos, ...[...orden.keys()].filter((g) => !suyos.includes(g)).sort((a, b) => (orden.get(a)! - orden.get(b)!) || a.localeCompare(b, 'es'))];
+};
 
 /** Registrar en un horno: vaciado y cambios de piezas. */
 export function RegistrarHorno({ alCerrar, alGuardar, hornoInicial = '' }: { alCerrar: () => void; alGuardar: () => void; hornoInicial?: string }) {
@@ -67,7 +74,7 @@ export function RegistrarHorno({ alCerrar, alGuardar, hornoInicial = '' }: { alC
   const [error, setError] = useState<string | null>(null);
   const piezas = useMemo(() => (D ? D.piezas.filter((p) => p.horno_id === horno && grupos.includes(p.grupo)) : []), [D, horno, grupos]);
   if (!D) return <Ventana titulo="Horno" alCerrar={alCerrar}><p className="cargando" aria-busy="true">Cargando…</p></Ventana>;
-  const G = horno ? gruposDe(D, horno) : [];
+  const G = horno ? cambiosDe(D, horno) : [];
   function tocaGrupo(g: string) {
     const on = !grupos.includes(g);
     setGrupos((l) => (on ? [...l, g] : l.filter((x) => x !== g)));
@@ -80,7 +87,7 @@ export function RegistrarHorno({ alCerrar, alGuardar, hornoInicial = '' }: { alC
     if (!vaciado && !grupos.length) return setError('Marca qué se ha hecho.');
     const pz = piezas.filter((p) => (cant[p.id] ?? '').trim() !== '').map((p) => ({ articulo_id: p.articulo_id, cantidad: Number(cant[p.id].replace(',', '.')), grupo: p.grupo }));
     if (pz.some((p) => !(p.cantidad > 0 && p.cantidad <= 50))) return setError('Las cantidades tienen que ser entre 1 y 50.');
-    const sinPieza = grupos.filter((g) => !pz.some((p) => p.grupo === g));
+    const sinPieza = grupos.filter((g) => piezas.some((p) => p.grupo === g) && !pz.some((p) => p.grupo === g));
     if (sinPieza.length) return setError(`Marca qué se ha cambiado en ${sinPieza.join(', ')}.`);
     if (grupos.length && !motivo) return setError('Elige por qué se ha cambiado.');
     const min = parseInt(minutos, 10);
@@ -104,6 +111,7 @@ export function RegistrarHorno({ alCerrar, alGuardar, hornoInicial = '' }: { alC
           <div className="campo"><span>¿Por qué se ha cambiado?</span><div className="chips" role="group" aria-label="Por qué">
             {D.motivos.filter((m) => !m.baja).map((m) => <button key={m.id} type="button" className="chip" aria-pressed={motivo === m.texto} onClick={() => setMotivo(m.texto)}>{m.texto}</button>)}</div></div>
           {grupos.map((g) => <section key={g} aria-label={`Piezas: ${g}`}><h3 className="subtitulo">{g}</h3>
+            {!piezas.some((p) => p.grupo === g) && <p className="nota">Este horno no tiene piezas puestas para esto: no se descuenta nada del almacén.</p>}
             {piezas.filter((p) => p.grupo === g).map((p) => <div key={p.id} className="fila check">
               <input type="checkbox" className="casilla" aria-label={p.nombre} checked={(cant[p.id] ?? '') !== ''} onChange={(e) => setCant((c) => ({ ...c, [p.id]: e.target.checked ? String(p.cantidad) : '' }))} />
               <span className="fila-txt">{p.nombre}</span>
@@ -191,6 +199,7 @@ export function Maquinas({ alCerrar, alGuardar }: { alCerrar: () => void; alGuar
 }
 
 interface Registro { id: string; fin: string | null; fecha: string; estado: string; titulo: string; accion: string | null; motivo: string | null; nota: string | null;
+  problema?: string | null; checklist?: { texto: string; valor: unknown }[] | null; fotos?: string[] | null;
   minutos: number | null; quien: string | null; piezas: { nombre: string; cantidad: number; grupo: string | null }[] | null; eur: number | null }
 interface Ficha { activo: string; codigo: string; nombre: string | null; tipo: string | null; nave: string | null; ve_precios: boolean;
   horno: { id: string; maquina: string | null; vaciar_dias: number | null; vaciado_ref: string | null; vaciado_excepcion: string | null; modelo: string | null; capacidad_kg: number | null } | null;
@@ -204,6 +213,7 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
   const [modo, setModo] = useState<'ver' | 'registrar' | 'abrir'>('ver');
   const [todo, setTodo] = useState(false);
   const [per, setPer] = useState<'mes' | 'ano' | 'todo'>('ano');
+  const [detalle, setDetalle] = useState<Registro | null>(null);
   useEffect(() => {
     limp().rpc('maquina_ficha', { p_activo: activo }).then(({ data, error: e }) => { if (e) setError('No se ha podido abrir la ficha (¿sin conexión?).'); else setF(data as Ficha); });
   }, [activo]);
@@ -211,12 +221,15 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
   if (modo === 'abrir' && F) return <AbrirOT F={F} alCerrar={() => setModo('ver')} alGuardar={alGuardar} />;
   const hechos = (F?.historial ?? []).filter((r) => r.estado === 'hecho'), abiertos = (F?.historial ?? []).filter((r) => r.estado !== 'hecho');
   const grupos = F ? [...new Set(F.piezas.map((p) => p.grupo))] : [];
-  const cosas = F?.horno ? ['Limpieza', 'Vaciado', ...grupos.map(hechoDe)] : ['Limpieza'];
+  const hechoEn0 = (r: Registro) => (r.accion ? r.accion.split(' + ') : ['Limpieza']);
+  const cosas = F?.horno ? [...new Set(['Limpieza', 'Vaciado', ...grupos.map(hechoDe), ...hechos.flatMap(hechoEn0).filter((x) => x.startsWith('Cambio de'))])] : ['Limpieza'];
   const hechoEn = (r: Registro) => (r.accion ? r.accion.split(' + ') : ['Limpieza']);
   const ultimo = (c: string) => hechos.find((r) => hechoEn(r).includes(c));
   const desde = per === 'mes' ? `${hoyISO().slice(0, 7)}-01` : per === 'ano' ? `${hoyISO().slice(0, 4)}-01-01` : '';
   const enPer = hechos.filter((r) => r.fecha >= desde && r.accion && r.accion !== 'Limpieza' && r.accion !== 'Vaciado');
-  const cuenta = (g: string) => enPer.filter((r) => hechoEn(r).includes(hechoDe(g))).length;
+  const cambiosPer = [...new Set(enPer.flatMap(hechoEn).filter((x) => x.startsWith('Cambio de')))];
+  const cuenta = (c: string) => enPer.filter((r) => hechoEn(r).includes(c)).length;
+  const corto = (c: string) => { const x = c.replace(/^Cambio de /, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
   const gasto = enPer.reduce((s, r) => s + (r.eur ?? 0), 0);
   const v = F?.horno ? estadoVaciado({ horno_id: F.horno.id, vaciar_dias: F.horno.vaciar_dias, vaciado_excepcion: F.horno.vaciado_excepcion,
     ult_vaciado: [ultimo('Vaciado')?.fin?.slice(0, 10) ?? null, F.horno.vaciado_ref].filter((x): x is string => !!x).sort().pop() ?? null }) : null;
@@ -238,24 +251,41 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
           <div className="lista">{cosas.map((c) => { const r = ultimo(c);
             return <div key={c} className="fila"><span className="fila-txt"><b>{c}</b>
               <small>{r ? [fecha(r.fin), r.quien, r.motivo ? `motivo: ${r.motivo}` : null].filter(Boolean).join(' · ') : c === 'Vaciado' && F.horno?.vaciado_ref ? `${fecha(F.horno.vaciado_ref)} (antes de la app)` : 'Nunca (desde que hay datos)'}</small></span></div>; })}</div></section>
-        {F.horno && grupos.length > 0 && <section aria-label="Qué se descuenta en cada cambio"><h3 className="subtitulo">Qué se descuenta del almacén en cada cambio</h3>
+        {F.horno && <section aria-label="Qué se descuenta en cada cambio"><h3 className="subtitulo">Qué se descuenta del almacén en cada cambio</h3>
+          {!grupos.length && <p className="nota">Este horno no tiene piezas puestas: sus cambios no descuentan nada del almacén (las pone quien prepara Limpieza en «Hornos»).</p>}
           <ul className="lista-simple">{grupos.map((g) => { const P = F.piezas.filter((p) => p.grupo === g);
             return <li key={g}><b>{hechoDe(g)}:</b> {P.map((p) => `${p.cantidad > 1 ? `${p.cantidad} × ` : ''}${p.nombre}${F.ve_precios && p.precio != null ? ` (${eur(p.precio)})` : ''}${p.marcada ? '' : ' (se elige)'}`).join(' · ')}</li>; })}</ul></section>}
         {F.horno && <section aria-label="Gasto de este horno"><h3 className="subtitulo">Gasto de este horno</h3>
           <div className="chips" role="group" aria-label="Periodo">{([['mes', 'Este mes'], ['ano', 'Este año'], ['todo', 'Todo']] as const).map(([k, t]) =>
             <button key={k} type="button" className="chip" aria-pressed={per === k} onClick={() => setPer(k)}>{t}</button>)}</div>
           <dl className="cifras-ficha">
-            {grupos.filter((g) => cuenta(g) > 0).map((g) => <div key={g}><dt>{g}</dt><dd>{cuenta(g)}</dd></div>)}
+            {cambiosPer.map((c) => <div key={c}><dt>{corto(c)}</dt><dd>{cuenta(c)}</dd></div>)}
             <div><dt>Cambios</dt><dd>{enPer.length}</dd></div>
             {F.ve_precios && <div><dt>Gasto</dt><dd>{gasto ? eur(gasto) : '—'}</dd></div>}
           </dl>
           {!enPer.length && <p className="nota">Ningún cambio apuntado en este periodo.</p>}</section>}
         <section aria-label="Historial"><h3 className="subtitulo">Historial</h3>
           {!hechos.length ? <p className="nota">Todavía no hay nada apuntado en esta máquina.</p> :
-            <div className="lista">{lista.map((r) => <div key={r.id} className="fila"><span className="fila-txt">
-              <b>{fecha(r.fin)} · {r.accion ?? r.titulo.replace(/ · [^·]*$/, '')}</b><small>{linea(r)}</small></span></div>)}</div>}
+            <div className="lista">{lista.map((r) => <button key={r.id} type="button" className="fila" onClick={() => setDetalle(r)}><span className="fila-txt">
+              <b>{fecha(r.fin)} · {r.accion ?? r.titulo.replace(/ · [^·]*$/, '')}</b><small>{[linea(r), r.fotos?.length ? `${r.fotos.length} foto${r.fotos.length > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')}</small></span>
+              <span className="fila-flecha" aria-hidden="true">›</span></button>)}</div>}
           {hechos.length > 15 && !todo && <button type="button" className="boton sec peq" onClick={() => setTodo(true)}>Ver todo ({hechos.length})</button>}
-        </section></>}
+        </section>
+        {detalle && <Ventana titulo={`${detalle.accion ?? detalle.titulo.replace(/ · [^·]*$/, '')} · ${F.codigo}`} alCerrar={() => setDetalle(null)}>
+          <dl className="datos-trabajo">
+            <dt>Cuándo</dt><dd>{detalle.fin ? new Date(detalle.fin).toLocaleString('es-ES', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : fecha(detalle.fecha)}</dd>
+            {detalle.quien && <><dt>Quién</dt><dd>{detalle.quien}</dd></>}
+            {detalle.minutos && <><dt>Tiempo</dt><dd>{detalle.minutos} min</dd></>}
+            {detalle.accion && <><dt>Lo hecho</dt><dd>{detalle.accion}</dd></>}
+            {detalle.motivo && <><dt>Motivo</dt><dd>{detalle.motivo}</dd></>}
+            {!!detalle.piezas?.length && <><dt>Piezas cambiadas</dt><dd>{detalle.piezas.map((p) => `${p.cantidad > 1 ? `${p.cantidad} × ` : ''}${p.nombre}`).join(', ')}{F.ve_precios && detalle.eur ? ` · ${eur(detalle.eur)}` : ''}</dd></>}
+            {detalle.nota && <><dt>Nota</dt><dd>{detalle.nota}</dd></>}
+          </dl>
+          {detalle.problema && <p className="aviso-linea">Aviso: {detalle.problema}</p>}
+          {!!detalle.checklist?.length && <div className="campo"><span>Checklist</span><p className="nota" style={{ margin: 0 }}>{detalle.checklist.map((x) =>
+            `${x.texto}: ${x.valor === 'bien' ? 'bien' : x.valor === 'mal' ? 'MAL' : x.valor == null ? '—' : String(x.valor)}`).join(' · ')}</p></div>}
+          <FotosTrabajo rutas={detalle.fotos ?? []} />
+        </Ventana>}</>}
     </Ventana>
   );
 }
@@ -280,7 +310,7 @@ function AbrirOT({ F, alCerrar, alGuardar }: { F: Ficha; alCerrar: () => void; a
   }, [reparte, empresa]);
   void estado;
   const horno = F.horno ? D?.hornos.find((h) => h.id === F.horno!.id) : null;
-  const G = horno && D ? gruposDe(D, horno.id) : [];
+  const G = horno && D ? cambiosDe(D, horno.id) : [];
   const grupos = que.filter((x) => G.includes(x));
   const piezas = horno && D ? D.piezas.filter((p) => p.horno_id === horno.id && grupos.includes(p.grupo)) : [];
   function toca(x: string) {
@@ -294,7 +324,7 @@ function AbrirOT({ F, alCerrar, alGuardar }: { F: Ficha; alCerrar: () => void; a
     if (!hecho) return setError(F.horno ? 'Marca qué hay que hacer.' : 'Escribe qué hay que hacer.');
     const pz = piezas.filter((p) => (cant[p.id] ?? '').trim() !== '').map((p) => ({ articulo_id: p.articulo_id, cantidad: Number(cant[p.id].replace(',', '.')), grupo: p.grupo }));
     if (pz.some((p) => !(p.cantidad > 0 && p.cantidad <= 50))) return setError('Las cantidades tienen que ser entre 1 y 50.');
-    if (grupos.some((g) => !pz.some((p) => p.grupo === g))) return setError('Marca qué piezas se cambian.');
+    if (grupos.some((g) => piezas.some((p) => p.grupo === g) && !pz.some((p) => p.grupo === g))) return setError('Marca qué piezas se cambian.');
     if (grupos.length && !motivo) return setError('Elige por qué se cambia.');
     setOcupado(true);
     const { error: e } = await limp().rpc('abrir_en_maquina', { p_empresa: empresa!.id, p_activo: F.activo, p_hecho: hecho, p_motivo: grupos.length ? motivo : null,
@@ -313,6 +343,7 @@ function AbrirOT({ F, alCerrar, alGuardar }: { F: Ficha; alCerrar: () => void; a
         <div className="campo"><span>¿Por qué se cambia?</span><div className="chips" role="group" aria-label="Por qué">
           {D.motivos.filter((m) => !m.baja).map((m) => <button key={m.id} type="button" className="chip" aria-pressed={motivo === m.texto} onClick={() => setMotivo(m.texto)}>{m.texto}</button>)}</div></div>
         {grupos.map((g) => <section key={g} aria-label={`Piezas: ${g}`}><h3 className="subtitulo">{g}</h3>
+          {!piezas.some((p) => p.grupo === g) && <p className="nota">Este horno no tiene piezas puestas para esto: no se descuenta nada del almacén.</p>}
           {piezas.filter((p) => p.grupo === g).map((p) => <div key={p.id} className="fila check">
             <input type="checkbox" className="casilla" aria-label={p.nombre} checked={(cant[p.id] ?? '') !== ''} onChange={(e) => setCant((c) => ({ ...c, [p.id]: e.target.checked ? String(p.cantidad) : '' }))} />
             <span className="fila-txt">{p.nombre}</span>
@@ -404,5 +435,64 @@ export function Hornos() {
           }}>Añadir motivo</button></div>}
       </section>
     </>
+  );
+}
+
+/** Las fotos de un trabajo (enlaces que valen 10 minutos; solo las ve quien puede ver ese trabajo). */
+export function FotosTrabajo({ rutas }: { rutas: string[] }) {
+  const [urls, setUrls] = useState<(string | null)[] | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    Promise.all(rutas.map(async (r) => (await supabase.storage.from('limpieza').createSignedUrl(r, 600)).data?.signedUrl ?? null)).then((u) => { if (vivo) setUrls(u); });
+    return () => { vivo = false; };
+  }, [rutas.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rutas.length) return null;
+  if (!urls) return <p className="nota">Cargando {rutas.length === 1 ? 'la foto' : `las ${rutas.length} fotos`}…</p>;
+  const ok = urls.filter((u): u is string => !!u);
+  if (!ok.length) return <p className="nota">{rutas.length === 1 ? '1 foto' : `${rutas.length} fotos`} (no se pueden ver ahora).</p>;
+  return <div className="fotos-trabajo" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
+    {ok.map((u, i) => <a key={i} href={u} target="_blank" rel="noreferrer"><img src={u} alt={`Foto ${i + 1}`} style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 8 }} /></a>)}</div>;
+}
+
+/** «¿Se ha cambiado algo en el horno?» al terminar un trabajo en él: los cambios, el motivo y las piezas (salen marcadas las de siempre). */
+export interface CambiosHorno { cambios: string[]; motivo: string; piezas: { articulo_id: string; cantidad: number; grupo: string }[]; error: string | null }
+export function ElegirCambios({ horno, alCambiar }: { horno: string; alCambiar: (c: CambiosHorno) => void }) {
+  const { D } = useHornos();
+  const [si, setSi] = useState(false);
+  const [grupos, setGrupos] = useState<string[]>([]);
+  const [cant, setCant] = useState<Record<string, string>>({});
+  const [motivo, setMotivo] = useState('');
+  const piezas = D ? D.piezas.filter((p) => p.horno_id === horno && grupos.includes(p.grupo)) : [];
+  useEffect(() => {
+    const pz = piezas.filter((p) => (cant[p.id] ?? '').trim() !== '').map((p) => ({ articulo_id: p.articulo_id, cantidad: Number(cant[p.id].replace(',', '.')), grupo: p.grupo }));
+    const error = !si || !grupos.length ? null : !motivo ? 'Elige por qué se ha cambiado.' : pz.some((p) => !(p.cantidad > 0 && p.cantidad <= 50)) ? 'Las cantidades tienen que ser entre 1 y 50.'
+      : grupos.some((g) => piezas.some((p) => p.grupo === g) && !pz.some((p) => p.grupo === g)) ? 'Marca qué piezas se han cambiado.' : null;
+    alCambiar({ cambios: si ? grupos.map(hechoDe) : [], motivo: si ? motivo : '', piezas: si ? pz : [], error });
+  }, [si, grupos, cant, motivo, D]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!D) return null;
+  const G = cambiosDe(D, horno);
+  function toca(g: string) {
+    const on = !grupos.includes(g);
+    setGrupos((l) => (on ? [...l, g] : l.filter((x) => x !== g)));
+    setCant((c) => { const n = { ...c }; D!.piezas.filter((p) => p.horno_id === horno && p.grupo === g).forEach((p) => { n[p.id] = on && p.marcada ? String(p.cantidad) : ''; }); return n; });
+  }
+  return (
+    <section aria-label="Cambios en el horno"><h3 className="subtitulo">¿Se ha cambiado algo en el horno?</h3>
+      <div className="si-no" role="group" aria-label="¿Se ha cambiado algo?">
+        <button type="button" aria-pressed={!si} onClick={() => setSi(false)}>No</button>
+        <button type="button" aria-pressed={si} onClick={() => setSi(true)}>Sí</button></div>
+      {si && <>
+        <div className="chips" role="group" aria-label="Qué se ha cambiado">{G.map((g) => <button key={g} type="button" className="chip" aria-pressed={grupos.includes(g)} onClick={() => toca(g)}>{hechoDe(g)}</button>)}</div>
+        {grupos.length > 0 && <>
+          <div className="campo"><span>¿Por qué se ha cambiado?</span><div className="chips" role="group" aria-label="Por qué">
+            {D.motivos.filter((m) => !m.baja).map((m) => <button key={m.id} type="button" className="chip" aria-pressed={motivo === m.texto} onClick={() => setMotivo(m.texto)}>{m.texto}</button>)}</div></div>
+          {grupos.map((g) => <div key={g} role="group" aria-label={`Piezas: ${g}`}><b>{g}</b>
+            {!piezas.some((p) => p.grupo === g) && <p className="nota">Este horno no tiene piezas puestas para esto: no se descuenta nada del almacén.</p>}
+            {piezas.filter((p) => p.grupo === g).map((p) => <div key={p.id} className="fila check">
+              <input type="checkbox" className="casilla" aria-label={p.nombre} checked={(cant[p.id] ?? '') !== ''} onChange={(e) => setCant((c) => ({ ...c, [p.id]: e.target.checked ? String(p.cantidad) : '' }))} />
+              <span className="fila-txt">{p.nombre}</span>
+              {(cant[p.id] ?? '') !== '' && <input aria-label={`Cuántos ${p.nombre}`} inputMode="numeric" style={{ width: 64 }} value={cant[p.id]} onChange={(e) => setCant((c) => ({ ...c, [p.id]: e.target.value }))} />}
+            </div>)}</div>)}</>}</>}
+    </section>
   );
 }

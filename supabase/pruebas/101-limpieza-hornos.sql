@@ -71,14 +71,33 @@ insert into ot select limpieza.abrir_en_maquina('f6f6f6f6-0000-0000-0000-0000000
 select pruebas.ok((select estado = 'pendiente' and asignados = '{f6f6f6f6-0000-0000-0000-0000000000f1}' and accion = 'Cambio de cono' and jsonb_array_length(piezas) = 1
                    from limpieza.trabajos where id = (select id from ot)), 'abre la OT para sí mismo, pendiente, con lo que hay que cambiar');
 select limpieza.terminar((select id from ot), 30);
+insert into ot select limpieza.abrir_en_maquina('f6f6f6f6-0000-0000-0000-000000000001', 'f6f6f6f6-0000-0000-0000-0000000000e1', 'Cambio de cono', 'Tolva atascada',
+  '[{"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d1", "cantidad": 1, "grupo": "Cono"}, {"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d2", "cantidad": 2, "grupo": "Cono"}]', null, null);
+create temp table ot2 (id uuid) on commit drop;
+insert into ot2 select id from limpieza.trabajos where estado = 'pendiente' and accion = 'Cambio de cono';
+select pruebas.falla($q$select limpieza.terminar((select id from ot2), 20, '[]', null, null, null, null,
+  '[{"articulo_id": "f7f7f7f7-0000-0000-0000-0000000000d9", "cantidad": 1}]')$q$, 'al terminar no se añade una pieza que no era de la OT');
+select limpieza.terminar((select id from ot2), 20, '[]', null, null, null, null, '[{"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d2", "cantidad": 1, "grupo": "Cono"}]');
+-- una limpieza del horno en la que se cambió el cono
+create temp table ot3 (id uuid) on commit drop;
+insert into ot3 select limpieza.abrir_en_maquina('f6f6f6f6-0000-0000-0000-000000000001', 'f6f6f6f6-0000-0000-0000-0000000000e1', 'Limpieza', null, '[]', null, null);
+select pruebas.falla($q$select limpieza.terminar((select id from ot3), 20, '[]', null, null, null, null, '[{"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d1", "cantidad": 1, "grupo": "Cono"}]', '{Cambio de cono}', null)$q$,
+  'si se cambió algo, hay que decir por qué');
+select limpieza.terminar((select id from ot3), 20, '[]', null, null, null, null, '[{"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d1", "cantidad": 1, "grupo": "Cono"}]', '{Cambio de cono}', 'Tolva atascada');
 reset role;
-select pruebas.ok((select count(*) = 2 from limpieza.trabajos where activo_id = 'f6f6f6f6-0000-0000-0000-0000000000e1' and estado = 'hecho' and clase = 'suelto' and id <> (select id from ot)),
+select pruebas.ok((select count(*) = 2 from limpieza.trabajos where activo_id = 'f6f6f6f6-0000-0000-0000-0000000000e1' and estado = 'hecho' and clase = 'suelto' and id not in (select id from ot union select id from ot2 union select id from ot3)),
   'el cambio y el vaciado quedan como trabajos hechos (el repetido no se apunta dos veces)');
 select pruebas.ok((select titulo = 'Cambio de cono · M7' and motivo = 'Tolva atascada' and jsonb_array_length(piezas) = 2 and minutos = 20
                      and hecho_por = 'f6f6f6f6-0000-0000-0000-0000000000f1' from limpieza.trabajos where id = 'f6f6f6f6-0000-0000-0000-0000000000b9'), 'con lo hecho, el motivo y las piezas');
 select pruebas.ok((select count(*) = 2 and bool_and(motivo = 'ATASCO' and maquina = 'M7') from nucleo.consumos where grupo = 'horno:f6f6f6f6-0000-0000-0000-0000000000b9'), 'cada pieza, su consumo (el vaciado, ninguno)');
-select pruebas.ok((select count(*) = 1 and bool_and(cantidad = 2) from nucleo.consumos where grupo = 'horno:' || (select id from ot)), 'la OT de cambio, al terminarla, descuenta sus piezas');
-delete from limpieza.trabajos where id = (select id from ot);
+select pruebas.ok((select count(*) = 1 and bool_and(cantidad = 2) from nucleo.consumos where grupo = 'horno:' || (select id from ot where id not in (select id from ot2))), 'la OT de cambio, al terminarla, descuenta sus piezas');
+select pruebas.ok((select jsonb_array_length(piezas) = 1 from limpieza.trabajos where id = (select id from ot2))
+                  and (select count(*) = 1 and bool_and(cantidad = 1) from nucleo.consumos where grupo = 'horno:' || (select id from ot2)),
+                  'al terminar la OT se desmarca lo que no se cambió: solo se descuenta lo que queda');
+select pruebas.ok((select accion = 'Limpieza + Cambio de cono' from limpieza.trabajos where id = (select id from ot3))
+                  and (select count(*) = 1 and bool_and(motivo = 'ATASCO') from nucleo.consumos where grupo = 'horno:' || (select id from ot3)),
+                  'una limpieza de horno en la que se cambió el cono: queda lo hecho, el motivo y se descuenta la pieza');
+delete from limpieza.trabajos where id in (select id from ot union select id from ot2 union select id from ot3);
 select pruebas.ok((select count(*) = 2 and bool_and(m.tipo = 'salida' and m.motivo = 'ATASCO' and m.activos = '{f5f5f5f5-0000-0000-0000-0000000000e1}'
                      and m.centro_id = 'f5f5f5f5-0000-0000-0000-0000000000c1' and m.extra->>'grupo' = 'horno:f6f6f6f6-0000-0000-0000-0000000000b9' and m.nota = 'Horno M7: Cambio de cono')
                    from almacen.movimientos m where m.origen like 'consumo:%'), 'y su salida del almacén, con el motivo, la máquina de la Fábrica y su nave');
