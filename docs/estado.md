@@ -810,7 +810,7 @@ Decidido por Cristian (22/11):
   nave, artículo, almacén, cantidad de uno, enlace), añadir y quitar pasos. Migración **0049** (`almacen.ronda_marcas`, ajuste `ronda`);
   copia (los 10 pasos de la vieja en su orden y sus marcas). Pruebas: BD 94 (5), 84 (63); `ronda.spec.ts` (5).
 
-- **Trozo 4a AVERÍAS hecho (29/11); 0050 y copia SIN APLICAR (esperan el «sí»):** decidido por Cristian: el trozo 4 **por partes** (4a averías,
+- **Trozo 4a AVERÍAS hecho; 0050 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; 12 averías = vieja, 12 de sus 15 enlaces —los otros 3 apuntaban a un pistón y dos cuarentenas que ya no existen en la vieja—, 2 de Limpieza revisados):** decidido por Cristian: el trozo 4 **por partes** (4a averías,
   4b informes de consumo por persona). Apartado **Almacén → Averías**: cifras (abiertas, averías y coste del periodo, evitables; los € solo
   con permiso de precios), este mes / este año / 12 meses, «Abrir avería» (máquina, fecha, qué se ha roto con botones), aviso de las que no
   tienen causa, abiertas, por causa / máquina / qué se rompe y todas. **Ficha**: qué, causa (botones del ajuste + «Otra» escrita; pone sola
