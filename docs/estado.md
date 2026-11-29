@@ -902,7 +902,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   Otras piezas) y los 9 motivos (la primera vez). Comprobado (29/11): los 43 artículos de las piezas de la vieja están en la nueva.
   No hecho de la vieja: descontar solo las juntas que falten si ya se cambiaron ese día en ese horno. Pruebas: BD 101 (11), 79 (17);
   `midia.spec.ts` (+1), `limpieza.spec.ts` (+1).
-- **INYECTORAS Y HORNOS, LISTA Y FICHA (29/11, con las fotos de la vieja que mandó Cristian; sin QR). 0057 SIN APLICAR, falta el «sí».**
+- **INYECTORAS Y HORNOS, LISTA Y FICHA (29/11, con las fotos de la vieja que mandó Cristian; sin QR). 0057 APLICADA por Claude con el «sí» de Cristian (29/11): 28 precios en el núcleo; los 33 hornos con vaciado cada 180 días, modelo y capacidad de la vieja; lo hecho y el motivo en 37 trabajos de horno ya copiados (6 vaciados; el 7.º llega con la próxima copia). La lista da 72 máquinas, 31 con limpieza apuntada y 27 hornos con el vaciado sin fecha.**
   Decidido: inyectoras también, limpiado y vaciado, qué se descuenta y gasto, y «+ Abrir OT». En **Mi día → «Máquinas»**: «Inyectoras y
   hornos» (buscar, Todos / cada tipo / «Toca vaciar (N)»; en cada una «Limpiado hace N días» o «Nunca limpiado», nave, quién, OT abiertas y,
   en los hornos, el vaciado: sin fecha / atrasado / «vaciar antes del…» 30 días antes / al día, como la vieja; `limpieza.maquinas_estado`).
