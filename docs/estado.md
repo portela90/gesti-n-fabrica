@@ -740,7 +740,7 @@ Decidido por Cristian (22/11):
   `window.__OCR_MOCK`). El lector de verdad no se ha podido probar desde la sesión (la red no llega a jsdelivr). `ejes.spec.ts` (13).
   **Pendiente de Ejes:** planos (necesita guardar archivos en Supabase: migración nueva). **Cristian (29/11): los planos se dejan para más
   adelante** (los de ejes y los de barras, juntos).
-- **Trozo 2c BARRAS Y HORNO hecho (29/11); 0044 y copia SIN APLICAR (esperan el «sí» de Cristian):** decidido por Cristian: **un apartado
+- **Trozo 2c BARRAS Y HORNO hecho; 0044 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; ajuste con 3 secciones, la barra BE-04 ×2 rota en la F27 guardada, tolvas quitadas igual que la vieja: hierro 3, refractaria 1):** decidido por Cristian: **un apartado
   «Barras y horno» con pestañas** (las secciones del ajuste `recambios`: Barras, Tornillos, Horno; cada una = las piezas de una familia).
   Cifras (referencias, en stock, para pedir, cambios 30 días); **Registrar cambio** (fecha, inyectora, pieza —primero las de esa máquina; si
   no tenía, se le asigna sola—, cuántas con botones hasta las que lleva la máquina, motivo con aviso si falta y «Otro» escrito, de qué
