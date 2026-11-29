@@ -833,7 +833,7 @@ Decidido por Cristian (22/11):
   deja guardarlo. La copia saca las personas de lo marcado en cada artículo de la vieja (ficha «informar»), con su nombre puesto en
   mayúscula desde ese código (no se escriben nombres en el repositorio) y el último envío. Pruebas: BD 96 (3), 84 (67); `informes.spec.ts` (3).
 
-- **APROBACIONES hechas (29/11; 0052 y copia SIN APLICAR, falta el «sí» de Cristian).** Decidido «con un permiso»: `almacen.aprobacion.dar`
+- **APROBACIONES hechas; 0052 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; ajuste = vieja: desde 7/11, más de 300 €, bajas de ejes; salen 6 salidas por aprobar; la vieja no tenía marcas ni ejes de baja). La persona que aprobaba en la vieja aún no es usuaria de la nueva: aprobará cuando entre con el rol de encargado o administrador.** Decidido «con un permiso»: `almacen.aprobacion.dar`
   (de partida, encargado; el administrador por su `*`). Piden visto bueno las **salidas de más de X €** (cantidad × precio) y las **bajas de ejes**
   (`ejes.baja_en`, lo pone un disparador al dar de baja), desde la fecha del ajuste `aprobaciones` (`desde`, `salida_eur`, `baja_eje`).
   El apunte cuenta desde el principio: esto es solo el visto bueno. Tabla `almacen.aprobaciones` (solo se añade; la última marca manda:
