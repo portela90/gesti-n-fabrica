@@ -144,3 +144,19 @@ test('fin de semana en el móvil más estrecho: nada se aplasta ni se sale', asy
   await page.getByRole('group', { name: 'Botiquín' }).getByRole('button', { name: 'Mal' }).click();
   expect(await desbordes(page), 'checklist').toEqual([]);
 });
+
+test('checklist del encargado: «No aplica» y el punto de texto (opcional)', async ({ page }) => {
+  const t = tablas();
+  await page.clock.install({ time: LUNES });
+  const sim = await simular(page, { dentro: true, sesion: sesion(ENCARGADO), tablas: t, rpc: { ...rpc(t), puntos_encargado: () => [
+    { plantilla: 'Cierre', texto: 'Cuarto cerrado', tipo: 'ok' }, { plantilla: 'Cierre', texto: 'Bidones', tipo: 'num', minimo: 2 }, { plantilla: 'Cierre', texto: 'Comentarios', tipo: 'texto' }] } });
+  await page.goto('./#/m/limpieza/finde');
+  await page.getByRole('button', { name: 'Checklist del encargado' }).click();
+  const v = page.getByRole('dialog', { name: /Checklist del encargado/ });
+  await v.getByRole('group', { name: 'Cuarto cerrado' }).getByRole('button', { name: 'No aplica' }).click();
+  await v.getByRole('group', { name: 'Bidones' }).getByRole('button', { name: 'No aplica' }).click();
+  await expect(v.getByText('2 de 2 revisados')).toBeVisible();
+  await v.getByRole('button', { name: 'Terminar y enviar' }).click();
+  await expect.poll(() => (sim.find((l) => l.ruta.includes('/rpc/guardar_revision'))?.cuerpo as Record<string, unknown>)?.p_items).toEqual([
+    expect.objectContaining({ texto: 'Cuarto cerrado', estado: 'na' }), expect.objectContaining({ texto: 'Bidones', estado: 'na', valor: null })]);
+});

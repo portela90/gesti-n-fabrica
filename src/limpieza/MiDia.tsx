@@ -6,6 +6,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alVaciarse, borrarErrores, encolar, useCola } from './cola';
 import { ElegirCambios, FotosTrabajo, Maquinas, type CambiosHorno } from './Hornos';
+import { FinJornada, hayQueAvisar, PedirQuedarse, RespuestaQuedarse, textoPet, useQuedarse } from './Quedarse';
 
 export interface Trabajo {
   id: string; empresa_id: string; fecha: string; clase: 'fija' | 'habitual' | 'suelto'; titulo: string; descripcion: string | null; lugar: string | null;
@@ -23,7 +24,7 @@ export interface Trabajo {
   /** Qué puedo hacer con él (lo dice la base de datos, con las reglas de la app vieja). */
   permite?: { corregir: boolean; dia: boolean; todo: boolean; quitar: boolean; reabrir: boolean; tiempo: boolean };
 }
-interface Punto { texto: string; tipo: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean; plantilla: string }
+interface Punto { texto: string; tipo: 'ok' | 'num' | 'texto'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean; plantilla: string }
 interface Habitual { id: string; titulo: string; descripcion: string | null; grupo: string | null; lugar: string | null; minutos_est: number | null; maquina: string | null }
 
 export const limp = () => supabase.schema('limpieza');
@@ -34,7 +35,7 @@ export const durTxt = (m: number | null) => (m == null ? '' : m < 60 ? `${m} min
 const ERRORES: Record<string, string> = {
   NO_PERMISO: 'No tienes permiso para esto.', YA_HECHO: 'Este trabajo ya está terminado.', FOTO_FALTA: 'Falta la foto de un punto que está mal.',
   CHECKLIST_MAL: 'Falta contestar algún punto.', TIEMPO_MAL: 'Pon cuánto has tardado.', SIN_FICHA: 'Tu usuario no está enlazado con tu ficha de trabajador.',
-  TITULO_MAL: 'Escribe qué has hecho.', FALTA_QUIEN: 'Elige para quién es.', FALTA_EQUIPO: 'Elige el equipo.', PERSONA_DE_OTRA_UNIDAD: 'Hay una persona que no es de esta unidad de trabajo.', FALTA_NOTA: 'Escribe una nota.', ESTADO_MAL: 'Ese estado no vale.', NO_ESTA: 'Eso ya no está en el problema.', TEXTO_MAL: 'Escribe el texto (hasta 1000 letras).', FALTA_PUNTO: 'Falta por marcar un punto.', FALTA_EXPLICAR: 'Explica qué pasa o pon una foto en los puntos que están mal.', YA_CERRADA: 'Ya está enviada: no se puede cambiar.', ES_FIJA: 'Una tarea fija no se cambia de día.', REPARTO_MAL: 'Elige qué hacer con los que no traen persona.', FOTO_MAL: 'La foto no es de esta revisión.', DEMASIADAS: 'Son demasiadas a la vez.', FUERA_DE_TU_EQUIPO: 'Solo puedes repartir a la gente de tu equipo.', FECHA_MAL: 'Esa fecha no vale.', FALTA_DONDE: 'Es un problema (aceite, derrame, fuga…): pon dónde es, por ejemplo F30 o Nave 1.', NO_HECHO: 'Ese trabajo no está terminado.', DATOS_MAL: 'Algún dato no vale.', 'Failed to fetch': 'Sin conexión: inténtalo cuando tengas red.',
+  TITULO_MAL: 'Escribe qué has hecho.', FALTA_QUIEN: 'Elige para quién es.', FALTA_EQUIPO: 'Elige el equipo.', PERSONA_DE_OTRA_UNIDAD: 'Hay una persona que no es de esta unidad de trabajo.', FALTA_NOTA: 'Escribe una nota.', ESTADO_MAL: 'Ese estado no vale.', NO_ESTA: 'Eso ya no está en el problema.', TEXTO_MAL: 'Escribe el texto (hasta 1000 letras).', FALTA_PUNTO: 'Falta por marcar un punto.', FALTA_EXPLICAR: 'Explica qué pasa o pon una foto en los puntos que están mal.', YA_CERRADA: 'Ya está enviada: no se puede cambiar.', ES_FIJA: 'Una tarea fija no se cambia de día.', REPARTO_MAL: 'Elige qué hacer con los que no traen persona.', FOTO_MAL: 'La foto no es de esta revisión.', DEMASIADAS: 'Son demasiadas a la vez.', FUERA_DE_TU_EQUIPO: 'Solo puedes repartir a la gente de tu equipo.', FECHA_MAL: 'Esa fecha no vale.', YA_PEDIDO: 'Ya lo has pedido: espera la respuesta.', YA_RESPONDIDA: 'Ya está contestada.', FALTA_MOTIVO: 'Escribe por qué.', FALTA_DONDE: 'Es un problema (aceite, derrame, fuga…): pon dónde es, por ejemplo F30 o Nave 1.', NO_HECHO: 'Ese trabajo no está terminado.', DATOS_MAL: 'Algún dato no vale.', 'Failed to fetch': 'Sin conexión: inténtalo cuando tengas red.',
 };
 export const textoError = (m: string) => { const k = Object.keys(ERRORES).find((x) => m.includes(x)); return k ? ERRORES[k] : m; };
 
@@ -71,6 +72,9 @@ export function MiDia() {
   const [nuevo, setNuevo] = useState(false);
   const [horno, setHorno] = useState(false);
   const cola = useCola();
+  const q = useQuedarse();
+  const [jornada, setJornada] = useState<{ t: Trabajo; quedan: number; falta: number | null } | null>(null);
+  const [pidiendo, setPidiendo] = useState<{ t: Trabajo; sug?: number } | null>(null);
 
   const cargar = useCallback(async () => {
     const { data, error } = await limp().rpc('mi_dia', { p_empresa: empresa!.id, p_fecha: hoy() });
@@ -98,6 +102,22 @@ export function MiDia() {
   const despues = deHoy.filter((t) => t !== siguiente);
   const t = (lista ?? []).find((x) => x.id === abierto) ?? null;
 
+  // aviso de fin de jornada: al cargar y cada minuto, primero lo empezado y luego lo pendiente
+  const ocupada = !!(abierto || nuevo || horno || jornada || pidiendo);
+  useEffect(() => {
+    const mira = () => {
+      if (ocupada || document.hidden) return;
+      for (const x of [...enCurso.filter((y) => y.estado === 'en_curso'), ...pendientes]) {
+        const a = hayQueAvisar(x, q.fin, q.pets);
+        if (a) { try { localStorage.setItem(a.clave, '1'); } catch { /* sin almacenamiento */ } setJornada({ t: x, quedan: a.quedan, falta: a.falta }); return; }
+      }
+    };
+    mira();
+    const h = setInterval(mira, 60000);
+    return () => clearInterval(h);
+  }, [ocupada, lista, q.fin, q.pets]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fila = (x: Trabajo, grande?: boolean) => <FilaTrabajo key={x.id} t={x} grande={grande} abrir={() => setAbierto(x.id)} extra={textoPet(q.pets.find((p) => p.trabajo_id === x.id))} />;
+
   return (
     <>
       {(sinRed || cola.pendientes.length > 0) && (
@@ -113,20 +133,20 @@ export function MiDia() {
         <>
           {siguiente && <>
             <h2 className="subtitulo">{enCurso.includes(siguiente) ? 'Ahora' : 'Siguiente'}</h2>
-            <div className="lista"><FilaTrabajo t={siguiente} grande abrir={() => setAbierto(siguiente.id)} /></div>
+            <div className="lista">{fila(siguiente, true)}</div>
           </>}
-          {enCurso.length > 1 && <div className="lista">{enCurso.slice(1).map((x) => <FilaTrabajo key={x.id} t={x} abrir={() => setAbierto(x.id)} />)}</div>}
+          {enCurso.length > 1 && <div className="lista">{enCurso.slice(1).map((x) => fila(x))}</div>}
           {atrasados.length > 0 && <>
             <h2 className="subtitulo">Atrasados</h2>
-            <div className="lista">{atrasados.map((x) => <FilaTrabajo key={x.id} t={x} abrir={() => setAbierto(x.id)} />)}</div>
+            <div className="lista">{atrasados.map((x) => fila(x))}</div>
           </>}
           {despues.length > 0 && <>
             <h2 className="subtitulo">Después</h2>
-            <div className="lista">{despues.map((x) => <FilaTrabajo key={x.id} t={x} abrir={() => setAbierto(x.id)} />)}</div>
+            <div className="lista">{despues.map((x) => fila(x))}</div>
           </>}
           {hechos.length > 0 && <>
             <h2 className="subtitulo">Hechos hoy</h2>
-            <div className="lista">{hechos.map((x) => <FilaTrabajo key={x.id} t={x} abrir={() => setAbierto(x.id)} />)}</div>
+            <div className="lista">{hechos.map((x) => fila(x))}</div>
           </>}
         </>
       )}
@@ -136,13 +156,18 @@ export function MiDia() {
       </div>
       {horno && <Maquinas alCerrar={() => setHorno(false)} alGuardar={() => { setHorno(false); setTimeout(() => { void cargar(); }, 800); }} />}
       {t && <TrabajoAbierto key={t.id + (terminarYa ? '-t' : '')} t={t} inicial={terminarYa ? 'terminar' : undefined} cambiar={(c) => cambiar(t.id, c)}
-        alCerrar={() => { setAbierto(null); setTerminarYa(false); }} alRecargar={() => { setAbierto(null); setTerminarYa(false); void cargar(); }} />}
+        alCerrar={() => { setAbierto(null); setTerminarYa(false); }} alRecargar={() => { setAbierto(null); setTerminarYa(false); void cargar(); }}
+        alQuedarse={!q.pets.some((p) => p.trabajo_id === t.id) ? () => { setAbierto(null); setPidiendo({ t }); } : undefined} />}
+      {jornada && q.fin && <FinJornada t={jornada.t} fin={q.fin} quedan={jornada.quedan} falta={jornada.falta} alCerrar={() => setJornada(null)}
+        alPedir={(sug) => { setPidiendo({ t: jornada.t, sug }); setJornada(null); }} />}
+      {pidiendo && <PedirQuedarse t={pidiendo.t} sugerido={pidiendo.sug} alCerrar={() => setPidiendo(null)} alPedido={() => { setPidiendo(null); void q.recargar(); void cargar(); }} />}
+      <RespuestaQuedarse pets={q.pets} />
       {nuevo && <NuevoTrabajo alCerrar={() => setNuevo(false)} alCrear={(id, hecho) => { setNuevo(false); cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
     </>
   );
 }
 
-export function FilaTrabajo({ t, abrir, grande }: { t: Trabajo; abrir: () => void; grande?: boolean }) {
+export function FilaTrabajo({ t, abrir, grande, extra }: { t: Trabajo; abrir: () => void; grande?: boolean; extra?: string | null }) {
   const donde = [t.maquina, t.zona, t.lugar].filter(Boolean).join(' · ');
   const otros = t.nombres.length > 1 ? `Con ${t.nombres.join(', ')}` : '';
   const chapa = t.estado === 'hecho' ? ['Hecho', 'firmado'] : t.estado === 'en_curso' ? ['En curso', 'pendiente'] : t.estado === 'pausado' ? ['En pausa', 'pendiente'] : t.atrasado ? ['Atrasado', 'sin-cuadrar'] : null;
@@ -152,7 +177,8 @@ export function FilaTrabajo({ t, abrir, grande }: { t: Trabajo; abrir: () => voi
       <span className="fila-txt"><b>{t.titulo}</b>
         <small>{[donde, t.turno, t.estado === 'hecho' ? durTxt(t.minutos) : t.minutos_est ? `suele llevar ${durTxt(t.minutos_est)}` : ''].filter(Boolean).join(' · ')}</small>
         {otros && <small>{otros}</small>}
-        {t.aviso_reparto && t.estado !== 'hecho' && <small className="aviso-reparto">{t.aviso_reparto}</small>}</span>
+        {t.aviso_reparto && t.estado !== 'hecho' && <small className="aviso-reparto">{t.aviso_reparto}</small>}
+        {extra && <small className="aviso-reparto">{extra}</small>}</span>
       {(urg || chapa) && <span className="chapas-fila">{urg && <span className="chapa urgente">Urgente</span>}{chapa && <span className={'chapa ' + chapa[1]}>{chapa[0]}</span>}</span>}
     </button>
   );
@@ -161,8 +187,8 @@ export function FilaTrabajo({ t, abrir, grande }: { t: Trabajo; abrir: () => voi
 // =====================================================================================
 // Trabajo abierto
 // =====================================================================================
-export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
-  alRepartir?: () => void; alRecargar?: () => void; inicial?: 'terminar' }) {
+export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, alQuedarse, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
+  alRepartir?: () => void; alRecargar?: () => void; alQuedarse?: () => void; inicial?: 'terminar' }) {
   const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema' | 'corregir' | 'tiempo'>(inicial ?? 'ver');
   const [ocupado, setOcupado] = useState(false);
   const pm = t.permite;
@@ -234,6 +260,7 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, i
       {t.puedo && <div className="acciones-cal">
         <label className="boton sec peq">Añadir foto<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void ponerFoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
         {paso === 'ver' && <button type="button" className="boton sec peq" onClick={() => setPaso('problema')}>Hay un problema</button>}
+        {paso === 'ver' && alQuedarse && t.mio && !hecho && t.fecha <= hoy() && <button type="button" className="boton sec peq" onClick={alQuedarse}>Necesito quedarme</button>}
       </div>}
       {alRepartir && !hecho && <div className="acciones-cal"><button type="button" className="boton sec peq" onClick={alRepartir}>Cambiar a quién le toca</button></div>}
       {pm && (pm.corregir || pm.quitar || pm.reabrir || pm.tiempo) && paso === 'ver' && <div className="acciones-cal">
@@ -312,7 +339,7 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
     for (let i = 0; i < puntos.length; i++) {
       const p = puntos[i], r = resp[i] ?? {};
       if (p.tipo === 'ok' && !r.valor) return setError(`Contesta «${p.texto}».`);
-      if (p.tipo === 'num' && (r.valor == null || r.valor.trim() === '' || Number.isNaN(Number(r.valor.replace(',', '.'))))) return setError(`Pon el número de «${p.texto}».`);
+      if (p.tipo === 'num' && r.valor !== 'na' && (r.valor == null || r.valor.trim() === '' || Number.isNaN(Number(r.valor.replace(',', '.'))))) return setError(`Pon el número de «${p.texto}» o «No aplica».`);
       if (p.tipo === 'ok' && r.valor === 'mal' && p.foto_si_mal && !r.foto) return setError(`«${p.texto}» está mal: haz una foto.`);
     }
     if (!minutosFinal || minutosFinal < 1 || minutosFinal > 720) return setError(minutosFinal && minutosFinal > 720 ? 'Como mucho 12 horas: di cuánto has tardado de verdad.' : 'Di cuánto has tardado.');
@@ -323,7 +350,8 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
     if (piezas.some((p) => !(p.cantidad > 0 && p.cantidad <= 50))) return setError('Las cantidades de las piezas tienen que ser entre 1 y 50.');
     if (cambios?.error) return setError(cambios.error);
     const conCambios = !!cambios?.cambios.length;
-    const checklist = puntos.map((p, i) => ({ valor: p.tipo === 'num' ? Number((resp[i].valor ?? '').replace(',', '.')) : resp[i].valor, ...(resp[i].foto ? { foto: resp[i].foto } : {}) }));
+    const checklist = puntos.map((p, i) => ({ valor: p.tipo === 'num' && resp[i]?.valor !== 'na' ? Number((resp[i].valor ?? '').replace(',', '.')) : p.tipo === 'texto' ? (resp[i]?.valor ?? '').trim() || null : resp[i].valor,
+      ...(resp[i]?.foto ? { foto: resp[i].foto } : {}) }));
     const cuando = new Date().toISOString();
     void encolar({ tipo: 'rpc', fn: 'terminar', args: { p_trabajo: t.id, p_minutos: minutosFinal, p_checklist: checklist, p_nota: nota.trim() || null, p_cuando: cuando,
       ...(variable ? { p_cantidad: kg, p_centro: nave } : {}), ...(t.piezas_info?.length ? { p_piezas: piezas } : conCambios ? { p_piezas: cambios!.piezas } : {}),
@@ -346,15 +374,22 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
               <li key={i} className="punto">
                 <b>{p.texto}</b>{p.ayuda && <small className="nota">{p.ayuda}</small>}
                 {p.tipo === 'ok' ? (
-                  <div className="si-no" role="group" aria-label={p.texto}>
+                  <div className="si-no tres" role="group" aria-label={p.texto}>
                     <button type="button" aria-pressed={r.valor === 'bien'} onClick={() => pon(i, { valor: 'bien' })}>Bien</button>
                     <button type="button" aria-pressed={r.valor === 'mal'} onClick={() => pon(i, { valor: 'mal' })}>Mal</button>
+                    <button type="button" aria-pressed={r.valor === 'na'} onClick={() => pon(i, { valor: 'na' })}>No aplica</button>
                   </div>
+                ) : p.tipo === 'texto' ? (
+                  <label className="campo"><span>Escribe (opcional)</span>
+                    <input aria-label={p.texto} maxLength={500} value={r.valor ?? ''} onChange={(e) => pon(i, { valor: e.target.value })} /></label>
                 ) : (
-                  <label className="campo"><span>{p.minimo != null ? `Cuántos (mínimo ${p.minimo})` : 'Cuántos'}</span>
-                    <input inputMode="decimal" aria-label={p.texto} value={r.valor ?? ''} onChange={(e) => pon(i, { valor: e.target.value })} /></label>
+                  <div className="fila-campos">
+                    <label className="campo"><span>{p.minimo != null ? `Cuántos (mínimo ${p.minimo})` : 'Cuántos'}</span>
+                      <input inputMode="decimal" aria-label={p.texto} disabled={r.valor === 'na'} value={r.valor === 'na' ? '' : r.valor ?? ''} onChange={(e) => pon(i, { valor: e.target.value })} /></label>
+                    <label className="check"><input type="checkbox" checked={r.valor === 'na'} onChange={(e) => pon(i, { valor: e.target.checked ? 'na' : '' })} /> No aplica</label>
+                  </div>
                 )}
-                {p.tipo === 'num' && p.minimo != null && r.valor && Number(r.valor.replace(',', '.')) < p.minimo && <small className="error">Por debajo del mínimo: avisa a tu encargado.</small>}
+                {p.tipo === 'num' && p.minimo != null && r.valor && r.valor !== 'na' && Number(r.valor.replace(',', '.')) < p.minimo && <small className="error">Por debajo del mínimo: avisa a tu encargado.</small>}
                 {p.tipo === 'ok' && r.valor === 'mal' && (
                   <label className={'boton peq ' + (r.foto ? 'sec' : '')}>{r.foto ? 'Foto hecha ✓ (cambiar)' : p.foto_si_mal ? 'Hacer foto (obligatoria)' : 'Hacer foto'}
                     <input type="file" accept="image/*" capture="environment" hidden aria-label={`Foto de ${p.texto}`} onChange={(e) => { void fotoPunto(i, e.target.files?.[0]); e.target.value = ''; }} /></label>)}
@@ -580,7 +615,8 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial }: { al
 /** Lo contestado en la checklist: lo que está mal, primero. */
 export function Checklist({ c }: { c: { texto: string; valor: unknown }[] }) {
   const mal = c.filter((x) => x.valor === 'mal'), bien = c.filter((x) => x.valor === 'bien').length, num = c.filter((x) => typeof x.valor === 'number');
+  const na = c.filter((x) => x.valor === 'na').length, txt = c.filter((x) => typeof x.valor === 'string' && !['bien', 'mal', 'na'].includes(x.valor));
   return <div className="campo"><span>Checklist</span>
     <p className="nota" style={{ margin: 0 }}>{[bien ? `${bien} bien` : null, mal.length ? `${mal.length} mal: ${mal.map((x) => x.texto).join(', ')}` : null,
-      ...num.map((x) => `${x.texto}: ${x.valor}`)].filter(Boolean).join(' · ') || 'Sin contestar'}</p></div>;
+      ...num.map((x) => `${x.texto}: ${x.valor}`), na ? `${na} no aplica` : null, ...txt.map((x) => `${x.texto}: «${x.valor}»`)].filter(Boolean).join(' · ') || 'Sin contestar'}</p></div>;
 }

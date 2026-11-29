@@ -7,6 +7,7 @@ import { durTxt, FilaTrabajo, hoy, limp, NuevoTrabajo, textoError, TrabajoAbiert
 import { useListas, type Opcion } from './listas';
 import { Sustitutos } from './Reparto';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
+import { PidenQuedarse } from './Quedarse';
 
 export function Hoy() {
   const ordenador = useOrdenador();
@@ -64,6 +65,7 @@ export function Hoy() {
       <div className="filtros">
         <label className="campo"><span>Día</span><input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} /></label>
       </div>
+      <PidenQuedarse fecha={fecha} />
       {lista && total > 0 && <p className="nota" style={{ marginTop: 0 }}>{hechos} de {total} hechos.</p>}
       {reparte && !conEquipo && miEquipo !== undefined && (
         <div className="acciones-cal" style={{ marginTop: 0, marginBottom: 12 }}>

@@ -735,3 +735,7 @@ div.fila { cursor: default; }
 .chapas-fila { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex: none; max-width: 50%; }
 .chapa.urgente { background: color-mix(in srgb, var(--mal) 14%, transparent); color: var(--mal); }
 .boton.sec.peligro { color: var(--mal); }
+.si-no.tres { flex-wrap: wrap; }
+.peticion { padding: 10px 0; border-top: 1px solid var(--linea); }
+.peticion:first-of-type { border-top: 0; }
+.aviso-quedarse { border-color: #d97706; }

@@ -296,8 +296,8 @@ function EditarInstruccion({ x, alCerrar, alGuardar, alQuitar }: { x: Partial<In
 // =====================================================================================
 // Checklist del encargado (una por día)
 // =====================================================================================
-interface PuntoEnc { plantilla: string; texto: string; tipo?: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean }
-interface Item { plantilla: string; texto: string; tipo: string; estado: 'bien' | 'mal' | null; valor: string; nota: string; foto: string | null }
+interface PuntoEnc { plantilla: string; texto: string; tipo?: 'ok' | 'num' | 'texto'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean }
+interface Item { plantilla: string; texto: string; tipo: string; estado: 'bien' | 'mal' | 'na' | 'texto' | null; valor: string; nota: string; foto: string | null }
 
 function Revision({ fecha: f0, alCerrar }: { fecha: string; alCerrar: () => void }) {
   const { empresa, puede } = useSesion();
@@ -343,7 +343,7 @@ function Revision({ fecha: f0, alCerrar }: { fecha: string; alCerrar: () => void
     setError(null);
     const p = puntos ?? [];
     if (cerrar) {
-      const falta = items.find((x) => !x.estado);
+      const falta = items.find((x) => !x.estado && x.tipo !== 'texto');
       if (falta) return setError(`Falta por marcar: ${falta.texto}`);
       const sinExp = items.find((x, i) => x.estado === 'mal' && (p[i]?.tipo ?? 'ok') === 'ok' && !x.nota.trim() && !x.foto);
       if (sinExp) return setError(`Explica qué pasa o pon una foto: ${sinExp.texto}`);
@@ -361,7 +361,7 @@ function Revision({ fecha: f0, alCerrar }: { fecha: string; alCerrar: () => void
     aviso(cerrar ? 'Enviada' : 'Guardada. Puedes seguir luego.');
     if (cerrar) alCerrar(); else cargar();
   }
-  const hechos = items.filter((x) => x.estado).length, mal = items.filter((x) => x.estado === 'mal').length;
+  const hechos = items.filter((x) => x.estado && x.tipo !== 'texto').length, aRevisar = items.filter((x) => x.tipo !== 'texto').length, mal = items.filter((x) => x.estado === 'mal').length;
   let grupo = '';
   return (
     <Ventana titulo={`Checklist del encargado · ${fechaCorta(fecha)}`} alCerrar={alCerrar}
@@ -372,7 +372,7 @@ function Revision({ fecha: f0, alCerrar }: { fecha: string; alCerrar: () => void
       {![0, 6].includes(diaSemana(fecha)) && <p className="nota">Ojo: este día no es fin de semana.</p>}
       {cerrada && <p className="aviso-linea">Enviada{bloqueada ? '. Ya no se puede cambiar.' : '. Como administrador, la puedes cambiar.'}</p>}
       {puntos === null ? <p className="nota">Cargando…</p> : !puntos.length ? <p className="nota">No hay puntos. Ponlos en Limpieza → Checklists, como «del encargado».</p> : <>
-        <p className="nota">{hechos} de {items.length} revisados{mal ? ` · ${mal} con problema` : ''}</p>
+        <p className="nota">{hechos} de {aRevisar} revisados{mal ? ` · ${mal} con problema` : ''}</p>
         {items.map((x, i) => {
           const p = puntos[i]; const titulo = x.plantilla !== grupo ? (grupo = x.plantilla) : null;
           return (
@@ -381,13 +381,20 @@ function Revision({ fecha: f0, alCerrar }: { fecha: string; alCerrar: () => void
               <div className={'punto-enc' + (x.estado === 'mal' ? ' mal' : '')}>
                 <b>{x.texto}</b>
                 {(p.ayuda || (p.tipo === 'num' && p.minimo != null)) && <small className="nota">{[p.ayuda, p.tipo === 'num' && p.minimo != null ? `Mínimo: ${p.minimo}` : ''].filter(Boolean).join(' · ')}</small>}
-                {p.tipo === 'num' ? (
-                  <input type="number" inputMode="decimal" min={0} aria-label={x.texto} disabled={bloqueada} value={x.valor} placeholder="Escribe el número"
-                    onChange={(e) => { const v = e.target.value; pon(i, { valor: v, estado: v === '' ? null : p.minimo != null && Number(v) < p.minimo ? 'mal' : 'bien' }); }} />
+                {p.tipo === 'texto' ? (
+                  <input aria-label={x.texto} disabled={bloqueada} maxLength={500} value={x.nota} placeholder="Escribe (opcional)"
+                    onChange={(e) => pon(i, { nota: e.target.value, estado: e.target.value.trim() ? 'texto' : null })} />
+                ) : p.tipo === 'num' ? (
+                  <span className="bien-mal" role="group" aria-label={x.texto}>
+                    <input type="number" inputMode="decimal" min={0} aria-label={`Número: ${x.texto}`} disabled={bloqueada || x.estado === 'na'} value={x.valor} placeholder="Escribe el número"
+                      onChange={(e) => { const v = e.target.value; pon(i, { valor: v, estado: v === '' ? null : p.minimo != null && Number(v) < p.minimo ? 'mal' : 'bien' }); }} />
+                    <button type="button" className="chip" aria-pressed={x.estado === 'na'} disabled={bloqueada} onClick={() => pon(i, { estado: x.estado === 'na' ? null : 'na', valor: '' })}>No aplica</button>
+                  </span>
                 ) : (
                   <span className="bien-mal" role="group" aria-label={x.texto}>
                     <button type="button" className="chip" aria-pressed={x.estado === 'bien'} disabled={bloqueada} onClick={() => pon(i, { estado: 'bien' })}>Bien</button>
                     <button type="button" className="chip mal" aria-pressed={x.estado === 'mal'} disabled={bloqueada} onClick={() => pon(i, { estado: 'mal' })}>Mal</button>
+                    <button type="button" className="chip" aria-pressed={x.estado === 'na'} disabled={bloqueada} onClick={() => pon(i, { estado: 'na' })}>No aplica</button>
                   </span>)}
                 {x.estado === 'mal' && <>
                   <input aria-label={`Qué pasa: ${x.texto}`} disabled={bloqueada} value={x.nota} onChange={(e) => pon(i, { nota: e.target.value })}

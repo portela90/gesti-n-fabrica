@@ -283,7 +283,7 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
           </dl>
           {detalle.problema && <p className="aviso-linea">Aviso: {detalle.problema}</p>}
           {!!detalle.checklist?.length && <div className="campo"><span>Checklist</span><p className="nota" style={{ margin: 0 }}>{detalle.checklist.map((x) =>
-            `${x.texto}: ${x.valor === 'bien' ? 'bien' : x.valor === 'mal' ? 'MAL' : x.valor == null ? '—' : String(x.valor)}`).join(' · ')}</p></div>}
+            `${x.texto}: ${x.valor === 'bien' ? 'bien' : x.valor === 'mal' ? 'MAL' : x.valor === 'na' ? 'no aplica' : x.valor == null ? '—' : String(x.valor)}`).join(' · ')}</p></div>}
           <FotosTrabajo rutas={detalle.fotos ?? []} />
         </Ventana>}</>}
     </Ventana>

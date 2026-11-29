@@ -25,7 +25,7 @@ export interface Tarea {
   /** Lo que gasta del almacén al terminarla (artículo de la unidad con almacén; cantidad vacía = la pone quien la hace). */
   articulo_id?: string | null; cantidad?: number | null;
 }
-export interface Punto { texto: string; tipo: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean }
+export interface Punto { texto: string; tipo: 'ok' | 'num' | 'texto'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean }
 export interface Plantilla {
   id: string; nombre: string; cuando: 'trabajos' | 'encargado'; orden: number; baja: string | null;
   aplica: { codigos?: string; excluir?: string; tareas?: string[] }; puntos: Punto[];
@@ -523,6 +523,7 @@ function EditarPlantilla({ plantilla, maquinas, habituales, editable, alCerrar, 
                 <select aria-label={`Cómo se contesta el punto ${i + 1}`} value={p.tipo} onChange={(e) => cambiar(i, { tipo: e.target.value as Punto['tipo'] })}>
                   <option value="ok">Bien / mal</option>
                   <option value="num">Un número</option>
+                  <option value="texto">Texto (opcional)</option>
                 </select>
                 {p.tipo === 'num' && <input aria-label={`Mínimo del punto ${i + 1}`} className="minimo" inputMode="decimal" placeholder="Mínimo"
                   value={p.minimo ?? ''} onChange={(e) => cambiar(i, { minimo: e.target.value.trim() === '' ? null : Number(e.target.value.replace(',', '.')) })} />}

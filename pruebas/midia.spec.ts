@@ -83,7 +83,7 @@ test('trabajo: empezar, pausar, seguir y terminar con la checklist (foto obligat
   await expect(page.getByText('Trabajo terminado')).toBeVisible();
   await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/terminar'))).toBe(true);
   const nombres = sim.filter((l) => l.ruta.includes('/rpc/') || l.ruta.includes('/storage/')).map((l) => l.ruta.replace(/\?.*$/, '').replace(/^.*\/(rpc|object)\//, ''));
-  expect(nombres.filter((n) => !['mi_dia', 'puntos', 'mi_sesion'].some((x) => n.startsWith(x)))).toEqual(
+  expect(nombres.filter((n) => !['mi_dia', 'puntos', 'mi_sesion', 'mi_jornada', 'quedarse_lista'].some((x) => n.startsWith(x)))).toEqual(
     ['empezar', 'pausar', 'seguir', expect.stringMatching(new RegExp(`^limpieza/${UNIDAD}/trabajos/t1/\\d+-punto-1\\.jpg$`)), 'poner_foto', 'terminar']);
   const b = sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo as Record<string, unknown>;
   expect(b).toMatchObject({ p_trabajo: 't1', p_minutos: 30, p_nota: null });

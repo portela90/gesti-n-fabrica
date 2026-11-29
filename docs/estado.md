@@ -956,6 +956,17 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   (los temas de las incidencias) y no dice dónde, no deja. Lo **urgente** sale el primero y con su chapa en Mi día y en Hoy del equipo (filtro
   «Urgentes» en el ordenador); en el trabajo, «Abierto por». Arreglado de paso: varias fotos seguidas en la cola se mandan todas a la vez (antes la
   segunda esperaba 30 s). Migración **0060**; pruebas: BD 103 (33); `corregir-trabajos.spec.ts` (8).
+- **PEDIR QUEDARSE, AVISO DE FIN DE JORNADA Y CHECKLISTS CON «NO APLICA» (29/11, parte 2 del cotejo; 0061 SIN APLICAR, falta su «sí»).** Como la vieja:
+  al abrir el día y cada minuto, si a un trabajo suyo de hoy no le da tiempo (o quedan 30 min de su jornada, que sale de su horario en la
+  ficha; sin horario o si hoy falta, no avisa), **«Se acaba tu jornada»** (urgente o no) con «Me da tiempo», «No me da tiempo: pedir permiso»
+  y «Lo dejo para mañana» (sale una vez por trabajo y día). **«¿Necesitas quedarte?»** (también «Necesito quedarme» dentro del trabajo):
+  +30/60/90/120 min, por qué y **foto obligatoria**; le llega un aviso al jefe (permiso nuevo **`limpieza.quedarse.responder`**, el
+  administrador, como se decidió el 14/11). En **Hoy del equipo**, «Piden quedarse (N)» con la foto y el motivo: «Sí» / «No, mañana» con
+  un mensaje; al trabajador le llega el aviso y lo ve al abrir la app; en la fila, «Pidió quedarse… esperando respuesta» / «Puede quedarse».
+  El **sí se apunta solo como hora extra** de ese día en Personal → «Horas del día» (extra a mano, con el trabajo y el motivo en la nota),
+  por el núcleo (`nucleo.horas_extra`, como los consumos) para que Limpieza no toque tablas de Personal. **Checklists**: «No aplica» en los
+  puntos bien/mal y de número, y puntos de **texto** (opcionales), al terminar un trabajo y en la del encargado; lo que no aplica no abre
+  incidencias. Migración **0061**; pruebas: BD 104 (25); `quedarse.spec.ts` (8) y `finde.spec.ts` (+1).
 
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera
