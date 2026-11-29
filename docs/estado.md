@@ -946,7 +946,7 @@ Decidido por Cristian (29/11): **lo más parecida posible a la vieja** (mismos a
 planta en el código** (naves = nucleo.centros, aleaciones = coladas.aleaciones con color y palabras, relevos = nucleo.turnos, proveedores del
 núcleo, mínimos y granalla en Ajustes). **De momento solo la usa el administrador** (los permisos coladas.* ya están; los operarios no entran).
 Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el mes, 5 plan, 6 consultas); el día del cambio, antes del 1/1.
-- **Trozo 1 hecho (29/11; 0063 SIN APLICAR, falta su «sí»; falta exponer `coladas` en «Exposed schemas»):** migración **0063** (esquema
+- **Trozo 1 hecho (29/11; 0063 APLICADA y 1.ª copia pegada por Claude con su «sí»: 58 coladas, 723 apuntes —555 consumos, 61 entradas, 35 ajustes, 66 de granalla, 6 traslados—, 2 meses cerrados, 3 relevos y 6 proveedores de aluminio nuevos; **0 coladas con fardos distintos**; falta que Cristian exponga `coladas` en «Exposed schemas»):** migración **0063** (esquema
   `coladas`: aleaciones, coladas, apuntes E/C/A/G/T como en la vieja, meses cerrados con su candado en la base de datos, ajustes mínimos y
   granalla, permisos). Copia `scripts/copia-semanal/coladas.sql` (lee public.docs lotes/mov/cfg; la vieja manda; crea relevos, aleaciones y
   proveedores de aluminio que falten; comprueba los fardos de cada colada). Pantallas: **Stock** con mosaicos (cada nave y aleación con sus
