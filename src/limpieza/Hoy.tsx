@@ -23,6 +23,7 @@ export function Hoy() {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [repartiendo, setRepartiendo] = useState<Trabajo | null>(null);
   const [nuevo, setNuevo] = useState(false);
+  const [terminarYa, setTerminarYa] = useState(false);
   const [sustitutos, setSustitutos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const cargar = useCallback(async () => {
@@ -76,9 +77,10 @@ export function Hoy() {
             claseFila={(x) => (x.estado === 'hecho' ? 'de-baja' : '')}
             filtros={[{ clave: 'pend', texto: 'Pendientes', cumple: (x) => x.estado !== 'hecho' },
               { clave: 'sin', texto: 'Sin asignar', cumple: (x) => x.estado !== 'hecho' && !x.todo_equipo && !x.asignados.length },
+              { clave: 'urg', texto: 'Urgentes', cumple: (x) => !!x.urgente && x.estado !== 'hecho' },
               { clave: 'prob', texto: 'Con problema', cumple: (x) => !!x.problema }, { clave: 'hecho', texto: 'Hechos', cumple: (x) => x.estado === 'hecho' }]}
             columnas={[
-              { clave: 'titulo', titulo: 'Trabajo', valor: (x) => x.titulo },
+              { clave: 'titulo', titulo: 'Trabajo', valor: (x) => (x.urgente && x.estado !== 'hecho' ? <><span className="chapa urgente">Urgente</span> {x.titulo}</> : x.titulo), orden: (x) => x.titulo },
               { clave: 'donde', titulo: 'Dónde', valor: (x) => [x.maquina, x.zona, x.lugar].filter(Boolean).join(' · ') },
               { clave: 'quien', titulo: 'Quién', valor: (x) => (x.todo_equipo ? `Todo el equipo ${nombre(listas.equipos, x.equipo_id)}`.trim()
                 : x.asignados.length ? x.asignados.map((p) => nombre(listas.personas, p) || 'Alguien').join(', ') : <span className="naranja">Sin asignar</span>),
@@ -96,13 +98,15 @@ export function Hoy() {
             <h2 className="subtitulo">{g} <span className="nota">· {ts.filter((x) => x.estado === 'hecho').length}/{ts.length}</span></h2>
             <div className="lista">{ts.map((x) => <FilaTrabajo key={g + x.id} t={x} abrir={() => setAbierto(x.id)} />)}</div>
           </section>))}
-      {reparte && fecha === hoy() && <div className="acciones-cal" style={{ marginTop: 14 }}><button type="button" className="boton" onClick={() => setNuevo(true)}>+ Trabajo</button></div>}
-      {t && !repartiendo && <TrabajoAbierto t={t} cambiar={(c) => cambiar(t.id, c)} alCerrar={() => setAbierto(null)}
+      {reparte && fecha >= hoy() && <div className="acciones-cal" style={{ marginTop: 14 }}><button type="button" className="boton" onClick={() => setNuevo(true)}>+ Trabajo</button></div>}
+      {t && !repartiendo && <TrabajoAbierto key={t.id + (terminarYa ? '-t' : '')} t={t} inicial={terminarYa ? 'terminar' : undefined} cambiar={(c) => cambiar(t.id, c)}
+        alCerrar={() => { setAbierto(null); setTerminarYa(false); }} alRecargar={() => { setAbierto(null); setTerminarYa(false); void cargar(); }}
         alRepartir={reparte ? () => setRepartiendo(t) : undefined} />}
       {repartiendo && <Repartir t={repartiendo} personas={gente} equipos={listas.equipos} sinEquipo={conEquipo}
         alCerrar={() => setRepartiendo(null)} alGuardar={() => { setRepartiendo(null); cargar(); }} />}
       {sustitutos && <Sustitutos personas={listas.personas} alCerrar={() => { setSustitutos(false); cargar(); }} />}
-      {nuevo && <NuevoTrabajo personas={gente} alCerrar={() => setNuevo(false)} alCrear={(id) => { setNuevo(false); cargar().then(() => setAbierto(id)); }} />}
+      {nuevo && <NuevoTrabajo personas={gente} fechaInicial={fecha >= hoy() ? fecha : hoy()} alCerrar={() => setNuevo(false)}
+        alCrear={(id, hecho) => { setNuevo(false); cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
     </>
   );
 }

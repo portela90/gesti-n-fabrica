@@ -942,6 +942,21 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   `planos.spec.ts` (6). Ajuste «planos» puesto en la base de datos (nombre y material del cajetín; familia de barras y tornillos).
 
 ## Avisos
+- **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
+  del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.
+  La lista, en una página para Cristian (privada). Se arregla por partes, empezando por lo que más se nota.
+- **CORREGIR Y ABRIR TRABAJOS COMO EN LA VIEJA (29/11, parte 1 del cotejo; 0060 SIN APLICAR, falta su «sí»).** Las reglas de la vieja:
+  **corregir** (título, dónde, detalles, urgente) quien lo abrió, ese día o el siguiente y sin terminar; el encargado sin terminar y también
+  el **día**; el jefe (permiso nuevo **`limpieza.trabajo.editar`**, el administrador) **edita todo** (zona, máquina, tiempo previsto, turno),
+  también lo hecho. **Quitar**: quien lo abrió (mismo día o el siguiente) o el jefe; una tarea fija quitada no vuelve a salir ese día
+  (`limpieza.fijas_quitadas`); lo que gastó del almacén se devuelve. **Reabrir** un trabajo hecho (vuelve a por hacer sin horas; lo descontado
+  se devuelve y se vuelve a apuntar al terminarlo): quien lo hizo (hasta el día siguiente), el encargado o el jefe. **Corregir el tiempo** de un
+  hecho: quien lo hizo o el jefe. **Abrir un trabajo** con dónde (con los sitios de las habituales), zona, detalles, **urgente**, varias fotos y
+  **«Ya lo he hecho»** (va directo a terminar); quien reparte, para **otro día** (hasta 60) y para **varias personas**. Si parece un problema
+  (los temas de las incidencias) y no dice dónde, no deja. Lo **urgente** sale el primero y con su chapa en Mi día y en Hoy del equipo (filtro
+  «Urgentes» en el ordenador); en el trabajo, «Abierto por». Arreglado de paso: varias fotos seguidas en la cola se mandan todas a la vez (antes la
+  segunda esperaba 30 s). Migración **0060**; pruebas: BD 103 (33); `corregir-trabajos.spec.ts` (8).
+
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera
   `Content-Profile: public` (COLADA `supabase/migraciones/limpieza_envios_almacen_esquema_public.sql`). Cualquier llamada

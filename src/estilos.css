@@ -731,3 +731,7 @@ div.fila { cursor: default; }
 .plano-grande { overflow: auto; background: #fff; border: 1px solid var(--linea); border-radius: 8px; margin-top: 8px; }
 .plano-grande svg { display: block; width: 100%; height: auto; }
 .plano-botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+/* trabajo urgente y botón de quitar */
+.chapas-fila { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex: none; max-width: 50%; }
+.chapa.urgente { background: color-mix(in srgb, var(--mal) 14%, transparent); color: var(--mal); }
+.boton.sec.peligro { color: var(--mal); }

@@ -19,6 +19,9 @@ export interface Trabajo {
   piezas_info?: { articulo_id: string; cantidad: number; grupo: string | null; nombre: string }[] | null;
   /** Si la máquina es un horno (al terminar: «¿Se ha cambiado algo?»), lo hecho y el motivo. */
   horno_id?: string | null; accion?: string | null; motivo?: string | null;
+  urgente?: boolean; abierto_por?: string | null; tarea_id?: string | null; ubicacion_id?: string | null; activo_id?: string | null; turno_id?: string | null;
+  /** Qué puedo hacer con él (lo dice la base de datos, con las reglas de la app vieja). */
+  permite?: { corregir: boolean; dia: boolean; todo: boolean; quitar: boolean; reabrir: boolean; tiempo: boolean };
 }
 interface Punto { texto: string; tipo: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean; plantilla: string }
 interface Habitual { id: string; titulo: string; descripcion: string | null; grupo: string | null; lugar: string | null; minutos_est: number | null; maquina: string | null }
@@ -31,7 +34,7 @@ export const durTxt = (m: number | null) => (m == null ? '' : m < 60 ? `${m} min
 const ERRORES: Record<string, string> = {
   NO_PERMISO: 'No tienes permiso para esto.', YA_HECHO: 'Este trabajo ya está terminado.', FOTO_FALTA: 'Falta la foto de un punto que está mal.',
   CHECKLIST_MAL: 'Falta contestar algún punto.', TIEMPO_MAL: 'Pon cuánto has tardado.', SIN_FICHA: 'Tu usuario no está enlazado con tu ficha de trabajador.',
-  TITULO_MAL: 'Escribe qué has hecho.', FALTA_QUIEN: 'Elige para quién es.', FALTA_EQUIPO: 'Elige el equipo.', PERSONA_DE_OTRA_UNIDAD: 'Hay una persona que no es de esta unidad de trabajo.', FALTA_NOTA: 'Escribe una nota.', ESTADO_MAL: 'Ese estado no vale.', NO_ESTA: 'Eso ya no está en el problema.', TEXTO_MAL: 'Escribe el texto (hasta 1000 letras).', FALTA_PUNTO: 'Falta por marcar un punto.', FALTA_EXPLICAR: 'Explica qué pasa o pon una foto en los puntos que están mal.', YA_CERRADA: 'Ya está enviada: no se puede cambiar.', ES_FIJA: 'Una tarea fija no se cambia de día.', REPARTO_MAL: 'Elige qué hacer con los que no traen persona.', FOTO_MAL: 'La foto no es de esta revisión.', DEMASIADAS: 'Son demasiadas a la vez.', FUERA_DE_TU_EQUIPO: 'Solo puedes repartir a la gente de tu equipo.', FECHA_MAL: 'Solo se puede para ayer, hoy o mañana.', 'Failed to fetch': 'Sin conexión: inténtalo cuando tengas red.',
+  TITULO_MAL: 'Escribe qué has hecho.', FALTA_QUIEN: 'Elige para quién es.', FALTA_EQUIPO: 'Elige el equipo.', PERSONA_DE_OTRA_UNIDAD: 'Hay una persona que no es de esta unidad de trabajo.', FALTA_NOTA: 'Escribe una nota.', ESTADO_MAL: 'Ese estado no vale.', NO_ESTA: 'Eso ya no está en el problema.', TEXTO_MAL: 'Escribe el texto (hasta 1000 letras).', FALTA_PUNTO: 'Falta por marcar un punto.', FALTA_EXPLICAR: 'Explica qué pasa o pon una foto en los puntos que están mal.', YA_CERRADA: 'Ya está enviada: no se puede cambiar.', ES_FIJA: 'Una tarea fija no se cambia de día.', REPARTO_MAL: 'Elige qué hacer con los que no traen persona.', FOTO_MAL: 'La foto no es de esta revisión.', DEMASIADAS: 'Son demasiadas a la vez.', FUERA_DE_TU_EQUIPO: 'Solo puedes repartir a la gente de tu equipo.', FECHA_MAL: 'Esa fecha no vale.', FALTA_DONDE: 'Es un problema (aceite, derrame, fuga…): pon dónde es, por ejemplo F30 o Nave 1.', NO_HECHO: 'Ese trabajo no está terminado.', DATOS_MAL: 'Algún dato no vale.', 'Failed to fetch': 'Sin conexión: inténtalo cuando tengas red.',
 };
 export const textoError = (m: string) => { const k = Object.keys(ERRORES).find((x) => m.includes(x)); return k ? ERRORES[k] : m; };
 
@@ -64,6 +67,7 @@ export function MiDia() {
   const [lista, setLista] = useState<Trabajo[] | null>(() => { const c = leer(clave); return c?.fecha === hoy() ? c.lista : null; });
   const [sinRed, setSinRed] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
+  const [terminarYa, setTerminarYa] = useState(false);
   const [nuevo, setNuevo] = useState(false);
   const [horno, setHorno] = useState(false);
   const cola = useCola();
@@ -131,8 +135,9 @@ export function MiDia() {
         <button type="button" className="boton sec" onClick={() => setHorno(true)}>Máquinas</button>
       </div>
       {horno && <Maquinas alCerrar={() => setHorno(false)} alGuardar={() => { setHorno(false); setTimeout(() => { void cargar(); }, 800); }} />}
-      {t && <TrabajoAbierto t={t} cambiar={(c) => cambiar(t.id, c)} alCerrar={() => setAbierto(null)} />}
-      {nuevo && <NuevoTrabajo alCerrar={() => setNuevo(false)} alCrear={(id) => { setNuevo(false); cargar().then(() => setAbierto(id)); }} />}
+      {t && <TrabajoAbierto key={t.id + (terminarYa ? '-t' : '')} t={t} inicial={terminarYa ? 'terminar' : undefined} cambiar={(c) => cambiar(t.id, c)}
+        alCerrar={() => { setAbierto(null); setTerminarYa(false); }} alRecargar={() => { setAbierto(null); setTerminarYa(false); void cargar(); }} />}
+      {nuevo && <NuevoTrabajo alCerrar={() => setNuevo(false)} alCrear={(id, hecho) => { setNuevo(false); cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
     </>
   );
 }
@@ -141,13 +146,14 @@ export function FilaTrabajo({ t, abrir, grande }: { t: Trabajo; abrir: () => voi
   const donde = [t.maquina, t.zona, t.lugar].filter(Boolean).join(' · ');
   const otros = t.nombres.length > 1 ? `Con ${t.nombres.join(', ')}` : '';
   const chapa = t.estado === 'hecho' ? ['Hecho', 'firmado'] : t.estado === 'en_curso' ? ['En curso', 'pendiente'] : t.estado === 'pausado' ? ['En pausa', 'pendiente'] : t.atrasado ? ['Atrasado', 'sin-cuadrar'] : null;
+  const urg = t.urgente && t.estado !== 'hecho';
   return (
     <button type="button" className={'fila' + (grande ? ' fila-grande' : '') + (t.estado === 'hecho' ? ' de-baja' : '')} onClick={abrir}>
       <span className="fila-txt"><b>{t.titulo}</b>
         <small>{[donde, t.turno, t.estado === 'hecho' ? durTxt(t.minutos) : t.minutos_est ? `suele llevar ${durTxt(t.minutos_est)}` : ''].filter(Boolean).join(' · ')}</small>
         {otros && <small>{otros}</small>}
         {t.aviso_reparto && t.estado !== 'hecho' && <small className="aviso-reparto">{t.aviso_reparto}</small>}</span>
-      {chapa && <span className={'chapa ' + chapa[1]}>{chapa[0]}</span>}
+      {(urg || chapa) && <span className="chapas-fila">{urg && <span className="chapa urgente">Urgente</span>}{chapa && <span className={'chapa ' + chapa[1]}>{chapa[0]}</span>}</span>}
     </button>
   );
 }
@@ -155,8 +161,21 @@ export function FilaTrabajo({ t, abrir, grande }: { t: Trabajo; abrir: () => voi
 // =====================================================================================
 // Trabajo abierto
 // =====================================================================================
-export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void; alRepartir?: () => void }) {
-  const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema'>('ver');
+export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
+  alRepartir?: () => void; alRecargar?: () => void; inicial?: 'terminar' }) {
+  const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema' | 'corregir' | 'tiempo'>(inicial ?? 'ver');
+  const [ocupado, setOcupado] = useState(false);
+  const pm = t.permite;
+  /** Corregir, quitar y reabrir van directos (necesitan red): luego se recarga el día. */
+  async function directo(fn: string, args: Record<string, unknown>, hecho: string) {
+    setOcupado(true);
+    const { error } = await limp().rpc(fn, args);
+    setOcupado(false);
+    if (error) return aviso(textoError(error.message));
+    aviso(hecho); (alRecargar ?? alCerrar)();
+  }
+  const quitar = () => { if (confirm(`¿Quitar «${t.titulo}»? Deja de salir en la lista.`)) void directo('quitar_trabajo', { p_trabajo: t.id }, 'Trabajo quitado'); };
+  const reabrir = () => { if (confirm(`¿Reabrir «${t.titulo}»? Vuelve a estar por hacer y se borran la hora de inicio y de fin${t.material || t.piezas_info?.length ? '; lo que descontó del almacén se devuelve' : ''}.`)) void directo('reabrir', { p_trabajo: t.id }, 'Reabierto'); };
   const [problema, setProblema] = useState('');
   const ahora = () => new Date().toISOString();
   const accion = (fn: string, texto: string, c: Partial<Trabajo>) => {
@@ -184,7 +203,9 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir }: { t: Trabaj
     cambiar({ problema: problema.trim() }); setPaso('ver'); aviso('Aviso guardado');
   }
 
-  if (paso === 'terminar') return <Terminar t={t} alVolver={() => setPaso('ver')} alTerminar={(c) => { cambiar(c); alCerrar(); aviso('Trabajo terminado'); }} />;
+  if (paso === 'terminar') return <Terminar t={t} alVolver={() => (inicial ? alCerrar() : setPaso('ver'))} alTerminar={(c) => { cambiar(c); alCerrar(); aviso('Trabajo terminado'); }} />;
+  if (paso === 'corregir') return <CorregirTrabajo t={t} alVolver={() => setPaso('ver')} alGuardar={() => { aviso('Corregido'); (alRecargar ?? alCerrar)(); }} />;
+  if (paso === 'tiempo') return <CorregirTiempo t={t} alVolver={() => setPaso('ver')} alGuardar={(m) => directo('corregir_tiempo', { p_trabajo: t.id, p_minutos: m }, `Tiempo corregido: ${durTxt(m)}`)} />;
   const hecho = t.estado === 'hecho';
   return (
     <Ventana titulo={t.titulo} alCerrar={alCerrar} pie={t.puedo && !hecho && (
@@ -193,6 +214,7 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir }: { t: Trabaj
           {t.estado === 'en_curso' ? <button type="button" className="boton sec" onClick={pausar}>Pausar</button> : <button type="button" className="boton sec" onClick={seguir}>Seguir</button>}
           <button type="button" className="boton" onClick={() => setPaso('terminar')}>Terminar</button>
         </>)}>
+      {t.urgente && !hecho && <p className="aviso-linea" style={{ marginTop: 0 }}>Urgente</p>}
       {t.descripcion && <p style={{ marginTop: 0 }}>{t.descripcion}</p>}
       <dl className="datos-trabajo">
         {(t.maquina || t.zona || t.lugar) && <><dt>Dónde</dt><dd>{[t.maquina, t.zona, t.lugar].filter(Boolean).join(' · ')}</dd></>}
@@ -204,6 +226,7 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir }: { t: Trabaj
         {t.motivo && <><dt>Motivo</dt><dd>{t.motivo}</dd></>}
         {!!t.piezas_info?.length && <><dt>{hecho ? 'Piezas cambiadas' : 'Piezas a cambiar'}</dt><dd>{t.piezas_info.map((p) => `${p.cantidad > 1 ? `${p.cantidad} × ` : ''}${p.nombre}`).join(', ')}</dd></>}
         {t.nota && <><dt>Nota</dt><dd>{t.nota}</dd></>}
+        {t.abierto_por && <><dt>Abierto por</dt><dd>{t.abierto_por}</dd></>}
       </dl>
       {t.problema && <p className="aviso-linea">Aviso: {t.problema}</p>}
       {hecho && !!t.checklist?.length && <Checklist c={t.checklist} />}
@@ -213,6 +236,12 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir }: { t: Trabaj
         {paso === 'ver' && <button type="button" className="boton sec peq" onClick={() => setPaso('problema')}>Hay un problema</button>}
       </div>}
       {alRepartir && !hecho && <div className="acciones-cal"><button type="button" className="boton sec peq" onClick={alRepartir}>Cambiar a quién le toca</button></div>}
+      {pm && (pm.corregir || pm.quitar || pm.reabrir || pm.tiempo) && paso === 'ver' && <div className="acciones-cal">
+        {pm.corregir && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('corregir')}>{pm.todo ? 'Editar' : 'Corregir'}</button>}
+        {pm.tiempo && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('tiempo')}>Corregir el tiempo</button>}
+        {pm.reabrir && <button type="button" className="boton sec peq" disabled={ocupado} onClick={reabrir}>Reabrir</button>}
+        {pm.quitar && <button type="button" className="boton sec peq peligro" disabled={ocupado} onClick={quitar}>Quitar</button>}
+      </div>}
       {paso === 'problema' && (
         <div className="caja-aviso">
           <label className="campo"><span>¿Qué pasa?</span><textarea rows={3} maxLength={1000} value={problema} onChange={(e) => setProblema(e.target.value)} placeholder="No queda taladrina, la máquina gotea…" /></label>
@@ -380,8 +409,72 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
   );
 }
 
+// ---------- corregir un trabajo (lo que permite cada uno, como en la vieja) ----------
+interface Opcion { id: string; nombre: string }
+function CorregirTrabajo({ t, alVolver, alGuardar }: { t: Trabajo; alVolver: () => void; alGuardar: () => void }) {
+  const pm = t.permite!;
+  const [x, setX] = useState({ titulo: t.titulo, lugar: t.lugar ?? '', descripcion: t.descripcion ?? '', urgente: !!t.urgente, fecha: t.fecha,
+    ubicacion_id: t.ubicacion_id ?? '', activo_id: t.activo_id ?? '', minutos_est: t.minutos_est ? String(t.minutos_est) : '', turno_id: t.turno_id ?? '' });
+  const [listas, setListas] = useState<{ zonas: Opcion[]; maquinas: Opcion[]; turnos: Opcion[] }>({ zonas: [], maquinas: [], turnos: [] });
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => {
+    if (!pm.todo) return;
+    const leer = (tabla: string, campo: string) => nucleo().from(tabla).select(`id, ${campo}`).eq('empresa_id', t.empresa_id).is('baja', null)
+      .then(({ data }) => ((data ?? []) as unknown as Record<string, string>[]).map((r) => ({ id: r.id, nombre: r[campo] })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })));
+    void Promise.all([leer('ubicaciones', 'nombre'), leer('activos', 'codigo'), leer('turnos', 'nombre')]).then(([zonas, maquinas, turnos]) => setListas({ zonas, maquinas, turnos }));
+  }, [pm.todo, t.empresa_id]);
+  const pon = (k: keyof typeof x, v: string | boolean) => setX((y) => ({ ...y, [k]: v }));
+  async function guardar() {
+    if (!x.titulo.trim()) return aviso('Escribe qué hay que hacer.');
+    const m = x.minutos_est.trim() ? Number(x.minutos_est) : null;
+    if (m !== null && !(Number.isInteger(m) && m >= 1 && m <= 1440)) return aviso('El tiempo previsto va en minutos (de 1 a 1440).');
+    setOcupado(true);
+    const { error } = await limp().rpc('corregir_trabajo', { p_trabajo: t.id, p: { ...x, minutos_est: m } });
+    setOcupado(false);
+    if (error) return aviso(textoError(error.message));
+    alGuardar();
+  }
+  const sel = (k: 'ubicacion_id' | 'activo_id' | 'turno_id', texto: string, l: Opcion[]) => (
+    <label className="campo"><span>{texto}</span><select value={x[k]} onChange={(e) => pon(k, e.target.value)}><option value="">Ninguna</option>
+      {l.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>);
+  return (
+    <Ventana titulo={`${pm.todo ? 'Editar' : 'Corregir'} · ${t.titulo}`} alCerrar={alVolver} pie={<>
+      <button type="button" className="boton sec" onClick={alVolver}>Volver</button>
+      <button type="button" className="boton" disabled={ocupado} onClick={guardar}>Guardar</button></>}>
+      <label className="campo"><span>¿Qué hay que hacer?</span><input maxLength={120} value={x.titulo} onChange={(e) => pon('titulo', e.target.value)} /></label>
+      {pm.dia && <label className="campo"><span>Día en que se hace</span><input type="date" value={x.fecha} onChange={(e) => e.target.value && pon('fecha', e.target.value)} /></label>}
+      <label className="campo"><span>¿Dónde?</span><input maxLength={120} value={x.lugar} onChange={(e) => pon('lugar', e.target.value)} placeholder="F30, Nave 1…" /></label>
+      {pm.todo && <div className="fila-campos">{sel('ubicacion_id', 'Zona', listas.zonas)}{sel('activo_id', 'Máquina', listas.maquinas)}</div>}
+      {pm.todo && <div className="fila-campos">
+        <label className="campo"><span>Tiempo previsto (min)</span><input inputMode="numeric" value={x.minutos_est} onChange={(e) => pon('minutos_est', e.target.value)} /></label>
+        {sel('turno_id', 'Turno', listas.turnos)}</div>}
+      <label className="campo"><span>Detalles</span><textarea rows={3} maxLength={2000} value={x.descripcion} onChange={(e) => pon('descripcion', e.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={x.urgente} onChange={(e) => pon('urgente', e.target.checked)} /> Urgente</label>
+    </Ventana>
+  );
+}
+
+// ---------- corregir el tiempo de un trabajo hecho ----------
+function CorregirTiempo({ t, alVolver, alGuardar }: { t: Trabajo; alVolver: () => void; alGuardar: (m: number) => void }) {
+  const [m, setM] = useState<number | null>(null);
+  const [otro, setOtro] = useState('');
+  const valor = otro.trim() ? Number(otro) : m;
+  return (
+    <Ventana titulo={`Corregir el tiempo · ${t.titulo}`} alCerrar={alVolver} pie={<>
+      <button type="button" className="boton sec" onClick={alVolver}>Volver</button>
+      <button type="button" className="boton" onClick={() => (valor && Number.isInteger(valor) && valor >= 1 && valor <= 720 ? alGuardar(valor) : aviso('Elige el tiempo (de 1 min a 12 h).'))}>Guardar</button></>}>
+      <p style={{ marginTop: 0 }}><b>¿Cuánto se tardó de verdad?</b></p>
+      <p className="nota">Ahora pone {t.minutos != null ? durTxt(t.minutos) : 'sin tiempo'}.</p>
+      <div className="botones-eleccion">{OPCIONES_MIN.map((x) => <button key={x} type="button" className={'boton peq' + (m === x && !otro ? '' : ' sec')} aria-pressed={m === x && !otro}
+        onClick={() => { setM(x); setOtro(''); }}>{durTxt(x)}</button>)}</div>
+      <label className="campo"><span>Otro (minutos)</span><input inputMode="numeric" value={otro} onChange={(e) => setOtro(e.target.value)} /></label>
+    </Ventana>
+  );
+}
+
 // ---------- crear un trabajo: de la lista o a mano ----------
-export function NuevoTrabajo({ alCerrar, alCrear, personas }: { alCerrar: () => void; alCrear: (id: string) => void; personas?: { id: string; nombre: string; baja?: string | null }[] }) {
+export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial }: { alCerrar: () => void; alCrear: (id: string, hecho?: boolean) => void;
+  personas?: { id: string; nombre: string; baja?: string | null }[]; fechaInicial?: string }) {
   const { empresa } = useSesion();
   const [lista, setLista] = useState<Habitual[] | null>(null);
   const [buscar, setBuscar] = useState('');
@@ -389,11 +482,22 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas }: { alCerrar: () => 
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [para, setPara] = useState('');
+  const [varios, setVarios] = useState<string[]>([]);
   const [maquina, setMaquina] = useState('');
   const [maquinas, setMaquinas] = useState<{ id: string; codigo: string; nombre: string | null }[]>([]);
+  const [zonas, setZonas] = useState<Opcion[]>([]);
+  const [lugar, setLugar] = useState('');
+  const [zona, setZona] = useState('');
+  const [desc, setDesc] = useState('');
+  const [urgente, setUrgente] = useState(false);
+  const [fecha, setFecha] = useState(fechaInicial ?? hoy());
+  const [hecho, setHecho] = useState(false);
+  const [fotos, setFotos] = useState<File[]>([]);
   useEffect(() => {
     nucleo().from('activos').select('id, codigo, nombre').eq('empresa_id', empresa!.id).is('baja', null).then(({ data }) =>
       setMaquinas(((data ?? []) as { id: string; codigo: string; nombre: string | null }[]).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))));
+    nucleo().from('ubicaciones').select('id, nombre').eq('empresa_id', empresa!.id).is('baja', null).then(({ data }) =>
+      setZonas(((data ?? []) as Opcion[]).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))));
   }, [empresa]);
   useEffect(() => {
     limp().rpc('habituales_para_mi', { p_empresa: empresa!.id }).then(({ data, error: e }) => {
@@ -401,31 +505,62 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas }: { alCerrar: () => 
       setLista(data as Habitual[]);
     });
   }, [empresa]);
+  const quien = para === '*varios' ? varios : para ? [para] : null;
+  const puedeHecho = !quien && fecha === hoy();
   async function crear(tarea: string | null) {
     setError(null);
     if (!tarea && !titulo.trim()) return setError('Escribe qué has hecho o elige uno de la lista.');
+    if (para === '*varios' && !varios.length) return setError('Elige para quién es.');
     setOcupado(true);
-    const { data, error: e } = await limp().rpc('crear_trabajo', { p_empresa: empresa!.id, p_fecha: hoy(), p_tarea: tarea, p_titulo: tarea ? null : titulo.trim(),
-      ...(maquina ? { p_activo: maquina } : {}), ...(para ? { p_para: [para] } : {}) });
+    const { data, error: e } = await limp().rpc('crear_trabajo', { p_empresa: empresa!.id, p_fecha: fecha, p_tarea: tarea, p_titulo: tarea ? null : titulo.trim(),
+      ...(maquina ? { p_activo: maquina } : {}), ...(quien ? { p_para: quien } : {}),
+      ...(lugar.trim() ? { p_lugar: lugar.trim() } : {}), ...(zona ? { p_ubicacion: zona } : {}), ...(desc.trim() ? { p_descripcion: desc.trim() } : {}), ...(urgente ? { p_urgente: true } : {}) });
+    if (e) { setOcupado(false); return setError(textoError(e.message)); }
+    const id = data as string;
+    for (const [i, f] of fotos.entries()) {
+      try {
+        const blob = await fotoAJpeg(f); const ruta = `${empresa!.id}/trabajos/${id}/${Date.now()}-foto-${i + 1}.jpg`;
+        await encolar({ tipo: 'foto', ruta, blob, trabajo: id, momento: 'trabajo', texto: 'Foto del trabajo nuevo' });
+      } catch (er) { aviso((er as Error).message); }
+    }
     setOcupado(false);
-    if (e) return setError(textoError(e.message));
-    alCrear(data as string);
+    alCrear(id, puedeHecho && hecho);
   }
   const vistas = (lista ?? []).filter((h) => !buscar.trim() || h.titulo.toLowerCase().includes(buscar.trim().toLowerCase()));
+  const sitios = [...new Set((lista ?? []).map((h) => h.lugar).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'es'));
   return (
     <Ventana titulo="Nuevo trabajo" alCerrar={alCerrar}>
-      {personas && (
+      {personas && <>
         <label className="campo"><span>Para quién</span>
           <select value={para} onChange={(e) => setPara(e.target.value)}>
             <option value="">Para mí</option>
             {personas.filter((p) => !p.baja).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-          </select></label>)}
+            <option value="*varios">Varias personas…</option>
+          </select></label>
+        {para === '*varios' && <fieldset className="maquinas-varias"><legend>Quiénes</legend>
+          {personas.filter((p) => !p.baja).map((p) => <label key={p.id} className="check"><input type="checkbox" checked={varios.includes(p.id)}
+            onChange={(e) => setVarios((v) => (e.target.checked ? [...v, p.id] : v.filter((x) => x !== p.id)))} />{p.nombre}</label>)}</fieldset>}
+        <label className="campo"><span>Día</span><input type="date" value={fecha} min={hoy()} onChange={(e) => e.target.value && setFecha(e.target.value)} /></label>
+      </>}
       {maquinas.length > 0 && (
         <label className="campo"><span>Máquina (si es en una)</span>
           <select value={maquina} onChange={(e) => setMaquina(e.target.value)}>
             <option value="">Ninguna</option>
             {maquinas.map((m) => <option key={m.id} value={m.id}>{m.codigo}{m.nombre ? ` · ${m.nombre}` : ''}</option>)}
           </select></label>)}
+      <div className="fila-campos">
+        <label className="campo"><span>¿Dónde?</span><input maxLength={120} list="sitios-trabajo" value={lugar} onChange={(e) => setLugar(e.target.value)} placeholder="F30, Nave 1…" />
+          <datalist id="sitios-trabajo">{sitios.map((x) => <option key={x} value={x} />)}</datalist></label>
+        {zonas.length > 0 && <label className="campo"><span>Zona</span><select value={zona} onChange={(e) => setZona(e.target.value)}><option value="">Ninguna</option>
+          {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre}</option>)}</select></label>}
+      </div>
+      <label className="campo"><span>Detalles (opcional)</span><textarea rows={2} maxLength={2000} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
+      <div className="acciones-cal" style={{ marginTop: 6 }}>
+        <label className="check"><input type="checkbox" checked={urgente} onChange={(e) => setUrgente(e.target.checked)} /> Urgente</label>
+        {puedeHecho && <label className="check"><input type="checkbox" checked={hecho} onChange={(e) => setHecho(e.target.checked)} /> Ya lo he hecho</label>}
+        <label className="boton sec peq">{fotos.length ? `${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : 'Añadir fotos'}
+          <input type="file" accept="image/*" multiple hidden onChange={(e) => { setFotos([...fotos, ...Array.from(e.target.files ?? [])].slice(0, 10)); e.target.value = ''; }} /></label>
+      </div>
       <label className="campo"><span>Buscar en la lista</span><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="taladrina, derrame…" /></label>
       {lista === null ? <p className="nota">Cargando…</p> : (
         <div className="lista compacta">

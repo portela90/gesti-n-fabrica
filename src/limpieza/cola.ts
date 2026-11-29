@@ -61,7 +61,9 @@ export function enviar(): Promise<void> {
     avisar({ enviando: true });
     let mandada = false;
     try {
-      for (const a of await todas()) {
+      // en vueltas: lo que se encola mientras se manda (p. ej. varias fotos seguidas) sale en la vuelta siguiente
+      let sinRed = false;
+      for (let L = await todas(); L.length && !sinRed; L = await todas()) for (const a of L) {
         let error: string | null = null;
         try {
           if (a.tipo === 'rpc') {
@@ -76,7 +78,7 @@ export function enviar(): Promise<void> {
             }
           }
         } catch (e) { error = (e as Error).message || 'Failed to fetch'; }
-        if (error && esDeRed(error)) break;                        // sin red: se queda para luego
+        if (error && esDeRed(error)) { sinRed = true; break; }     // sin red: se queda para luego
         if (error && !/YA_HECHO/.test(error)) avisar({ errores: [...estado.errores, `${a.texto}: ${error}`] });
         await quitar(a.n!); mandada = true;
         avisar({ pendientes: await todas() });
