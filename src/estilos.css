@@ -791,3 +791,22 @@ div.fila { cursor: default; }
 @media (max-width: 520px) { .col-dia th:nth-child(2), .col-dia td:nth-child(2) { display: none; } }
 .col-hist th, .col-hist td, .col-hist td:first-child { white-space: normal; padding: 6px 3px; }
 .col-hist { font-size: 13px; }
+/* Coladas: consumo y máquinas */
+.col-rel-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.col-rel-tot { margin-left: auto; display: flex; align-items: center; gap: 6px; font-weight: 600; } .col-rel-tot input { width: 5em; }
+.col-rel-rows { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.col-rel-row { display: grid; grid-template-columns: minmax(0, 1fr) 4.5em auto; gap: 6px; align-items: center; }
+.col-rel-row select { min-width: 0; } .col-rel-info { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.col-kil { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; } .col-kil-in { font-size: 18px; width: 100%; }
+.col-kil-chips { display: flex; flex-wrap: wrap; gap: 4px; } .col-kil-f { padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--suave) 12%, transparent); font-variant-numeric: tabular-nums; font-size: 13px; }
+.col-kil-f.raro { background: color-mix(in srgb, #d97706 22%, transparent); }
+.col-hueco { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; } .col-cobre { border-color: #D08A57 !important; }
+.col-paro { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+.col-maq-nave { margin: 12px 0; } .col-carg { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--suave) 10%, transparent); }
+.col-carg.roto { background: color-mix(in srgb, var(--mal) 14%, transparent); }
+.col-maq-tit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.col-maq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr)); gap: 6px; }
+.col-maq { border: 2px solid var(--linea); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 4px; opacity: .65; min-width: 0; } .col-maq.on { opacity: 1; }
+.col-maq-on { border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; display: flex; flex-direction: column; }
+.col-maq-on span { font-size: 12px; color: var(--suave); } .col-maq-op { display: flex; gap: 4px; flex-wrap: wrap; } .col-maq-op select { min-width: 0; max-width: 100%; font-size: 13px; }
+@media (max-width: 520px) { .col-prev th:nth-child(2), .col-prev td:nth-child(2), .col-prev th:nth-child(4), .col-prev td:nth-child(4) { display: none; } }

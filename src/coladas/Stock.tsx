@@ -10,8 +10,11 @@ import {
   nomLote, numES, saldos, sumarDias, aFila, type Bloque, type DatosColadas, type Est, type Lote,
 } from './datos';
 import { FichaColada } from './Ficha';
+import { Maquinas, Prevision } from './Maquinas';
+import { FaltaPorApuntar } from './Consumo';
+import { cuentaMaq, estadoMaq, huecos, turnoAhora } from './dia';
 
-type Vista = '' | 'stock' | 'dia' | 'min';
+type Vista = '' | 'stock' | 'dia' | 'min' | 'maq' | 'huecos' | 'prev';
 interface Filtro { nave: string; mat: string; ubi: '' | 'nave' | 'externo' }
 const leerF = (): Filtro => { try { const x = JSON.parse(localStorage.getItem('coladas.fstk') || '{}'); return { nave: x.nave || '', mat: x.mat || '', ubi: x.ubi || '' }; } catch { return { nave: '', mat: '', ubi: '' }; } };
 const PILL: Record<Est, string> = { bad: 'chapa sin-cuadrar', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
@@ -40,8 +43,13 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
   });
   tiles.push({ v: 'stock', id: 'gran', st: gm > 0 ? gst : 'na', dot: GRANALLA, t: 'Granalla de cobre', big: fmt(gk), u: 'kg', sub: gm > 0 ? `mínimo ${fmt(gm)} kg` : 'sin mínimo',
     pill: gm > 0 ? (gk < gm ? 'Bajo mínimo' : 'OK') : '', fn: () => { pon({ nave: '', mat: '', ubi: '' }); setVista('stock'); } });
+  { const st = estadoMaq(D, hoy(), turnoAhora(D)); let on = 0, cu = 0; D.naves.forEach((n) => { const c = cuentaMaq(D, st, n.id); on += c.on; cu += c.c; });
+    tiles.push({ v: 'maq', id: 'maq', st: 'na', t: 'Máquinas', big: String(on), u: 'en marcha', sub: `${cu} con granalla de cobre`, fn: () => setVista('maq') }); }
+  { const H = huecos(D), n = H.reduce((s, d) => s + d.falta.length, 0);
+    tiles.push({ v: 'huecos', id: 'huecos', st: n ? 'bad' : 'ok', t: 'Falta por apuntar', big: String(n), u: n === 1 ? 'relevo' : 'relevos', sub: n ? 'sin consumo apuntado' : 'todo apuntado', pill: n ? 'Revisar' : 'OK', fn: () => setVista('huecos') }); }
   tiles.push({ v: 'dia', id: 'dia', st: 'na', t: 'Stock de un día', big: '', u: '', sub: 'qué coladas y cuántos fardos había cualquier día', fn: () => { setDia(''); setVista('dia'); } });
   const bajo = L.filter(([n, m]) => { const b = B[key(n, m)]; return b && estado(b, minimoDe(D, n, m))[0] === 'bad'; }).length;
+  tiles.push({ v: 'prev', id: 'prev', st: 'na', t: 'Previsión de gasto', big: '', u: '', sub: 'consumo y camiones del mes', fn: () => setVista('prev') });
   tiles.push({ v: 'min', id: 'min', st: bajo ? 'bad' : 'na', t: 'Mínimos', big: bajo ? String(bajo) : '', u: bajo ? 'por debajo' : '', sub: bajo ? 'líneas bajo el mínimo' : 'fardos mínimos en nave', fn: () => setVista('min') });
   const tile = (x: (typeof tiles)[number], mini: boolean) => (
     <button key={x.id} type="button" className={`col-tile s-${x.st}${mini ? ' mini' : ''}${mini && vista === x.v ? ' on' : ''}`} onClick={x.fn} aria-label={x.t}>
@@ -50,7 +58,7 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
       <span className="col-tile-sub">{x.sub}</span>
     </button>);
   const bannerAlerta = alerta.length > 0 && <p className="aviso-linea">Queda material para {alerta.map((b) => `${nombreLinea(D, b.nave, b.mat)}: ${b.dias} día${b.dias === 1 ? '' : 's'}`).join(' · ')}. Conviene traer del almacén externo o pedir.</p>;
-  const TIT: Record<Exclude<Vista, ''>, string> = { stock: 'Stock', dia: 'Stock de un día', min: 'Mínimos' };
+  const TIT: Record<Exclude<Vista, ''>, string> = { stock: 'Stock', dia: 'Stock de un día', min: 'Mínimos', maq: 'Máquinas', huecos: 'Falta por apuntar', prev: 'Previsión de gasto' };
   const abrirFicha = (id: string) => setFicha(id);
   return (
     <>
@@ -76,6 +84,9 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
             </>}
             {vista === 'dia' && <StockDia D={D} f={dia || hoy()} irDia={setDia} filtro={fStk} pon={pon} abrir={abrirFicha} />}
             {vista === 'min' && <Minimos D={D} pasaF={pasaF} recargar={recargar} />}
+            {vista === 'maq' && <Maquinas D={D} recargar={recargar} naveF={fStk.nave} />}
+            {vista === 'huecos' && <FaltaPorApuntar D={D} H={huecos(D)} recargar={recargar} apuntar={(x) => { try { sessionStorage.setItem('coladas.relevo.ir', JSON.stringify({ f: x.f, u: x.t })); } catch { /* sin almacenamiento */ } location.hash = '#/m/coladas/consumo'; }} />}
+            {vista === 'prev' && <><FiltroLineas D={D} f={fStk} pon={pon} /><Prevision D={D} naveF={fStk.nave} matF={fStk.mat} /></>}
           </div>
         </div>)}
       {ficha && <FichaColada D={D} id={ficha} alCerrar={() => setFicha(null)} recargar={recargar} abrir={setFicha} />}
@@ -186,7 +197,7 @@ function AjustarGranalla({ D, gk, recargar }: { D: DatosColadas; gk: number; rec
 function Minimos({ D, pasaF, recargar }: { D: DatosColadas; pasaF: (n: string, m: string) => boolean; recargar: () => void }) {
   const { puede } = useSesion();
   const edita = puede('coladas.ajuste.editar');
-  async function guardar(clave: 'minimos' | 'granalla', valor: Record<string, unknown>) {
+  async function guardar(clave: 'minimos' | 'granalla' | 'cargador', valor: Record<string, unknown>) {
     const { error } = await col().rpc('guardar_ajuste', { p_empresa: D.emp, p_clave: clave, p_valor: valor });
     if (error) return aviso('No se pudo guardar');
     aviso('Mínimo guardado'); recargar();
@@ -204,7 +215,13 @@ function Minimos({ D, pasaF, recargar }: { D: DatosColadas; pasaF: (n: string, m
             <td><input className="num" inputMode="decimal" aria-label="Mínimo de granalla" disabled={!edita} defaultValue={D.granalla.min || ''}
               onBlur={(e) => { const v = numES(e.target.value); if (D.granalla.min !== (isNaN(v) ? 0 : v)) void guardar('granalla', { ...D.granalla, min: isNaN(v) ? 0 : v }); }} /></td></tr>
         </tbody></table></div>
-      <p className="nota">El mínimo se mide sobre los fardos que están físicamente en la nave, no sobre el total. Un cero desactiva el aviso.</p>
+      <h3 className="titulo-ir">Cargador de bebederos (para la previsión)</h3>
+      <div className="fila-campos">
+        {([['roto', 'Cargador roto: % más de lingote'], ['recup', 'Cargador recién arreglado: % menos de lingote']] as const).map(([k, t]) => <label key={k} className="campo"><span>{t}</span>
+          <input className="num" inputMode="numeric" placeholder="%" aria-label={t} disabled={!edita} defaultValue={D.cargador[k] ? String(D.cargador[k]) : ''}
+            onBlur={(e) => { const v = numES(e.target.value); const n = v > 0 ? v : 0; if ((D.cargador[k] ?? 0) !== n) void guardar('cargador', { ...D.cargador, [k]: n }); }} /></label>)}
+      </div>
+      <p className="nota">El mínimo se mide sobre los fardos que están físicamente en la nave, no sobre el total. Un cero desactiva el aviso. Los % del cargador son una estimación para la previsión mientras no haya datos: cuando haya 2 o más relevos apuntados con el cargador roto (o recuperando), la app usa lo que pasó de verdad.</p>
     </section>
   );
 }

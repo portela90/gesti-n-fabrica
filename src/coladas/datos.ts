@@ -24,10 +24,16 @@ export interface Mov {
   nv?: string | null; ml?: string | null; n?: string | null; a?: string | null; p?: string | null; ft?: string | null; kb?: number | null;
   h?: boolean; aj?: boolean; sa?: boolean; ed?: string | null; ts: number; extra: Record<string, unknown>;
 }
+export interface Maquina { id: string; codigo: string; nave: string }
+/** Un cambio de máquina (o del cargador de una nave), con la forma de la vieja: m = id de la máquina o «CARG|<nave>». */
+export interface EvMaq { i: string; f: string; u: string | null; m: string; on: boolean; al: string | null; cu: boolean }
+export interface Paro { id: string; f: string; nave: string; u: string; g: boolean }
 export interface DatosColadas {
   emp: string; aleaciones: Aleacion[]; naves: Nave[]; turnos: Turno[]; proveedores: Proveedor[];
   lotes: Lote[]; movs: Mov[]; cerrados: Set<string>;
   minimos: Record<string, number>; granalla: { inicial: number; min: number };
+  maquinas: Maquina[]; maqEv: EvMaq[]; paros: Paro[];
+  relevosSemana: number[]; calendario: Record<string, number>; cargador: { roto?: number; recup?: number };
 }
 
 interface FilaApunte {
@@ -62,7 +68,7 @@ async function todas<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown
 }
 
 export async function cargarColadas(emp: string): Promise<DatosColadas> {
-  const [al, nv, tu, pr, co, ap, mc, aj] = await Promise.all([
+  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa] = await Promise.all([
     col().from('aleaciones').select('*').eq('empresa_id', emp).order('orden').order('codigo'),
     nucleo().from('centros').select('id, nombre, orden').eq('empresa_id', emp).is('baja', null).order('orden').order('nombre'),
     nucleo().from('turnos').select('id, nombre, orden, inicio, fin').eq('empresa_id', emp).is('baja', null).order('orden'),
@@ -71,14 +77,20 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     todas<FilaApunte>((a, b) => col().from('apuntes').select('*').eq('empresa_id', emp).order('fecha').order('orden').range(a, b)),
     col().from('meses_cerrados').select('mes').eq('empresa_id', emp),
     nucleo().from('ajustes').select('clave, valor').eq('empresa_id', emp).eq('modulo', 'coladas'),
+    nucleo().from('activos').select('id, codigo, centro_id, tipos_activo(codigo)').eq('empresa_id', emp).is('baja', null),
+    todas<{ id: string; fecha: string; turno_id: string | null; clase: string; activo_id: string | null; centro_id: string | null; en_marcha: boolean; aleacion_id: string | null; granalla: boolean }>(
+      (a, b) => col().from('maquinas_eventos').select('*').eq('empresa_id', emp).order('fecha').range(a, b)),
+    todas<{ id: string; fecha: string; centro_id: string; turno_id: string; granalla: boolean }>((a, b) => col().from('paros').select('*').eq('empresa_id', emp).range(a, b)),
   ]);
-  for (const r of [al, nv, tu, pr, mc, aj]) if (r.error) throw new Error(r.error.message);
+  for (const r of [al, nv, tu, pr, mc, aj, ac]) if (r.error) throw new Error(r.error.message);
   const proveedores = (pr.data ?? []) as Proveedor[];
   const pn = new Map(proveedores.map((p) => [p.id, p.nombre]));
   const ajustes = new Map(((aj.data ?? []) as { clave: string; valor: unknown }[]).map((x) => [x.clave, x.valor]));
   const g = (ajustes.get('granalla') ?? {}) as { inicial?: number; min?: number };
   return {
-    emp, aleaciones: (al.data ?? []) as Aleacion[], naves: (nv.data ?? []) as Nave[], turnos: (tu.data ?? []) as Turno[], proveedores,
+    emp, aleaciones: ((al.data ?? []) as Aleacion[]).sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true })),
+    naves: ((nv.data ?? []) as Nave[]).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es', { numeric: true })),
+    turnos: ((tu.data ?? []) as Turno[]).sort((a, b) => a.orden - b.orden), proveedores,
     lotes: co.map((c) => ({
       id: c.id, nombre: c.nombre, nave: c.centro_id, material: c.aleacion_id, donde: c.externo ? 'externo' : 'nave', kgInv: Number(c.kg_ini) || 0, fardosInv: Number(c.fardos_ini) || 0,
       entrada: c.entrada, albaran: c.albaran, proveedor: c.proveedor_id ? pn.get(c.proveedor_id) ?? null : null, proveedor_id: c.proveedor_id, obs: c.obs, sinAlb: c.sin_albaran,
@@ -87,6 +99,16 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     cerrados: new Set(((mc.data ?? []) as { mes: string }[]).map((x) => x.mes)),
     minimos: (ajustes.get('minimos') ?? {}) as Record<string, number>,
     granalla: { inicial: Number(g.inicial) || 0, min: Number(g.min) || 0 },
+    // las máquinas de Coladas: las inyectoras del núcleo que tienen nave
+    maquinas: ((ac.data ?? []) as unknown as { id: string; codigo: string; centro_id: string | null; tipos_activo: { codigo: string } | null }[])
+      .filter((a) => a.centro_id && (a.tipos_activo?.codigo ?? 'inyectora') === 'inyectora')
+      .map((a) => ({ id: a.id, codigo: a.codigo, nave: a.centro_id! }))
+      .sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })),
+    maqEv: me.map((e) => ({ i: e.id, f: e.fecha, u: e.turno_id, m: e.clase === 'cargador' ? `CARG|${e.centro_id}` : e.activo_id!, on: e.en_marcha, al: e.aleacion_id, cu: e.granalla })),
+    paros: pa.map((p) => ({ id: p.id, f: p.fecha, nave: p.centro_id, u: p.turno_id, g: p.granalla })),
+    relevosSemana: Array.isArray(ajustes.get('relevos_semana')) ? (ajustes.get('relevos_semana') as number[]) : [0, 3, 3, 3, 3, 2, 0],
+    calendario: (ajustes.get('calendario') ?? {}) as Record<string, number>,
+    cargador: (ajustes.get('cargador') ?? {}) as { roto?: number; recup?: number },
   };
 }
 

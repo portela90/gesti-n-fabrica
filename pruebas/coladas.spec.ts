@@ -42,6 +42,7 @@ const tablas = (o: { cerrado?: string } = {}) => {
       apunte('G', antes(1), { turno_id: 'Mañana', kg: -40, centro_id: N1 }),
     ],
     'coladas.meses_cerrados': o.cerrado ? [{ empresa_id: U, mes: o.cerrado }] : [],
+    activos: [], 'coladas.maquinas_eventos': [] as Record<string, unknown>[], 'coladas.paros': [] as Record<string, unknown>[],
   };
 };
 type T = ReturnType<typeof tablas>;

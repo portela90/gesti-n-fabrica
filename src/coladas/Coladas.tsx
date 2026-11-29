@@ -7,11 +7,12 @@ import { Tablon } from '../nucleo/Tablon';
 import { aviso } from '../componentes/basicos';
 import { col, useColadas, type Aleacion, type DatosColadas } from './datos';
 import { Stock } from './Stock';
+import { Consumo } from './Consumo';
 
-type Pestana = 'stock' | 'ajustes';
+type Pestana = 'stock' | 'consumo' | 'ajustes';
 export function apartadosColadas(puede: (p: string) => boolean): [Pestana, string][] {
   const ve = puede('coladas.stock.ver');
-  return ([['stock', 'Stock', ve], ['ajustes', 'Ajustes', ve && (puede('coladas.ajuste.editar') || puede('coladas.colada.editar'))]] as [Pestana, string, boolean][])
+  return ([['stock', 'Stock', ve], ['consumo', 'Consumo', ve], ['ajustes', 'Ajustes', ve && (puede('coladas.ajuste.editar') || puede('coladas.colada.editar'))]] as [Pestana, string, boolean][])
     .filter((p) => p[2]).map(([c, n]) => [c, n]);
 }
 
@@ -30,6 +31,7 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
         : !D ? <p className="cargando" aria-busy="true">Cargando…</p>
         : <>
           {actual === 'stock' && <Stock D={D} recargar={cargar} />}
+          {actual === 'consumo' && <Consumo D={D} recargar={cargar} />}
           {actual === 'ajustes' && <AjustesColadas D={D} recargar={cargar} />}
         </>}
     </main>
@@ -50,6 +52,7 @@ function AjustesColadas({ D, recargar }: { D: DatosColadas; recargar: () => void
         {D.aleaciones.map((a) => <FilaAleacion key={a.id} a={a} edita={edita} recargar={recargar} />)}
         {edita && <NuevaAleacion D={D} recargar={recargar} />}
       </section>
+      <RelevosSemana D={D} recargar={recargar} />
     </>
   );
 }
@@ -88,5 +91,29 @@ function NuevaAleacion({ D, recargar }: { D: DatosColadas; recargar: () => void 
       <label className="campo"><span>Color</span><input type="color" value={x.color} onChange={(e) => setX({ ...x, color: e.target.value })} /></label>
       <button type="button" className="boton sec peq" onClick={crear}>+ Añadir aleación</button>
     </div>
+  );
+}
+
+const NDIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+/** Cuántos relevos se trabajan cada día de la semana (en la vieja estaba escrito en el programa: de lunes a jueves 3, viernes 2). */
+function RelevosSemana({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
+  const { puede } = useSesion();
+  const edita = puede('coladas.ajuste.editar');
+  const [v, setV] = useState(D.relevosSemana.slice());
+  async function guardar() {
+    const { error } = await col().rpc('guardar_ajuste', { p_empresa: D.emp, p_clave: 'relevos_semana', p_valor: v });
+    if (error) return aviso(error.message);
+    aviso('Relevos guardados'); recargar();
+  }
+  const orden = [1, 2, 3, 4, 5, 6, 0];
+  return (
+    <section className="tarjeta-seccion" aria-label="Relevos de cada día">
+      <h2 className="titulo-ir">Relevos de cada día de la semana</h2>
+      <p className="nota">Cuántos relevos se trabajan normalmente (cuentan para «Falta por apuntar» y la previsión). Las fiestas y los días distintos van en el calendario.</p>
+      <div className="fila-campos col-aleacion">{orden.map((d) => <label key={d} className="campo"><span>{NDIAS[d]}</span>
+        <select value={v[d]} disabled={!edita} onChange={(e) => setV(v.map((x, i) => (i === d ? Number(e.target.value) : x)))}>
+          {Array.from({ length: Math.max(4, D.turnos.length + 1) }, (_, i) => <option key={i} value={i}>{i}</option>)}</select></label>)}</div>
+      {edita && <button type="button" className="boton sec peq" onClick={guardar}>Guardar los relevos</button>}
+    </section>
   );
 }

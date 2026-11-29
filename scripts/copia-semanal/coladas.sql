@@ -123,6 +123,47 @@ begin
   values (v_emp, null, 'coladas', 'granalla', jsonb_build_object('inicial', coalesce((cfg->'granalla'->>'inicial')::numeric, 0), 'min', coalesce((cfg->'granalla'->>'min')::numeric, 0)))
   on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
 
+  -- ---------- máquinas (trozo 2): cada cambio de una máquina o del cargador de bebederos ----------
+  -- en la vieja «az» = trabaja con AlSi12 (L-2521-B); si no, con AlSi9 (L-2630)
+  delete from coladas.maquinas_eventos e where e.empresa_id = v_emp and e.origen like 'maquina-vieja:%'
+     and not exists (select 1 from public.docs d, jsonb_array_elements(d.data->'items') x where d.col = 'maq' and 'maquina-vieja:' || (x->>'i') = e.origen);
+  insert into coladas.maquinas_eventos (empresa_id, fecha, turno_id, clase, activo_id, centro_id, en_marcha, aleacion_id, granalla, origen, creado_por)
+  select v_emp, (x->>'f')::date, (select id from r_turno where vieja = lower(x->>'u')),
+         case when x->>'m' like 'CARG|%' then 'cargador' else 'maquina' end,
+         case when x->>'m' like 'CARG|%' then null else (select a.id from nucleo.activos a where a.empresa_id = v_emp and a.codigo = x->>'m' and a.baja is null limit 1) end,
+         case when x->>'m' like 'CARG|%' then (select id from r_nave where vieja = lower(replace(split_part(x->>'m', '|', 2), ' ', ''))) end,
+         coalesce((x->>'on')::boolean, true),
+         case when x->>'m' like 'CARG|%' then null else (select id from r_al where vieja = case when coalesce((x->>'az')::boolean, false) then 'L-2521-B' else 'L-2630' end) end,
+         coalesce((x->>'cu')::boolean, false), 'maquina-vieja:' || (x->>'i'), null
+    from public.docs d, jsonb_array_elements(d.data->'items') x
+   where d.col = 'maq' and (x->>'m' like 'CARG|%' or exists (select 1 from nucleo.activos a where a.empresa_id = v_emp and a.codigo = x->>'m' and a.baja is null))
+  on conflict (origen) do update set fecha = excluded.fecha, turno_id = excluded.turno_id, en_marcha = excluded.en_marcha, aleacion_id = excluded.aleacion_id, granalla = excluded.granalla;
+  insert into r_resumen select 9, 'Cambios de máquinas', count(*), null from coladas.maquinas_eventos where empresa_id = v_emp and origen like 'maquina-vieja:%';
+  insert into r_resumen select 10, 'Cambios de máquinas que no se copian (máquina que no está en la Fábrica)', count(*), string_agg(distinct x->>'m', ', ')
+    from public.docs d, jsonb_array_elements(d.data->'items') x
+   where d.col = 'maq' and x->>'m' not like 'CARG|%' and not exists (select 1 from nucleo.activos a where a.empresa_id = v_emp and a.codigo = x->>'m' and a.baja is null);
+
+  -- ---------- «no hubo consumo» (trozo 2): «fecha|Nave|Relevo» o «fecha|G|Nave|Relevo» (granalla) ----------
+  delete from coladas.paros p where p.empresa_id = v_emp and p.origen = 'vieja'
+     and not exists (select 1 from jsonb_array_elements_text(coalesce(cfg->'paros', '[]')) k
+                      where p.fecha = split_part(k, '|', 1)::date and p.granalla = (split_part(k, '|', 2) = 'G'));
+  insert into coladas.paros (empresa_id, fecha, centro_id, turno_id, granalla, origen, creado_por)
+  select v_emp, split_part(k, '|', 1)::date, nv.id, tu.id, g, 'vieja', null
+    from (select k, split_part(k, '|', 2) = 'G' g, case when split_part(k, '|', 2) = 'G' then split_part(k, '|', 3) else split_part(k, '|', 2) end nave,
+                 case when split_part(k, '|', 2) = 'G' then split_part(k, '|', 4) else split_part(k, '|', 3) end turno
+            from jsonb_array_elements_text(coalesce(cfg->'paros', '[]')) k) x
+    join r_nave nv on nv.vieja = lower(replace(x.nave, ' ', '')) join r_turno tu on tu.vieja = lower(x.turno)
+  on conflict (empresa_id, fecha, centro_id, turno_id, granalla) do nothing;
+  insert into r_resumen select 11, '«No hubo consumo»', count(*), null from coladas.paros where empresa_id = v_emp;
+
+  -- ---------- calendario de relevos (trozo 2) ----------
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor) values (v_emp, null, 'coladas', 'relevos_semana', '[0, 3, 3, 3, 3, 2, 0]')
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor) values (v_emp, null, 'coladas', 'calendario', coalesce(cfg->'calendario', '{}'))
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor) values (v_emp, null, 'coladas', 'cargador', coalesce(cfg->'cargador', '{}'))
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen
   select 8, 'Coladas con fardos distintos vieja / nueva', count(*), string_agg(nombre, ', ')
