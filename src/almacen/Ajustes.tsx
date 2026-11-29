@@ -11,6 +11,7 @@ import { confContenedores, type Largo } from './contenedores';
 import { useAceites } from './Aceites';
 import { confAceites, type Contador } from './aceites';
 import { pasosDe, TIPOS, type Paso, type TipoPaso } from './ronda';
+import { confAverias, type Causa } from './averias';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -25,6 +26,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <AjustesContenedores c={c} recargar={recargar} />
       <AjustesAceites c={c} recargar={recargar} />
       <AjustesRonda c={c} recargar={recargar} />
+      <AjustesAverias c={c} recargar={recargar} />
     </>
   );
 }
@@ -472,6 +474,51 @@ function AjustesRonda({ c, recargar }: { c: Catalogo; recargar: () => void }) {
         <button type="button" className="boton sec peq" onClick={() => { setPasos((L) => [...L, { id: `p${Date.now().toString(36)}`, tipo: 'hecho', titulo: 'Paso nuevo' }]); setEdita(pasos.length); }}>+ Paso</button>
         <button type="button" className="boton" onClick={guardar}>Guardar la ronda</button>
       </div>
+    </section>
+  );
+}
+
+function AjustesAverias({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = confAverias(c);
+  const [causas, setCausas] = useState<Causa[]>(ini.causas);
+  const [preguntar, setPreguntar] = useState(ini.preguntar.join('\n'));
+  const [que, setQue] = useState(ini.que.join('\n'));
+  const [origen, setOrigen] = useState(ini.limpieza.origen);
+  const [desde, setDesde] = useState(ini.limpieza.desde);
+  const [motivos, setMotivos] = useState(ini.limpieza.motivos.join('\n'));
+  const lineas = (t: string, may = true) => [...new Set(t.split('\n').map((x) => (may ? x.trim().toUpperCase() : x.trim())).filter(Boolean))];
+  async function guardar() {
+    if (causas.some((x) => !x.nombre.trim())) return aviso('Cada causa necesita un nombre.');
+    const valor = { ...((c.ajustesCrudos.get('averias') ?? {}) as object), causas: causas.map((x) => ({ ...x, nombre: x.nombre.trim() })), preguntar: lineas(preguntar), que: lineas(que, false),
+      limpieza: { origen: origen.trim(), desde, motivos: lineas(motivos) } };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'averias', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ajustes de averías guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Averías">
+      <h2 className="titulo-ir">Averías</h2>
+      <div className="campo"><span>Causas (y si suelen ser evitables)</span>
+        {causas.map((x, i) => (
+          <div key={i} className="fila-destino">
+            <input aria-label={`Causa ${i + 1}`} value={x.nombre} onChange={(e) => setCausas((l) => l.map((y, k) => (k === i ? { ...y, nombre: e.target.value } : y)))} />
+            <select aria-label={`Evitable ${i + 1}`} value={x.evitable == null ? '' : String(x.evitable)} onChange={(e) => setCausas((l) => l.map((y, k) => (k === i ? { ...y, evitable: e.target.value === '' ? null : e.target.value === 'true' } : y)))}>
+              <option value="true">Evitable</option><option value="false">No evitable</option><option value="">Depende</option></select>
+            <button type="button" className="enlace" onClick={() => setCausas((l) => l.filter((_, k) => k !== i))}>Quitar</button>
+          </div>))}
+        <button type="button" className="boton sec peq" onClick={() => setCausas((l) => [...l, { nombre: '', evitable: null }])}>+ Causa</button>
+      </div>
+      <div className="fila-campos">
+        <label className="campo"><span>Motivos que preguntan «¿es por una avería?» al apuntar un cambio (uno por línea)</span><textarea rows={4} value={preguntar} onChange={(e) => setPreguntar(e.target.value)} /></label>
+        <label className="campo"><span>Lo que más se rompe (botones al abrir una avería)</span><textarea rows={4} value={que} onChange={(e) => setQue(e.target.value)} /></label>
+      </div>
+      <div className="fila-campos">
+        <label className="campo"><span>Cambios de Limpieza: su origen lleva</span><input value={origen} onChange={(e) => setOrigen(e.target.value)} /></label>
+        <label className="campo"><span>Revisar los de desde</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label className="campo"><span>Con estos motivos (o sin motivo)</span><textarea rows={4} value={motivos} onChange={(e) => setMotivos(e.target.value)} /></label>
+      </div>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de averías</button>
     </section>
   );
 }

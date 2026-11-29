@@ -660,6 +660,50 @@ begin
     from public.docs d, jsonb_array_elements(d.data->'items') i
    where d.col = 'alm_ronda' and jsonb_typeof(d.data->'items') = 'array' and coalesce(i->>'paso', '') <> ''
   on conflict (origen) where origen is not null do nothing;
+  -- =====================================================================================
+  -- AVERÍAS (trozo 4a, 29/11): ajuste «averias», las averías de la vieja con lo que cuelga de ellas y los de Limpieza ya revisados
+  -- =====================================================================================
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'almacen', 'averias', jsonb_build_object(
+    'causas', '[{"nombre": "Refrigeración mal puesta o sin agua", "evitable": true}, {"nombre": "Trabajando sin pistonwax", "evitable": true},
+                {"nombre": "Mal montaje o mal ajuste", "evitable": true}, {"nombre": "Desgaste normal", "evitable": false},
+                {"nombre": "Fallo de la reparación anterior", "evitable": null}, {"nombre": "Molde o pieza", "evitable": null}]'::jsonb,
+    'preguntar', '["ROTURA", "PISTÓN AGARROTADO", "DOBLADA", "ATASCO"]'::jsonb,
+    'que', '["Eje roto", "Barras rotas", "Pistón agarrotado", "Fuga de agua", "Postizo roto"]'::jsonb,
+    'limpieza', jsonb_build_object('origen', ':hor_', 'desde', '2026-10-01', 'motivos', '["ROTURA", "ATASCO", "FALLO", "FUGA", "OTRO", "DOBLADA"]'::jsonb)))
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  with q as (
+    insert into almacen.averias (empresa_id, numero, maquina_id, fecha, que, causa, evitable, responsable, nota, estado, cerrada, origen, creado)
+    select v_emp, (i->>'n')::int, x.id, (i->>'f')::date, left(coalesce(nullif(i->>'t', ''), 'Avería'), 200), nullif(left(i->>'causa', 200), ''),
+           (i->>'evit')::boolean, nullif(left(i->>'resp', 120), ''), nullif(left(i->>'nota', 1000), ''),
+           case when i->>'estado' = 'cerrada' then 'cerrada' else 'abierta' end,
+           case when i->>'estado' = 'cerrada' then coalesce(nullif(i->>'fc', '')::date, (i->>'f')::date) end,
+           'colada-mapri:aver:' || (i->>'id'), coalesce(to_timestamp((i->>'ts')::numeric / 1000), now())
+      from public.docs d, jsonb_array_elements(d.data->'items') i, nucleo.activos x
+     where d.col = 'alm_aver' and jsonb_typeof(d.data->'items') = 'array' and x.empresa_id = v_emp and (x.codigo = i->>'maq' or x.id::text = i->>'maq')
+    on conflict (origen) where origen is not null do update set que = excluded.que, causa = excluded.causa, evitable = excluded.evitable, responsable = excluded.responsable,
+      nota = excluded.nota, estado = excluded.estado, cerrada = excluded.cerrada
+      where (almacen.averias.que, almacen.averias.causa, almacen.averias.evitable, almacen.averias.responsable, almacen.averias.nota, almacen.averias.estado, almacen.averias.cerrada)
+        is distinct from (excluded.que, excluded.causa, excluded.evitable, excluded.responsable, excluded.nota, excluded.estado, excluded.cerrada)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 60, case when nuevo then 'Averías nuevas' else 'Averías cambiadas' end, count(*), null from q group by nuevo;
+  insert into almacen.averia_enlaces (empresa_id, averia_id, piston_id, movimiento_id, cuarentena_id, origen)
+  select v_emp, a.id,
+         case when l->>'k' = 'p' then (select p.id from almacen.pistones p where p.origen = 'colada-mapri:alm_pist:' || (l->>'id')) end,
+         case when l->>'k' = 'm' then (select m.id from almacen.movimientos m where m.origen = 'colada-mapri:alm_mov:' || (l->>'id')) end,
+         case when l->>'k' = 'q' then (select c.id from almacen.eje_cuarentena c where c.origen = 'colada-mapri:ejepend:' || (l->>'id')) end,
+         'colada-mapri:aver:' || (i->>'id') || ':' || (l->>'k') || ':' || (l->>'id')
+    from public.docs d, jsonb_array_elements(d.data->'items') i, jsonb_array_elements(coalesce(i->'links', '[]')) l, almacen.averias a
+   where d.col = 'alm_aver' and a.origen = 'colada-mapri:aver:' || (i->>'id')
+     and num_nonnulls(case when l->>'k' = 'p' then (select p.id from almacen.pistones p where p.origen = 'colada-mapri:alm_pist:' || (l->>'id')) end,
+                      case when l->>'k' = 'm' then (select m.id from almacen.movimientos m where m.origen = 'colada-mapri:alm_mov:' || (l->>'id')) end,
+                      case when l->>'k' = 'q' then (select c.id from almacen.eje_cuarentena c where c.origen = 'colada-mapri:ejepend:' || (l->>'id')) end) = 1
+  on conflict do nothing;
+  insert into almacen.averia_revisados (empresa_id, movimiento_id, origen)
+  select v_emp, m.id, m.origen from public.docs d, jsonb_array_elements(d.data->'items') i
+    join almacen.movimientos m on m.origen = 'colada-mapri:alm_mov:' || (i->>'id')
+   where d.col = 'alm_mov' and coalesce((i->>'rev')::boolean, false)
+  on conflict do nothing;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

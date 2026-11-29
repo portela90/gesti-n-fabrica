@@ -11,6 +11,8 @@ import { useEjes } from './Ejes';
 import { avisosEjes } from './ejes';
 import { avisosAceites, useAceites } from './Aceites';
 import { TarjetaRonda } from './Ronda';
+import { useAverias } from './Averias';
+import { limpiezaPorRevisar } from './averias';
 import { cargarContenedores, confContenedores, paraTaller, puestosRetirar, sinRepuesto, type DatosCont } from './contenedores';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
@@ -30,6 +32,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const { P } = usePistones(c);
   const { D: DE } = useEjes(c);
   const { D: DA } = useAceites(c);
+  const { A: AV } = useAverias(c);
   const [DC, setDC] = useState<DatosCont | null>(null);
   useEffect(() => { cargarContenedores(empresa!.id).then(setDC).catch(() => setDC(null)); }, [empresa, c]);
   useEffect(() => {
@@ -89,6 +92,12 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   }
   // aceites y contadores: lecturas que faltan, raras, desfases de los GRG y del depósito
   if (DA) avisosAceites(c, DA, h).forEach((a, i) => avisos.push({ clave: `aceites-${i}`, nivel: a.nivel, texto: a.texto, boton: 'Aceites', accion: () => ir('/m/almacen/aceites') }));
+  // averías: las de Limpieza por revisar y las que no tienen causa
+  if (AV) {
+    const LR = limpiezaPorRevisar(c, AV), sc = AV.averias.filter((a) => !a.causa && a.fecha < h).length;
+    if (LR.length && apunta) avisos.push({ clave: 'aver-limp', nivel: 'warn', texto: `${LR.length} cambio${LR.length > 1 ? 's' : ''} de horno de Limpieza por revisar (¿es avería?)`, boton: 'Averías', accion: () => ir('/m/almacen/averias') });
+    if (sc) avisos.push({ clave: `aver-causa-${h}`, nivel: 'info', texto: `${sc} avería${sc > 1 ? 's' : ''} sin causa`, boton: 'Averías', accion: () => ir('/m/almacen/averias') });
+  }
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);
   const nOcultos = avisos.length - visibles.length;

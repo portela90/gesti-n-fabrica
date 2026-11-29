@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { useOrdenador } from '../componentes/Tabla';
+import { PreguntaAveria, preguntaPor } from './Averias';
 import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, NIVEL, relevoAhora, relevoDeGestor, RELEVOS, stockDe, sumarDias, textoError, type Catalogo } from './datos';
 import {
@@ -136,6 +137,7 @@ export function FormCambio({ c, P, alCerrar, alGuardar, inicial }: { c: Catalogo
   const [avisado, setAvisado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [averia, setAveria] = useState<{ id: string; que: string } | null>(null);
   const art = diam ? articuloDe(c, P.conf, diam) : null;
   const maquinas = c.maquinas.filter((m) => !m.baja);
   const operarios = c.personas.filter((p) => !p.baja && !c.gestores.has(p.id));
@@ -163,14 +165,17 @@ export function FormCambio({ c, P, alCerrar, alGuardar, inicial }: { c: Catalogo
     if (!motivo && !avisado) { setAvisado(true); return setError('Falta el motivo. Si no se sabe, pulsa «Guardar» otra vez y quedará sin motivo.'); }
     if (descontar && art && !almacen) return setError('Elige de qué almacén sale.');
     setOcupado(true);
-    const { error: e } = await alm().rpc('apuntar_cambio_piston', { p: {
+    const { data: idCambio, error: e } = await alm().rpc('apuntar_cambio_piston', { p: {
       empresa: empresa!.id, fecha, activo, diametro: diam, cantidad: n, motivo: motivo === 'OTRO' ? otro.trim() : motivo, destino, persona: persona || null,
       relevo: relevo || null, gestor: gestor || null, nota: nota.trim() || null, extra: noSeSabe ? { quien_no_se_sabe: true } : {},
       descontar: descontar && art ? { articulo: art.id, almacen } : null } });
     setOcupado(false);
     if (e) return setError(textoError(e.message));
     try { localStorage.setItem('gf-piston-destino', destino); } catch { /* sin almacenamiento */ }
-    aviso('Cambio de pistón apuntado'); alGuardar();
+    aviso('Cambio de pistón apuntado');
+    const mot = motivo === 'OTRO' ? otro.trim() : motivo;
+    if (idCambio && preguntaPor(c, mot)) { setAveria({ id: String(idCambio), que: `Pistón ${mot.toLowerCase()}` }); return; }
+    alGuardar();
   }
   const botones = (lista: string[], valor: string, poner: (v: string) => void, etiqueta: string) => (
     <div className="botones-eleccion" role="group" aria-label={etiqueta}>
@@ -178,6 +183,7 @@ export function FormCambio({ c, P, alCerrar, alGuardar, inicial }: { c: Catalogo
         onClick={() => { poner(valor === x ? '' : x); setAvisado(false); }}>{x}</button>)}
     </div>);
   return (
+    averia ? <PreguntaAveria c={c} maquina={activo} enlace={{ piston_id: averia.id }} que={averia.que} alCerrar={alGuardar} /> :
     <Ventana titulo="Cambio de pistón" alCerrar={alCerrar} pie={<button type="button" className="boton" disabled={ocupado} onClick={guardar}>Guardar</button>}>
       <label className="campo"><span>Fecha</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
       <div className="campo"><span>Operario</span>

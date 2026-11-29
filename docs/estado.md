@@ -810,6 +810,21 @@ Decidido por Cristian (22/11):
   nave, artículo, almacén, cantidad de uno, enlace), añadir y quitar pasos. Migración **0049** (`almacen.ronda_marcas`, ajuste `ronda`);
   copia (los 10 pasos de la vieja en su orden y sus marcas). Pruebas: BD 94 (5), 84 (63); `ronda.spec.ts` (5).
 
+- **Trozo 4a AVERÍAS hecho (29/11); 0050 y copia SIN APLICAR (esperan el «sí»):** decidido por Cristian: el trozo 4 **por partes** (4a averías,
+  4b informes de consumo por persona). Apartado **Almacén → Averías**: cifras (abiertas, averías y coste del periodo, evitables; los € solo
+  con permiso de precios), este mes / este año / 12 meses, «Abrir avería» (máquina, fecha, qué se ha roto con botones), aviso de las que no
+  tienen causa, abiertas, por causa / máquina / qué se rompe y todas. **Ficha**: qué, causa (botones del ajuste + «Otra» escrita; pone sola
+  si suele ser evitable), ¿se podía evitar?, turno o responsable, nota, lo cambiado por ella con su coste (salida = cantidad × precio;
+  pistón; eje = importe del albarán o precio de reparación del modelo, aprox.; cuarentena recuperada = 0), añadir un cambio de esa máquina
+  (15 días antes) o quitarlo, «se repite» (misma máquina y lo mismo en 60 días), cerrar (avisa si no tiene causa), abrir de nuevo, borrar
+  (quien corrige). **«¿Es por una avería?»** al apuntar un cambio de pistón o de barras/horno con un motivo del ajuste (ROTURA…): añadir a
+  una abierta de esa máquina, abrir una nueva o «no, es desgaste normal». **Cambios de horno de Limpieza por revisar** (los copiados de la
+  vieja con «hor_»): «No es avería» o «Es avería». En **Hoy**: los de Limpieza por revisar y las averías sin causa. **Ajustes → Averías**:
+  causas y si son evitables, motivos que preguntan, lo que más se rompe, cómo se reconocen los de Limpieza. Migración **0050**
+  (`almacen.averias` con número solo, `averia_enlaces` —cada cosa en una sola avería, se quita si se borra el apunte—, `averia_revisados`,
+  ajuste `averias`); copia (las 12 averías de la vieja con lo que cuelga de ellas, y los de Limpieza ya revisados). No hecho de la vieja:
+  pistas para la causa, «investigar» y «apuntar acción». Pruebas: BD 95 (12), 84 (66); `averias.spec.ts` (5).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

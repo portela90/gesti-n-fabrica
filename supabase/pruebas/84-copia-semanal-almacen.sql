@@ -70,6 +70,9 @@ insert into public.docs values ('alm_cont', '2026', $j${"items": [
   {"id": "l3", "f": "2026-11-03", "ts": 3, "nave": "Nave 2", "c": {"e220": 66866}, "grg": {"e220": {"ab": 300}, "i46": {"ab": 750, "ar": 390}}},
   {"id": "l4", "f": "2026-11-03", "ts": 4, "nave": "Agua", "c": {"agua": 1234.5}},
   {"id": "g1", "f": "2026-11-04", "ts": 5, "dep": "gli", "tipo": "nivel", "n": 15000}]}$j$);
+insert into public.docs values ('alm_aver', 'lista', $j${"items": [{"id": "av1", "n": 7, "f": "2026-10-30", "t": "Resistencia con fallo", "maq": "F1", "causa": "Desgaste normal", "evit": false,
+  "estado": "cerrada", "fc": "2026-11-01", "resp": "Mañana", "links": [{"k": "m", "id": "m5", "f": "2026-10-05"}, {"k": "p", "id": "p2", "f": "2026-10-05"}, {"k": "q", "id": "no-esta"}]},
+  {"id": "av2", "n": 8, "f": "2026-11-02", "t": "Eje roto", "maq": "F2", "estado": "abierta", "links": []}]}$j$);
 insert into public.docs values ('alm_ronda', '2026', '{"items": [{"id": "r1", "f": "2026-11-25", "ts": 1, "paso": "p1"}, {"id": "r2", "f": "2026-11-26", "ts": 2, "paso": "gr", "nada": true}]}');
 insert into public.docs values ('alm_brec', 'lista', $j${"items": [{"id": "b1", "f": "2026-10-05", "art": "pist-80", "maq": "F1", "cant": 2, "mov": "m5", "por": "Inventado",
   "env": {"f": "2026-10-08", "prov": "taller-x", "alb": "E-1"}, "vuelta": [{"f": "2026-10-20", "cant": 1, "art": "guante", "eur": 30, "alb": "V-1", "mov": "m2"}], "chat": [{"f": "2026-10-21", "cant": 1}]}]}$j$);
@@ -157,6 +160,12 @@ begin
   perform pruebas.ok((select jsonb_array_length(valor->'pasos') = 10 and valor->'pasos'->0->>'id' = 'ag' and valor->'pasos'->1->>'id' = 'c1'
                         and jsonb_array_length(valor->'pasos'->1->'contadores') = 4 from nucleo.ajustes where empresa_id = e and clave = 'ronda'), 'los 10 pasos de la ronda, en el orden de la vieja');
   perform pruebas.ok((select count(*) = 2 and count(*) filter (where nada) = 1 from almacen.ronda_marcas where empresa_id = e), 'y sus marcas');
+  perform pruebas.ok((select count(*) = 2 and count(*) filter (where numero = 7 and estado = 'cerrada' and cerrada = '2026-11-01' and causa = 'Desgaste normal' and not evitable) = 1
+                        from almacen.averias where empresa_id = e), 'las averías, con su número, causa y cierre');
+  perform pruebas.ok((select count(*) = count(movimiento_id) + count(piston_id) and count(movimiento_id) = 1
+                             and count(piston_id) = (select count(*) from almacen.pistones where origen = 'colada-mapri:alm_pist:p2') from almacen.averia_enlaces where empresa_id = e),
+                     'lo que se cambió por ella (la salida, y el pistón si está; lo que no está, no)');
+  perform pruebas.ok((select jsonb_array_length(valor->'causas') = 6 from nucleo.ajustes where empresa_id = e and clave = 'averias'), 'las causas como ajuste');
   perform pruebas.ok((select pegatina = 'verde' and grabado = 'TE 12/24' and maquina_desde = '2026-11-05' and maquina_id is not null from almacen.contenedores where codigo = 'D5-01'),
                      'con su pegatina, lo grabado y puesto en la F1');
   perform pruebas.ok((select estado = 'taller' from almacen.contenedores where codigo = 'A1-03'), 'el del taller, en el taller');

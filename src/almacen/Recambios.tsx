@@ -11,6 +11,7 @@ import {
   type ConfRecambios, type DatosFuera, type Fuera, type Seccion,
 } from './recambios';
 import { FichaArticulo } from './Stock';
+import { PreguntaAveria, preguntaPor } from './Averias';
 import { FormMovimiento, type Inicial } from './Movimientos';
 
 const CHAPA = { bad: 'chapa mal', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' } as const;
@@ -141,6 +142,7 @@ function FormCambioRecambio({ c, conf, s, maq: maq0, alCerrar, alGuardar }: { c:
   const [avisado, setAvisado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [averia, setAveria] = useState<{ id: string; que: string } | null>(null);
   const a = A.find((x) => x.id === art);
   const pm = a ? porMaquina(c, s, a) : s.por_maquina;
   useEffect(() => { if (art) setAlmacen(almacenDe(c, art, maq || null)); }, [art, maq, c]);
@@ -160,20 +162,23 @@ function FormCambioRecambio({ c, conf, s, maq: maq0, alCerrar, alGuardar }: { c:
     if (!motivo && !avisado) { setAvisado(true); return setError('Falta el motivo. Si no se sabe, pulsa «Guardar» otra vez y quedará sin motivo.'); }
     setOcupado(true);
     const mot = motivo === 'OTRO' ? otro.trim().toUpperCase() : motivo;
-    const { error: e } = await alm().rpc('apuntar_cambio_recambio', { p: {
+    const { data: idMov, error: e } = await alm().rpc('apuntar_cambio_recambio', { p: {
       empresa: empresa!.id, fecha, maquina: maq, articulo: a.id, almacen, cantidad: n, motivo: mot || null, persona: persona || null, seccion: s.codigo,
       nota: [`Cambio de ${s.uno}`, mot ? cap(mot) : null, nota.trim() || null].filter(Boolean).join(' · '),
       tornillo: roto && tor ? { articulo: torArt, almacen: almacenDe(c, torArt, maq), cantidad: Number(torCant) } : null,
       guardar: roto && rota === 'guardar' } });
     setOcupado(false);
     if (e) return setError(textoError(e.message));
-    aviso(`Cambio apuntado en la ${codMaq(c, maq)}${stockDe(c, a.id, almacen) - n < 0 ? ' · ¡no había stock en ese almacén, revisa!' : ''}`); alGuardar();
+    aviso(`Cambio apuntado en la ${codMaq(c, maq)}${stockDe(c, a.id, almacen) - n < 0 ? ' · ¡no había stock en ese almacén, revisa!' : ''}`);
+    if (idMov && preguntaPor(c, mot)) { setAveria({ id: String(idMov), que: `${a.nombre}${mot ? ` (${mot.toLowerCase()})` : ''}` }); return; }
+    alGuardar();
   }
   const botones = (lista: [string, string][], valor: string, poner: (v: string) => void, etiqueta: string) => (
     <div className="botones-eleccion" role="group" aria-label={etiqueta}>
       {lista.map(([k, t]) => <button key={k} type="button" className={'boton peq' + (valor === k ? '' : ' sec')} aria-pressed={valor === k} onClick={() => poner(valor === k ? '' : k)}>{t}</button>)}
     </div>);
   return (
+    averia ? <PreguntaAveria c={c} maquina={maq} enlace={{ movimiento_id: averia.id }} que={averia.que} alCerrar={alGuardar} /> :
     <Ventana titulo={`Cambio de ${s.uno}`} alCerrar={alCerrar} pie={<button type="button" className="boton" disabled={ocupado} onClick={guardar}>Guardar</button>}>
       <div className="fila-campos">
         <label className="campo"><span>Fecha</span><input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></label>
