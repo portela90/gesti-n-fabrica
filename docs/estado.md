@@ -825,6 +825,14 @@ Decidido por Cristian (22/11):
   ajuste `averias`); copia (las 12 averías de la vieja con lo que cuelga de ellas, y los de Limpieza ya revisados). No hecho de la vieja:
   pistas para la causa, «investigar» y «apuntar acción». Pruebas: BD 95 (12), 84 (66); `averias.spec.ts` (5).
 
+- **Trozo 4b INFORMES POR PERSONA hecho (29/11); 0051 y copia SIN APLICAR (esperan el «sí»):** apartado **Almacén → Informes**: «Informe para
+  …» de cada persona (desde el día siguiente al último enviado; texto con RESUMEN —el total y su reparto por nave—, POR NAVE y DETALLE —fecha,
+  nave, producto, cantidad, máquina, nota—; copiar, «Enviar por correo» con el texto escrito, «Marcar como enviado») y **«Qué lleva cada uno»**
+  (personas, su correo y sus productos tocando el nombre). La nave de cada consumo: la del apunte, la de su máquina o la del almacén. Los
+  pistones van en su informe (Pistones). Sin tablas nuevas: ajuste `informes` (personas, artículos, último envío); migración **0051** solo
+  deja guardarlo. La copia saca las personas de lo marcado en cada artículo de la vieja (ficha «informar»), con su nombre puesto en
+  mayúscula desde ese código (no se escriben nombres en el repositorio) y el último envío. Pruebas: BD 96 (3), 84 (67); `informes.spec.ts` (3).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

@@ -704,6 +704,18 @@ begin
     join almacen.movimientos m on m.origen = 'colada-mapri:alm_mov:' || (i->>'id')
    where d.col = 'alm_mov' and coalesce((i->>'rev')::boolean, false)
   on conflict do nothing;
+  -- =====================================================================================
+  -- INFORMES POR PERSONA (trozo 4b, 29/11): las personas salen de lo marcado en cada artículo de la vieja (ficha «informar»),
+  -- con sus artículos y hasta cuándo se les informó. Solo la primera vez (luego se cambia en Ajustes). Los pistones van en su informe.
+  -- =====================================================================================
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'almacen', 'informes', jsonb_build_object('personas', coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'codigo', x.k, 'nombre', initcap(x.k), 'articulos', x.arts, 'ultimo', c->'ajustes'->'ultInfPers'->>x.k)) order by x.k), '[]'))
+    from (select f.atributos->>'informar' k, jsonb_agg(f.articulo_id order by a.nombre) arts
+            from almacen.fichas f join nucleo.articulos a on a.id = f.articulo_id left join nucleo.familias fa on fa.id = a.familia_id
+           where f.empresa_id = v_emp and coalesce(f.atributos->>'informar', '') <> '' and coalesce(fa.codigo, '') <> 'piston' and a.baja is null
+           group by 1) x
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;
