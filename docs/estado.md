@@ -945,7 +945,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.
   La lista, en una página para Cristian (privada). Se arregla por partes, empezando por lo que más se nota.
-- **CORREGIR Y ABRIR TRABAJOS COMO EN LA VIEJA (29/11, parte 1 del cotejo; 0060 SIN APLICAR, falta su «sí»).** Las reglas de la vieja:
+- **CORREGIR Y ABRIR TRABAJOS COMO EN LA VIEJA (29/11, parte 1 del cotejo; 0060 APLICADA por Claude con su «sí» el 29/11, comprobada).** Las reglas de la vieja:
   **corregir** (título, dónde, detalles, urgente) quien lo abrió, ese día o el siguiente y sin terminar; el encargado sin terminar y también
   el **día**; el jefe (permiso nuevo **`limpieza.trabajo.editar`**, el administrador) **edita todo** (zona, máquina, tiempo previsto, turno),
   también lo hecho. **Quitar**: quien lo abrió (mismo día o el siguiente) o el jefe; una tarea fija quitada no vuelve a salir ese día
