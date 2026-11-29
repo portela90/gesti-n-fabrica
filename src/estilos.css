@@ -739,3 +739,20 @@ div.fila { cursor: default; }
 .peticion { padding: 10px 0; border-top: 1px solid var(--linea); }
 .peticion:first-of-type { border-top: 0; }
 .aviso-quedarse { border-color: #d97706; }
+/* semana: personas por días */
+.tabla-semana { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tabla-semana th, .tabla-semana td { border: 1px solid var(--linea); padding: 3px; text-align: center; vertical-align: middle; }
+.tabla-semana th[scope="row"] { text-align: left; white-space: nowrap; font-weight: 600; padding: 3px 6px; }
+.tabla-semana th.es-hoy { background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.casilla { position: relative; display: block; width: 100%; min-width: 58px; min-height: 34px; border: 0; border-radius: 6px; padding: 4px 3px 7px; font: inherit; font-size: 12px; cursor: pointer; background: var(--sup); color: inherit; overflow: hidden; }
+.casilla i { position: absolute; left: 0; bottom: 0; height: 4px; background: currentColor; opacity: .55; }
+.casilla.bien { background: color-mix(in srgb, #15803d 12%, transparent); color: #166534; }
+.casilla.casi { background: color-mix(in srgb, #d97706 16%, transparent); color: #92400e; }
+.casilla.pasa { background: color-mix(in srgb, var(--mal) 16%, transparent); color: var(--mal); font-weight: 700; }
+.casilla.libra, .casilla.sin { color: var(--suave); }
+.casilla.falta { background: color-mix(in srgb, var(--suave) 14%, transparent); color: var(--suave); }
+.fila-extra th { color: var(--suave); }
+.filtros-hoy .campo { flex: 1 1 130px; min-width: 0; }
+.caja-semana { display: none; }
+@media (min-width: 700px) { .caja-semana { display: block; } }
+.gente-dia button.chapa { border: 0; font: inherit; font-size: 13px; cursor: pointer; }

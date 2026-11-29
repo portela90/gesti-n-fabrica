@@ -967,6 +967,16 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   por el núcleo (`nucleo.horas_extra`, como los consumos) para que Limpieza no toque tablas de Personal. **Checklists**: «No aplica» en los
   puntos bien/mal y de número, y puntos de **texto** (opcionales), al terminar un trabajo y en la del encargado; lo que no aplica no abre
   incidencias. Migración **0061**; pruebas: BD 104 (25); `quedarse.spec.ts` (8) y `finde.spec.ts` (+1).
+- **HOY DEL EQUIPO Y SEMANA COMO EN LA VIEJA (29/11, parte 3 del cotejo; 0062 SIN APLICAR, falta su «sí»).** **Hoy del equipo**: cifras
+  (total, por hacer, en curso, hechas); filtros por **persona** (o sin asignar), **estado** y **tipo** (fijas, habituales, abiertas por
+  trabajadores, puestas por el jefe, urgentes), también en el móvil, con «Mostrando N de M» y «Quitar filtros»; **«Quién trabaja»**: cada
+  uno con su horario, el trabajo frente a la jornada (en rojo si se pasa), la falta y quién le cubre, a quién cubre y las horas extra con su
+  motivo; quién libra y quién no tiene horario. **Semana**: cifras (trabajo asignado, jornadas, ocupación, días pasados de horas), aviso de
+  trabajos sin tiempo previsto y, en pantallas anchas, la **tabla personas × días** («3,5h/7h» con barra: le sobra, casi lleno desde el 80 %,
+  se pasa, libra, falta, sin horario) con filas «Sin asignar» y «Todo el equipo»; en el móvil, la lista de cada día. **Tocar una casilla**
+  (o la persona en el móvil): sus trabajos de ese día, «Pasar a otro», «＋ Darle trabajo» (para esa persona y ese día) y «Ver el día»
+  (Hoy del equipo de ese día filtrado por ella). Quien cubre a otro hace la jornada más larga de las dos; las fijas quitadas ya no salen
+  como previstas. Migración **0062** (`limpieza.semana`); pruebas: BD 105 (7); `equipo-semana.spec.ts` (6).
 
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

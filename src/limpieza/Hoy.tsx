@@ -5,7 +5,7 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { alVaciarse } from './cola';
 import { durTxt, FilaTrabajo, hoy, limp, NuevoTrabajo, textoError, TrabajoAbierto, type Trabajo } from './MiDia';
 import { useListas, type Opcion } from './listas';
-import { Sustitutos } from './Reparto';
+import { QuienTrabaja, Sustitutos } from './Reparto';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import { PidenQuedarse } from './Quedarse';
 
@@ -19,7 +19,12 @@ export function Hoy() {
   useEffect(() => { limp().rpc('mi_equipo', { p_empresa: empresa!.id }).then(({ data }) => setMiEquipo((data as string[] | null) ?? null)); }, [empresa]);
   const conEquipo = !!miEquipo;
   const gente = conEquipo ? listas.personas.filter((p) => miEquipo!.includes(p.id)) : listas.personas;
-  const [fecha, setFecha] = useState(hoy());
+  // «Ver el día» desde la Semana: el día y la persona
+  const [ir] = useState<{ fecha?: string; persona?: string }>(() => { try { const v = JSON.parse(sessionStorage.getItem('limpieza.hoy.ir') ?? '{}'); sessionStorage.removeItem('limpieza.hoy.ir'); return v; } catch { return {}; } });
+  const [fecha, setFecha] = useState(ir.fecha ?? hoy());
+  const [fPersona, setFPersona] = useState(ir.persona ?? '');
+  const [fEstado, setFEstado] = useState('');
+  const [fTipo, setFTipo] = useState('');
   const [lista, setLista] = useState<Trabajo[] | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [repartiendo, setRepartiendo] = useState<Trabajo | null>(null);
@@ -36,17 +41,24 @@ export function Hoy() {
   const cambiar = (id: string, c: Partial<Trabajo>) => setLista((l) => (l ?? []).map((t) => (t.id === id ? { ...t, ...c } : t)));
   const nombre = (l: Opcion[], id: string | null) => l.find((x) => x.id === id)?.nombre ?? '';
 
+  // filtros (como la vieja): persona, estado y tipo
+  const cumple = (t: Trabajo) => (!fPersona || (fPersona === '*sin' ? !t.todo_equipo && !t.asignados.length : t.asignados.includes(fPersona)))
+    && (!fEstado || (fEstado === 'pend' ? t.estado === 'pendiente' : fEstado === 'curso' ? t.estado === 'en_curso' || t.estado === 'pausado' : t.estado === 'hecho'))
+    && (!fTipo || (fTipo === 'fija' ? t.clase === 'fija' : fTipo === 'habitual' ? t.clase === 'habitual' : fTipo === 'urg' ? !!t.urgente
+      : fTipo === 'trab' ? t.clase !== 'fija' && !!t.abierto_por && t.nombres.includes(t.abierto_por) : t.clase !== 'fija' && !!t.abierto_por && !t.nombres.includes(t.abierto_por)));
+  const vista = (lista ?? []).filter(cumple);
+  const filtrando = !!(fPersona || fEstado || fTipo);
   // grupos: sin asignar, todo un equipo, y cada persona (un trabajo de varios sale con cada uno)
   const grupos = useMemo(() => {
     const g = new Map<string, Trabajo[]>();
     const pon = (k: string, t: Trabajo) => g.set(k, [...(g.get(k) ?? []), t]);
-    (lista ?? []).forEach((t) => {
+    vista.forEach((t) => {
       if (t.todo_equipo) pon(`Todo el equipo ${nombre(listas.equipos, t.equipo_id)}`.trim(), t);
       else if (!t.asignados.length) pon('Sin asignar', t);
       else t.asignados.forEach((p) => pon(nombre(listas.personas, p) || 'Alguien', t));
     });
     return [...g.entries()].sort(([a], [b]) => (a === 'Sin asignar' ? -1 : b === 'Sin asignar' ? 1 : a.localeCompare(b, 'es')));
-  }, [lista, listas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lista, listas, fPersona, fEstado, fTipo]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = (lista ?? []).find((x) => x.id === abierto) ?? null;
   const total = lista?.length ?? 0, hechos = (lista ?? []).filter((x) => x.estado === 'hecho').length;
   const sinAsignar = (lista ?? []).filter((x) => x.estado !== 'hecho' && !x.todo_equipo && !x.asignados.length).length;
@@ -66,7 +78,23 @@ export function Hoy() {
         <label className="campo"><span>Día</span><input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} /></label>
       </div>
       <PidenQuedarse fecha={fecha} />
-      {lista && total > 0 && <p className="nota" style={{ marginTop: 0 }}>{hechos} de {total} hechos.</p>}
+      {lista && total > 0 && <dl className="cifras-ficha">
+        <div><dt>Total</dt><dd>{total}</dd></div>
+        <div><dt>Por hacer</dt><dd>{(lista ?? []).filter((x) => x.estado === 'pendiente').length}</dd></div>
+        <div><dt>En curso</dt><dd>{(lista ?? []).filter((x) => x.estado === 'en_curso' || x.estado === 'pausado').length}</dd></div>
+        <div><dt>Hechas</dt><dd>{hechos}</dd></div>
+      </dl>}
+      <QuienTrabaja fecha={fecha} />
+      {lista && total > 0 && <div className="filtros filtros-hoy">
+        <label className="campo"><span>Persona</span><select value={fPersona} onChange={(e) => setFPersona(e.target.value)}><option value="">Todas</option><option value="*sin">Sin asignar</option>
+          {gente.filter((p) => !p.baja).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+        <label className="campo"><span>Estado</span><select value={fEstado} onChange={(e) => setFEstado(e.target.value)}><option value="">Todos</option>
+          <option value="pend">Por hacer</option><option value="curso">En curso</option><option value="hecho">Hechas</option></select></label>
+        <label className="campo"><span>Tipo</span><select value={fTipo} onChange={(e) => setFTipo(e.target.value)}><option value="">Todos</option>
+          <option value="fija">Fijas</option><option value="habitual">Habituales</option><option value="trab">Abiertas por trabajadores</option>
+          <option value="jefe">Puestas por el jefe</option><option value="urg">Urgentes</option></select></label>
+      </div>}
+      {filtrando && <p className="nota" style={{ marginTop: 0 }}>Mostrando {vista.length} de {total} · <button type="button" className="enlace" onClick={() => { setFPersona(''); setFEstado(''); setFTipo(''); }}>Quitar filtros</button></p>}
       {reparte && !conEquipo && miEquipo !== undefined && (
         <div className="acciones-cal" style={{ marginTop: 0, marginBottom: 12 }}>
           {sinAsignar > 0 && (fecha === hoy() || fecha === manana) &&
@@ -74,8 +102,9 @@ export function Hoy() {
           <button type="button" className="boton sec" onClick={() => setSustitutos(true)}>Faltas y sustitutos</button>
         </div>)}
       {lista === null ? <p className="nota">Cargando…</p> : !total ? <div className="vacio"><p>No hay trabajos este día.</p></div>
+        : !vista.length ? <p className="nota">Ningún trabajo con esos filtros.</p>
         : ordenador ? (
-          <Tabla filas={lista} clave={(x) => x.id} alAbrir={(x) => setAbierto(x.id)} etiquetaBuscar="Buscar trabajo" pistaBuscar="Buscar trabajo, sitio o persona…"
+          <Tabla filas={vista} clave={(x) => x.id} alAbrir={(x) => setAbierto(x.id)} etiquetaBuscar="Buscar trabajo" pistaBuscar="Buscar trabajo, sitio o persona…"
             claseFila={(x) => (x.estado === 'hecho' ? 'de-baja' : '')}
             filtros={[{ clave: 'pend', texto: 'Pendientes', cumple: (x) => x.estado !== 'hecho' },
               { clave: 'sin', texto: 'Sin asignar', cumple: (x) => x.estado !== 'hecho' && !x.todo_equipo && !x.asignados.length },
@@ -113,7 +142,7 @@ export function Hoy() {
   );
 }
 
-function Repartir({ t, personas, equipos, sinEquipo, alCerrar, alGuardar }: { t: Trabajo; personas: Opcion[]; equipos: Opcion[]; sinEquipo?: boolean; alCerrar: () => void; alGuardar: () => void }) {
+export function Repartir({ t, personas, equipos, sinEquipo, alCerrar, alGuardar }: { t: Pick<Trabajo, 'id' | 'titulo' | 'asignados' | 'todo_equipo' | 'equipo_id'>; personas: Opcion[]; equipos: Opcion[]; sinEquipo?: boolean; alCerrar: () => void; alGuardar: () => void }) {
   const [quien, setQuien] = useState<string[]>(t.todo_equipo ? [] : t.asignados);
   const [todo, setTodo] = useState(t.todo_equipo);
   const [equipo, setEquipo] = useState(t.equipo_id ?? equipos.find((e) => !e.baja)?.id ?? '');

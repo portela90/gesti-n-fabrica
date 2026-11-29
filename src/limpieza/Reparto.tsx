@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { nucleo } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
-import { durTxt, hoy, limp, textoError } from './MiDia';
+import { durTxt, hoy, limp, NuevoTrabajo, textoError } from './MiDia';
+import { Repartir } from './Hoy';
 import { useListas, type Opcion } from './listas';
 
 const fechaCorta = (f: string) => new Date(f + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'numeric' });
 const sumar = (f: string, dias: number) => { const d = new Date(f + 'T12:00'); d.setDate(d.getDate() + dias); return d.toLocaleDateString('sv-SE'); };
 const lunesDe = (f: string) => { const d = new Date(f + 'T12:00'); return sumar(f, -((d.getDay() + 6) % 7)); };
+const diaCorto = (f: string) => new Date(f + 'T12:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' });
 const MOTIVO: Record<string, string> = { vacaciones: 'Vacaciones', baja: 'Baja', permiso: 'Permiso', otro: 'Falta', festivo: 'Festivo' };
 
 // =====================================================================================
@@ -168,23 +170,76 @@ function ElegirEquipo({ nombre, personas, elegidos, alCerrar, alGuardar }: { nom
 // =====================================================================================
 // Plan de la semana
 // =====================================================================================
-interface DiaSemana {
-  fecha: string;
-  trabajos: { id: string | null; titulo: string; minutos_est: number | null; estado: string; previsto: boolean; todo_equipo: boolean; equipo: string | null; aviso: string | null; nombres: string[] }[];
-  personas: { persona_id: string; nombre: string; horario_min: number; ausencia: string | null; trabajo_min: number }[];
+interface TrabajoSemana { id: string | null; titulo: string; minutos_est: number | null; estado: string; previsto: boolean; todo_equipo: boolean; equipo: string | null;
+  equipo_id?: string | null; aviso: string | null; nombres: string[]; asignados?: string[]; urgente?: boolean }
+interface PersonaDia { persona_id: string; nombre: string; horario_min: number; ausencia: string | null; trabajo_min: number; horario?: string | null; sin_horario?: boolean;
+  cubre?: string | null; cubierto_por?: string | null; extra_h?: number | null; extra_nota?: string | null }
+interface DiaSemana { fecha: string; trabajos: TrabajoSemana[]; personas: PersonaDia[] }
+
+function useSemana(lunes: string) {
+  const { empresa } = useSesion();
+  const [dias, setDias] = useState<DiaSemana[] | null>(null);
+  const cargar = useCallback(async () => {
+    const { data, error } = await limp().rpc('semana', { p_empresa: empresa!.id, p_lunes: lunes });
+    if (error) { aviso(textoError(error.message)); setDias([]); return; }
+    setDias((data ?? []) as DiaSemana[]);
+  }, [empresa, lunes]);
+  useEffect(() => { setDias(null); void cargar(); }, [cargar]);
+  return { dias, recargar: cargar };
+}
+/** Cómo va de carga una persona un día: le sobra, casi lleno (80 %), se pasa, libra o sin horario. */
+function nivelDia(p: PersonaDia) {
+  if (p.ausencia) return { k: 'falta', t: (MOTIVO[p.ausencia] ?? p.ausencia) + (p.cubierto_por ? ` · le cubre ${p.cubierto_por}` : '') };
+  if (p.sin_horario && !p.horario_min) return { k: 'sin', t: p.trabajo_min ? `${durTxt(p.trabajo_min)} · sin horario` : 'Sin horario' };
+  if (!p.horario_min) return { k: p.trabajo_min ? 'pasa' : 'libra', t: p.trabajo_min ? `${durTxt(p.trabajo_min)} · libra` : 'Libra' };
+  const r = p.trabajo_min / p.horario_min;
+  return { k: r > 1 ? 'pasa' : r >= 0.8 ? 'casi' : 'bien', t: `${horasTxt(p.trabajo_min)}/${horasTxt(p.horario_min)}`, r };
+}
+const horasTxt = (m: number) => { const h = Math.round(m / 6) / 10; return `${String(h).replace('.', ',')}h`; };
+
+/** «Quién trabaja» en Hoy del equipo: horario, falta, a quién cubre, horas extra y trabajo frente a jornada; quién libra y sin horario. */
+export function QuienTrabaja({ fecha }: { fecha: string }) {
+  const { dias } = useSemana(lunesDe(fecha));
+  const d = dias?.find((x) => x.fecha === fecha);
+  if (!d || !d.personas.length) return null;
+  const trabajan = d.personas.filter((p) => p.ausencia || p.horario_min > 0 || p.trabajo_min > 0);
+  const libran = d.personas.filter((p) => !p.ausencia && !p.horario_min && !p.trabajo_min && !p.sin_horario);
+  const sin = d.personas.filter((p) => !p.ausencia && !p.horario_min && !p.trabajo_min && p.sin_horario);
+  return (
+    <details className="plegable quien-trabaja"><summary>Quién trabaja ({trabajan.filter((p) => !p.ausencia).length})</summary>
+      <div className="dentro-plegable">
+        <ul className="lista-simple">{trabajan.map((p) => {
+          const n = nivelDia(p);
+          return <li key={p.persona_id}><b>{p.nombre}</b>{p.horario ? ` · ${p.horario}` : ''}
+            {p.ausencia ? <> · <span className="chapa sin">{n.t}</span></>
+              : <> · <span className={p.trabajo_min > p.horario_min ? 'error' : ''}>{durTxt(p.trabajo_min) || '0 min'} de trabajo / {durTxt(p.horario_min) || '0 min'} de jornada</span></>}
+            {p.cubre && <> · cubre a {p.cubre}</>}
+            {p.extra_h ? <> · <span className="chapa pendiente">+{String(p.extra_h).replace('.', ',')} h extra</span>{p.extra_nota ? ` (${p.extra_nota})` : ''}</> : null}</li>;
+        })}</ul>
+        {libran.length > 0 && <p className="nota">Libran: {libran.map((p) => p.nombre).join(', ')}</p>}
+        {sin.length > 0 && <p className="nota">Sin horario puesto: {sin.map((p) => p.nombre).join(', ')}</p>}
+      </div>
+    </details>
+  );
 }
 
 export function Semana() {
-  const { empresa } = useSesion();
+  const { puede } = useSesion();
+  const reparte = puede('limpieza.trabajo.repartir');
+  const listas = useListas();
   const [lunes, setLunes] = useState(lunesDe(hoy()));
-  const [dias, setDias] = useState<DiaSemana[] | null>(null);
-  useEffect(() => {
-    setDias(null);
-    limp().rpc('semana', { p_empresa: empresa!.id, p_lunes: lunes }).then(({ data, error }) => {
-      if (error) { aviso(textoError(error.message)); setDias([]); return; }
-      setDias((data ?? []) as DiaSemana[]);
-    });
-  }, [empresa, lunes]);
+  const { dias, recargar } = useSemana(lunes);
+  const [casilla, setCasilla] = useState<{ p: PersonaDia | null; fila: string; d: DiaSemana } | null>(null);
+  const gente = dias ? [...new Map(dias.flatMap((d) => d.personas).map((p) => [p.persona_id, p.nombre])).entries()] : [];
+  const celda = (d: DiaSemana, id: string) => d.personas.find((p) => p.persona_id === id) ?? null;
+  // cifras de la semana
+  const todas = (dias ?? []).flatMap((d) => d.personas);
+  const asignado = todas.reduce((t, p) => t + p.trabajo_min, 0), jornadas = todas.reduce((t, p) => t + (p.ausencia ? 0 : p.horario_min), 0);
+  const pasados = todas.filter((p) => !p.ausencia && p.horario_min > 0 && p.trabajo_min > p.horario_min).length;
+  const sinTiempo = (dias ?? []).flatMap((d) => d.trabajos).filter((t) => !t.minutos_est && t.estado !== 'hecho').length;
+  const sinAsignar = (d: DiaSemana) => d.trabajos.filter((t) => !t.todo_equipo && !t.nombres.length && t.estado !== 'hecho');
+  const todoEq = (d: DiaSemana) => d.trabajos.filter((t) => t.todo_equipo && t.estado !== 'hecho');
+  const sumaMin = (l: TrabajoSemana[]) => l.reduce((t, x) => t + (x.minutos_est ?? 30), 0);
   return (
     <>
       <div className="filtros semana-nav">
@@ -193,27 +248,80 @@ export function Semana() {
         <button type="button" className="boton sec boton-flecha" aria-label="Semana siguiente" onClick={() => setLunes(sumar(lunes, 7))}>›</button>
         {lunes !== lunesDe(hoy()) && <button type="button" className="boton sec boton-volver" onClick={() => setLunes(lunesDe(hoy()))}>Esta semana</button>}
       </div>
-      <p className="nota" style={{ marginTop: 0 }}>Los días que aún no han llegado salen con lo previsto por las tareas fijas. Junto a cada persona: minutos de trabajo frente a los de su horario.</p>
-      {dias === null ? <p className="nota">Cargando…</p> : dias.map((d) => {
-        const gente = d.personas.filter((p) => p.horario_min > 0 || p.trabajo_min > 0 || p.ausencia);
-        return (
-          <section key={d.fecha} className={'dia-semana' + (d.fecha === hoy() ? ' es-hoy' : '')}>
-            <h2 className="subtitulo">{fechaCorta(d.fecha)}</h2>
-            {gente.length > 0 && <div className="gente-dia">{gente.map((p) => (
-              <span key={p.persona_id} className={'chapa ' + (p.ausencia ? 'sin' : p.trabajo_min > p.horario_min ? 'sin-cuadrar' : 'firmado')}>
-                {p.nombre}: {p.ausencia ? MOTIVO[p.ausencia] ?? p.ausencia : `${durTxt(p.trabajo_min) || '0 min'} de ${durTxt(p.horario_min) || '0 min'}`}
-              </span>))}</div>}
-            {!d.trabajos.length ? <p className="nota">Sin trabajos.</p> : (
-              <div className="lista compacta">{d.trabajos.map((t, i) => (
-                <div key={(t.id ?? 'p') + i} className={'fila' + (t.estado === 'hecho' ? ' de-baja' : '')}>
-                  <span className="fila-txt"><b>{t.titulo}</b>
-                    <small>{[t.todo_equipo ? `Todo el equipo ${t.equipo ?? ''}`.trim() : t.nombres.length ? t.nombres.join(', ') : 'Sin asignar',
-                      t.minutos_est ? durTxt(t.minutos_est) : '', t.previsto ? 'previsto' : ''].filter(Boolean).join(' · ')}</small>
-                    {t.aviso && t.estado !== 'hecho' && <small className="aviso-reparto">{t.aviso}</small>}</span>
-                  {t.estado === 'hecho' && <span className="chapa firmado">Hecho</span>}
-                </div>))}</div>)}
-          </section>);
-      })}
+      {dias === null ? <p className="nota">Cargando…</p> : <>
+        <dl className="cifras-ficha">
+          <div><dt>Trabajo asignado</dt><dd>{durTxt(asignado) || '0 min'}</dd></div>
+          <div><dt>Jornadas</dt><dd>{durTxt(jornadas) || '0 min'}</dd></div>
+          <div><dt>Ocupación</dt><dd>{jornadas ? `${Math.round((asignado / jornadas) * 100)} %` : '—'}</dd></div>
+          <div><dt>Días pasados de horas</dt><dd className={pasados ? 'error' : ''}>{pasados}</dd></div>
+        </dl>
+        {sinTiempo > 0 && <p className="aviso-linea">{sinTiempo === 1 ? 'Hay 1 trabajo' : `Hay ${sinTiempo} trabajos`} sin tiempo previsto: cuentan 30 min cada uno. Pónselo en la tarea para que la carga salga bien.</p>}
+        {gente.length > 0 && <div className="tabla-scroll caja-semana"><table className="tabla-semana" aria-label="Personas por días">
+          <thead><tr><th>Persona</th>{dias.map((d) => <th key={d.fecha} className={d.fecha === hoy() ? 'es-hoy' : ''}>{diaCorto(d.fecha)}</th>)}</tr></thead>
+          <tbody>
+            {gente.map(([id, nom]) => <tr key={id}><th scope="row">{nom}</th>{dias.map((d) => {
+              const p = celda(d, id); if (!p) return <td key={d.fecha} />;
+              const n = nivelDia(p);
+              return <td key={d.fecha}><button type="button" className={'casilla ' + n.k} aria-label={`${nom}, ${fechaCorta(d.fecha)}: ${n.t}`} onClick={() => setCasilla({ p, fila: nom, d })}>
+                <span>{n.t}</span>{n.r != null && <i style={{ width: `${Math.min(100, Math.round(n.r * 100))}%` }} />}</button></td>;
+            })}</tr>)}
+            <tr className="fila-extra"><th scope="row">Sin asignar</th>{dias.map((d) => { const l = sinAsignar(d); return <td key={d.fecha}>{l.length ? <button type="button" className="casilla sin" onClick={() => setCasilla({ p: null, fila: 'Sin asignar', d })}><span>{l.length} · {horasTxt(sumaMin(l))}</span></button> : null}</td>; })}</tr>
+            <tr className="fila-extra"><th scope="row">Todo el equipo</th>{dias.map((d) => { const l = todoEq(d); return <td key={d.fecha}>{l.length ? <button type="button" className="casilla sin" onClick={() => setCasilla({ p: null, fila: 'Todo el equipo', d })}><span>{l.length} · {horasTxt(sumaMin(l))}</span></button> : null}</td>; })}</tr>
+          </tbody></table></div>}
+        <p className="nota">Los días que aún no han llegado salen con lo previsto por las tareas fijas. Toca una casilla para ver sus trabajos, pasarlos a otro o darle trabajo.</p>
+        {dias.map((d) => {
+          const gd = d.personas.filter((p) => p.horario_min > 0 || p.trabajo_min > 0 || p.ausencia);
+          return (
+            <section key={d.fecha} className={'dia-semana' + (d.fecha === hoy() ? ' es-hoy' : '')}>
+              <h2 className="subtitulo">{fechaCorta(d.fecha)}</h2>
+              {gd.length > 0 && <div className="gente-dia">{gd.map((p) => (
+                <button type="button" key={p.persona_id} className={'chapa ' + (p.ausencia ? 'sin' : p.trabajo_min > p.horario_min ? 'sin-cuadrar' : 'firmado')}
+                  onClick={() => setCasilla({ p, fila: p.nombre, d })}>
+                  {p.nombre}: {p.ausencia ? MOTIVO[p.ausencia] ?? p.ausencia : `${durTxt(p.trabajo_min) || '0 min'} de ${durTxt(p.horario_min) || '0 min'}`}
+                </button>))}</div>}
+              {!d.trabajos.length ? <p className="nota">Sin trabajos.</p> : (
+                <div className="lista compacta">{d.trabajos.map((t, i) => (
+                  <div key={(t.id ?? 'p') + i} className={'fila' + (t.estado === 'hecho' ? ' de-baja' : '')}>
+                    <span className="fila-txt"><b>{t.titulo}</b>
+                      <small>{[t.todo_equipo ? `Todo el equipo ${t.equipo ?? ''}`.trim() : t.nombres.length ? t.nombres.join(', ') : 'Sin asignar',
+                        t.minutos_est ? durTxt(t.minutos_est) : '', t.previsto ? 'previsto' : ''].filter(Boolean).join(' · ')}</small>
+                      {t.aviso && t.estado !== 'hecho' && <small className="aviso-reparto">{t.aviso}</small>}</span>
+                    {t.urgente && t.estado !== 'hecho' && <span className="chapa urgente">Urgente</span>}
+                    {t.estado === 'hecho' && <span className="chapa firmado">Hecho</span>}
+                  </div>))}</div>)}
+            </section>);
+        })}
+      </>}
+      {casilla && <Casilla c={casilla} reparte={reparte} personas={listas.personas} equipos={listas.equipos} alCerrar={() => setCasilla(null)} alCambiar={() => { void recargar(); }} />}
     </>
+  );
+}
+
+/** Una casilla de la semana: los trabajos de esa persona ese día; pasarlos a otro, darle trabajo o ver el día. */
+function Casilla({ c, reparte, personas, equipos, alCerrar, alCambiar }: { c: { p: PersonaDia | null; fila: string; d: DiaSemana }; reparte: boolean; personas: Opcion[]; equipos: Opcion[];
+  alCerrar: () => void; alCambiar: () => void }) {
+  const [pasar, setPasar] = useState<TrabajoSemana | null>(null);
+  const [nuevo, setNuevo] = useState(false);
+  const { p, d } = c;
+  const L = p ? d.trabajos.filter((t) => (t.asignados ?? []).includes(p.persona_id)) : c.fila === 'Sin asignar' ? d.trabajos.filter((t) => !t.todo_equipo && !t.nombres.length) : d.trabajos.filter((t) => t.todo_equipo);
+  const n = p ? nivelDia(p) : null;
+  const verDia = () => { try { sessionStorage.setItem('limpieza.hoy.ir', JSON.stringify({ fecha: d.fecha, persona: p ? p.persona_id : c.fila === 'Sin asignar' ? '*sin' : '' })); } catch { /* sin almacenamiento */ } location.hash = '#/m/limpieza/hoy'; };
+  if (pasar && pasar.id) return <Repartir t={{ id: pasar.id, titulo: pasar.titulo, asignados: pasar.asignados ?? [], todo_equipo: pasar.todo_equipo, equipo_id: pasar.equipo_id ?? null }}
+    personas={personas} equipos={equipos} alCerrar={() => setPasar(null)} alGuardar={() => { setPasar(null); alCambiar(); alCerrar(); }} />;
+  if (nuevo) return <NuevoTrabajo personas={personas} fechaInicial={d.fecha} paraInicial={p?.persona_id} alCerrar={() => setNuevo(false)} alCrear={() => { setNuevo(false); alCambiar(); alCerrar(); }} />;
+  return (
+    <Ventana titulo={`${c.fila} · ${fechaCorta(d.fecha)}`} alCerrar={alCerrar} pie={<>
+      <button type="button" className="boton sec" onClick={verDia}>Ver el día</button>
+      {reparte && p && d.fecha >= hoy() && <button type="button" className="boton" onClick={() => setNuevo(true)}>＋ Darle trabajo</button>}</>}>
+      {p && <p className="nota" style={{ marginTop: 0 }}>{p.ausencia ? `${n!.t}${L.length ? ': pasa sus trabajos a otra persona o pon quién le cubre en «Faltas y sustitutos».' : '.'}`
+        : p.cubre ? `Cubre a ${p.cubre}: hace sus trabajos y su jornada (${durTxt(p.horario_min)}).`
+        : !p.horario_min ? (p.sin_horario ? 'Sin horario puesto.' : 'Libra este día.')
+        : `Jornada: ${p.horario ?? durTxt(p.horario_min)} · trabajo asignado: ${durTxt(p.trabajo_min) || '0 min'} de ${durTxt(p.horario_min)}${p.trabajo_min > p.horario_min ? ` (se pasa ${durTxt(p.trabajo_min - p.horario_min)})` : ` (le quedan ${durTxt(p.horario_min - p.trabajo_min)})`}`}</p>}
+      {L.length ? <div className="lista compacta">{L.map((t, i) => (
+        <div key={(t.id ?? 'p') + i} className={'fila' + (t.estado === 'hecho' ? ' de-baja' : '')}>
+          <span className="fila-txt"><b>{t.titulo}</b><small>{[t.estado === 'hecho' ? 'Hecho' : t.estado === 'pendiente' ? 'Por hacer' : 'En curso', t.minutos_est ? durTxt(t.minutos_est) : 'sin tiempo previsto', t.previsto ? 'tarea fija (prevista)' : ''].filter(Boolean).join(' · ')}</small></span>
+          {reparte && t.id && t.estado !== 'hecho' && <button type="button" className="boton sec peq" onClick={() => setPasar(t)}>Pasar a otro</button>}
+        </div>))}</div> : <p className="nota">No tiene trabajos asignados.</p>}
+    </Ventana>
   );
 }

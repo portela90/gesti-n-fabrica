@@ -44,7 +44,7 @@ test('hoy del equipo: los trabajos por persona, sin asignar primero, y repartir 
   await expect(page.getByRole('navigation', { name: 'Limpieza' }).getByRole('button')).toHaveText(['Hoy del equipo', 'Semana', 'Fin de semana', 'Mi día', 'Incidencias', 'Tareas', 'Checklists', 'Hornos', 'Personas']);
   await cerrarMenu(page);
   await expect(page.locator('.cabecera b')).toHaveText('Hoy del equipo');
-  await expect(page.getByText('1 de 4 hechos.')).toBeVisible();
+  await expect(page.locator('.cifras-ficha')).toHaveText('Total4Por hacer3En curso0Hechas1');
   await expect(page.locator('.subtitulo')).toHaveText(['Sin asignar · 0/1', 'Leo Prueba · 1/2', 'Marta Prueba · 1/1', 'Todo el equipo Semana · 0/1']);
   await page.locator('.grupo-tareas', { hasText: 'Sin asignar' }).locator('.fila', { hasText: 'Derrame' }).click();
   await page.getByRole('button', { name: 'Cambiar a quién le toca' }).click();

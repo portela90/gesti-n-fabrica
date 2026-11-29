@@ -508,15 +508,15 @@ function CorregirTiempo({ t, alVolver, alGuardar }: { t: Trabajo; alVolver: () =
 }
 
 // ---------- crear un trabajo: de la lista o a mano ----------
-export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial }: { alCerrar: () => void; alCrear: (id: string, hecho?: boolean) => void;
-  personas?: { id: string; nombre: string; baja?: string | null }[]; fechaInicial?: string }) {
+export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraInicial }: { alCerrar: () => void; alCrear: (id: string, hecho?: boolean) => void;
+  personas?: { id: string; nombre: string; baja?: string | null }[]; fechaInicial?: string; paraInicial?: string }) {
   const { empresa } = useSesion();
   const [lista, setLista] = useState<Habitual[] | null>(null);
   const [buscar, setBuscar] = useState('');
   const [titulo, setTitulo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [para, setPara] = useState('');
+  const [para, setPara] = useState(paraInicial ?? '');
   const [varios, setVarios] = useState<string[]>([]);
   const [maquina, setMaquina] = useState('');
   const [maquinas, setMaquinas] = useState<{ id: string; codigo: string; nombre: string | null }[]>([]);
