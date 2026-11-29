@@ -966,7 +966,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   escrito en el programa) y los % del cargador en Mínimos. Horneros: decidido que serán **fichas de trabajador de la Fábrica** (tanda 2b).
   Migración **0064** (`maquinas_eventos`, `paros`, ajustes relevos_semana, calendario y cargador); la copia trae los cambios de máquinas,
   los «no hubo consumo» y el calendario. Pruebas: BD 107 (25); `coladas-consumo.spec.ts` (8).
-- **Tanda 2b hecha (29/11; 0065 SIN APLICAR, falta su «sí»):** en **Consumo**, **Recuento diario** (cada nave: el total de la hoja de cada
+- **Tanda 2b hecha (29/11; 0065 APLICADA el 29/11 y copia pegada: 34 recuentos con sus 128 coladas contadas, igual que la vieja; 15 horneros, todos con ficha nueva porque ninguno coincidía con las fichas de la Fábrica; 2 semanas y 1 cambio de un día):** en **Consumo**, **Recuento diario** (cada nave: el total de la hoja de cada
   relevo desde el último recuento, lo ya apuntado se resta solo; los fardos contados de cada colada con su «Por FIFO»; avisa si no cuadra,
   apunta el consumo de cada relevo en las coladas que han bajado, «Fuera de FIFO», pesos por colada si han bajado varias, deja cada colada
   en lo contado con un ajuste y su motivo, o como **fardo pendiente de etiqueta**; luego la otra nave y el **parte para compras**) y
