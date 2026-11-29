@@ -873,6 +873,25 @@ Decidido por Cristian (22/11):
   nueva aún no tiene moldes), las desviaciones del cierre y «Investigar esto» desde Consultas. Tabla `almacen.acciones` (0054).
   Pruebas: BD 99 (9); `investigar-almacen.spec.ts` (6).
 
+### Día del cambio del Almacén (29/11) — EN CURSO
+Decidido por Cristian: **primero unir Limpieza y Almacén** (en la vieja Limpieza descuenta sola del almacén: 98 salidas en 6 semanas; la
+Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cambio. Por partes:
+- **Parte 1, tareas que gastan material, hecha (0055 SIN APLICAR, falta el «sí» de Cristian).** Puente por el núcleo (ningún módulo toca
+  las tablas de otro): `nucleo.consumos` (lo que una unidad gasta de un almacén; solo lo escriben los disparadores de los módulos con
+  `nucleo.apuntar_consumo`/`quitar_consumo`; sin acceso por la API), `nucleo.articulos_para_consumo` (artículos de las unidades con almacén).
+  **Limpieza:** la tarea dice qué gasta (artículo de la Fábrica) y cuánto (vacío = lo pone quien la hace, con la nave: «Terminar» lo pide);
+  al terminarse, su consumo; si deja de estar hecha o se borra, se quita; si se corrige la cantidad, se corrige. Lo copiado de la vieja
+  (con origen) no descuenta: su salida ya viene en la copia del almacén. **Almacén:** cada consumo es una salida (origen `consumo:<id>`)
+  del almacén del ajuste `consumos` (o el principal del artículo, o el general), con la máquina y la nave de la Fábrica (por código y
+  nombre) y «quién» en `extra`; **reponer** (Pistonwax): lo que había en el punto de esa nave se da por gastado y lo repuesto pasa del
+  almacén de origen al punto (como la vieja). **Solo desde la fecha «desde»** del ajuste (Ajustes → «Lo que gasta Limpieza»), que se pone
+  el día del cambio: así lo que se prueba en paralelo no descuenta dos veces. La copia semanal de tareas trae ya el artículo y la cantidad
+  de la vieja (`alm_art`/`alm_cant` → `almacen.equivalencias`; avisa si falta el artículo). Comprobado con los datos de verdad (29/11): los
+  11 artículos de las 11 habituales activas, Baldas y los puntos N1A/N2 existen en la nueva. Pruebas: BD 100 (14), 79 (13);
+  `midia.spec.ts` (+2), `limpieza.spec.ts` (+1), `aprobaciones.spec.ts` (+1).
+- Parte 2 (hornos: vaciado, cambio de tolva y de cono, juntas, piezas que descuentan, corregir material, gasto por horno) y parte 3 (lista
+  del día del cambio del Almacén): por hacer.
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

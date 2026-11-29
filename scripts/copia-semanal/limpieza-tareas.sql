@@ -4,6 +4,7 @@
 --  · Tareas: la vieja manda en lo que ella tiene (título, descripción, días, equipo, turno, quién, minutos, «solo para», sitio, grupo de
 --    las habituales y si está activa). Lo que solo existe en la nueva (grupo de las fijas, máquina o zona) no se toca.
 --    Se reconocen por su origen «limpieza-cie:tareas_fijas:<id>» / «…tareas_habituales:<id>». Las inactivas que nunca se copiaron, no se crean.
+--  · Lo que gasta cada habitual del almacén (artículo y cantidad): de la vieja, con el artículo de la Fábrica (almacen.equivalencias).
 --  · Equipos de cada trabajador, habilidades y responsable de hornos: solo se AVISA de las diferencias (no se cambia nada).
 --  · Todo o nada. Al final, un resumen.
 
@@ -60,6 +61,17 @@ begin
       from v_th r where r.vivo and not exists (select 1 from limpieza.tareas t where t.empresa_id = v_emp and t.origen = 'limpieza-cie:tareas_habituales:' || r.id)
     returning titulo)
   insert into r_resumen select 4, 'Tareas habituales nuevas', count(*), string_agg(titulo, ', ') from q;
+
+  -- lo que gasta del almacén cada habitual (29/11): el artículo de la vieja es el de la Fábrica según almacen.equivalencias; cantidad vacía = la pone quien la hace
+  with q as (
+    update limpieza.tareas t set articulo_id = e.nueva, cantidad = case when e.nueva is null then null else r.alm_cant end
+    from v_th r left join almacen.equivalencias e on e.clase = 'articulo' and e.vieja = r.alm_art
+    where t.empresa_id = v_emp and t.origen = 'limpieza-cie:tareas_habituales:' || r.id
+      and (t.articulo_id, t.cantidad) is distinct from (e.nueva, case when e.nueva is null then null else r.alm_cant end)
+    returning t.titulo)
+  insert into r_resumen select 5, 'Tareas habituales: lo que gastan del almacén', count(*), string_agg(titulo, ', ') from q;
+  insert into r_resumen select 14, 'Aviso: habituales con un artículo del almacén que no está en la nueva', count(*), string_agg(r.titulo, ', ')
+    from v_th r where r.vivo and r.alm_art is not null and not exists (select 1 from almacen.equivalencias e where e.clase = 'articulo' and e.vieja = r.alm_art);
 
   -- solo avisos
   insert into r_resumen select 10, 'Aviso: trabajadores en otro equipo en la vieja (no se cambia; míralo en Configuración → Trabajadores)', count(*),

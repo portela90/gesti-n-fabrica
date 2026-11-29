@@ -183,3 +183,37 @@ test('Mi día en el móvil más estrecho: nada se aplasta ni se sale', async ({ 
   await page.getByRole('group', { name: 'Robot' }).getByRole('button', { name: 'Mal' }).click();
   expect(await desbordes(page), 'terminar').toEqual([]);
 });
+
+test('material del almacén de cantidad variable: pide cuánto y la nave al terminar', async ({ page }) => {
+  const t = { ...tablas(), centros: [{ id: 'nv1', empresa_id: UNIDAD, nombre: 'Nave 1', baja: null }, { id: 'nv2', empresa_id: UNIDAD, nombre: 'Nave 2', baja: null }] };
+  const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: t,
+    rpc: rpc([trabajo('t7', 'Reponer Pistonwax', { clase: 'habitual', minutos_est: 10, material: { articulo: 'Pistonwax', unidad: 'kg', cantidad: null } })]) });
+  await page.goto('./#/m/limpieza');
+  await page.locator('.fila-grande').click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  const tv = page.getByRole('dialog', { name: 'Terminar: Reponer Pistonwax' });
+  await tv.getByRole('button', { name: /^Sí,/ }).click();
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect(tv.getByRole('alert')).toHaveText('Pon cuánto kg de Pistonwax has gastado.');
+  await tv.getByLabel('Cuánto Pistonwax (kg)').fill('110');
+  await tv.getByLabel('Nave').selectOption({ label: 'Nave 1' });
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect.poll(() => (sim.find((l) => l.ruta.includes('/rpc/terminar'))?.cuerpo as Record<string, unknown>)?.p_cantidad).toBe(110);
+  expect(sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo).toMatchObject({ p_trabajo: 't7', p_centro: 'nv1' });
+});
+
+test('material de cantidad fija: dice lo que se descuenta y no pregunta', async ({ page }) => {
+  const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(),
+    rpc: rpc([trabajo('t8', 'Cambiar bidón', { clase: 'habitual', minutos_est: 10, material: { articulo: 'Taladrina', unidad: 'kg', cantidad: 190 } })]) });
+  await page.goto('./#/m/limpieza');
+  await page.locator('.fila-grande').click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  const tv = page.getByRole('dialog', { name: 'Terminar: Cambiar bidón' });
+  await expect(tv.getByText('Al terminar se descuenta del almacén: 190 kg de Taladrina.')).toBeVisible();
+  await tv.getByRole('button', { name: /^Sí,/ }).click();
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/terminar'))).toBe(true);
+  expect(sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo).not.toHaveProperty('p_cantidad');
+});

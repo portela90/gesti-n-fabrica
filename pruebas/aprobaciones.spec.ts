@@ -64,3 +64,20 @@ test('ajuste de aprobaciones', async ({ page }) => {
   await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste').length).toBe(1);
   expect(llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_clave: 'aprobaciones', p_valor: { salida_eur: 500, baja_eje: false, desde: antes(30) } });
 });
+
+test('ajuste de lo que gasta Limpieza: desde cuándo y de qué almacén sale', async ({ page }) => {
+  const t = tablas();
+  t.articulos = [{ id: 'art-1', empresa_id: U, codigo: 'TAL', nombre: 'Taladrina', unidad: 'kg', minimo: 0, familia_id: null, baja: null }] as never;
+  t.almacenes = [{ id: 'alm-1', empresa_id: U, codigo: 'bal', nombre: 'Baldas', tipo: 'general', centro_id: null, orden: 1, baja: null }] as never;
+  const ll = await simular(page, { dentro: true, sesion: sesion(BASE), tablas: t, rpc: { por_aprobar: () => [], guardar_ajuste: () => null } });
+  await page.goto('./#/m/almacen/ajustes');
+  const s = page.getByRole('region', { name: 'Lo que gasta Limpieza' });
+  await s.getByLabel(/^Descontar desde el/).fill(antes(0));
+  await s.getByRole('button', { name: '+ Artículo' }).click();
+  await s.getByLabel('Artículo 1').selectOption('art-1');
+  await s.getByLabel('Almacén 1').selectOption('alm-1');
+  await s.getByRole('button', { name: 'Guardar lo que gasta Limpieza' }).click();
+  await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste').length).toBe(1);
+  expect(llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_clave: 'consumos', p_valor: { desde: antes(0), almacenes: { 'art-1': 'alm-1' }, reponer: {} } });
+  expect(await desbordes(page)).toEqual([]);
+});

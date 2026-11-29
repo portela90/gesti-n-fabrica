@@ -29,6 +29,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <AjustesRonda c={c} recargar={recargar} />
       <AjustesAverias c={c} recargar={recargar} />
       <AjustesAprobaciones c={c} recargar={recargar} />
+      <AjustesConsumos c={c} recargar={recargar} />
     </>
   );
 }
@@ -549,6 +550,50 @@ function AjustesAprobaciones({ c, recargar }: { c: Catalogo; recargar: () => voi
       </div>
       <label className="casilla"><input type="checkbox" checked={baja} onChange={(e) => setBaja(e.target.checked)} /> Las bajas de ejes</label>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de aprobaciones</button>
+    </section>
+  );
+}
+
+/** Lo que gasta Limpieza (u otra unidad) del almacén: desde cuándo descuenta, de qué almacén sale cada artículo y los puntos que se reponen. */
+interface ConfConsumos { desde?: string | null; almacenes?: Record<string, string>; reponer?: Record<string, Record<string, string>> }
+function AjustesConsumos({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = (c.ajustesCrudos.get('consumos') ?? {}) as ConfConsumos;
+  const [desde, setDesde] = useState(ini.desde ?? '');
+  const [alms, setAlms] = useState<{ art: string; alm: string }[]>(Object.entries(ini.almacenes ?? {}).map(([art, alm]) => ({ art, alm })));
+  const [rep, setRep] = useState<{ art: string; nave: string; alm: string }[]>(Object.entries(ini.reponer ?? {}).flatMap(([art, o]) => Object.entries(o).map(([nave, alm]) => ({ art, nave, alm }))));
+  const arts = c.articulos.filter((a) => !a.baja).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })), almacenes = c.almacenes.filter((a) => !a.baja);
+  const selArt = (v: string, f: (x: string) => void, etq: string) => <select aria-label={etq} value={v} onChange={(e) => f(e.target.value)}><option value="">Artículo…</option>{arts.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select>;
+  const selAlm = (v: string, f: (x: string) => void, etq: string) => <select aria-label={etq} value={v} onChange={(e) => f(e.target.value)}><option value="">Almacén…</option>{almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select>;
+  async function guardar() {
+    if (alms.some((x) => !x.art || !x.alm) || rep.some((x) => !x.art || !x.nave.trim() || !x.alm)) return aviso('Completa o quita las filas a medias.');
+    const reponer: Record<string, Record<string, string>> = {};
+    rep.forEach((x) => { reponer[x.art] = { ...(reponer[x.art] ?? {}), [x.nave.trim()]: x.alm }; });
+    const valor = { ...((c.ajustesCrudos.get('consumos') ?? {}) as object), desde: desde || null, almacenes: Object.fromEntries(alms.map((x) => [x.art, x.alm])), reponer };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'consumos', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Guardado'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Lo que gasta Limpieza">
+      <h2 className="titulo-ir">Lo que gasta Limpieza</h2>
+      <p className="nota">Las tareas de Limpieza que gastan material (cambiar un bidón, un GRG, una saca…) lo descuentan solas de aquí al terminarse. Sale del almacén que pongas abajo; si no, del principal del artículo o del general.</p>
+      <label className="campo"><span>Descontar desde el (vacío = todavía no; se pone el día del cambio)</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+      <div className="campo"><span>De qué almacén sale</span>
+        {alms.map((x, i) => <div key={i} className="fila-destino">
+          {selArt(x.art, (v) => setAlms((l) => l.map((y, k) => (k === i ? { ...y, art: v } : y))), `Artículo ${i + 1}`)}
+          {selAlm(x.alm, (v) => setAlms((l) => l.map((y, k) => (k === i ? { ...y, alm: v } : y))), `Almacén ${i + 1}`)}
+          <button type="button" className="enlace" onClick={() => setAlms((l) => l.filter((_, k) => k !== i))}>Quitar</button></div>)}
+        <button type="button" className="boton sec peq" onClick={() => setAlms((l) => [...l, { art: '', alm: '' }])}>+ Artículo</button></div>
+      <div className="campo"><span>Puntos que se reponen (lo que había en el punto de esa nave se da por gastado y lo repuesto pasa a él)</span>
+        <datalist id="naves-consumo">{c.centros.filter((x) => !x.baja).map((x) => <option key={x.id} value={x.nombre} />)}</datalist>
+        {rep.map((x, i) => <div key={i} className="fila-destino">
+          {selArt(x.art, (v) => setRep((l) => l.map((y, k) => (k === i ? { ...y, art: v } : y))), `Artículo del punto ${i + 1}`)}
+          <input aria-label={`Nave ${i + 1}`} list="naves-consumo" placeholder="Nave" value={x.nave} onChange={(e) => setRep((l) => l.map((y, k) => (k === i ? { ...y, nave: e.target.value } : y)))} />
+          {selAlm(x.alm, (v) => setRep((l) => l.map((y, k) => (k === i ? { ...y, alm: v } : y))), `Punto ${i + 1}`)}
+          <button type="button" className="enlace" onClick={() => setRep((l) => l.filter((_, k) => k !== i))}>Quitar</button></div>)}
+        <button type="button" className="boton sec peq" onClick={() => setRep((l) => [...l, { art: '', nave: '', alm: '' }])}>+ Punto</button></div>
+      <button type="button" className="boton" onClick={guardar}>Guardar lo que gasta Limpieza</button>
     </section>
   );
 }

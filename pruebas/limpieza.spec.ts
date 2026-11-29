@@ -191,3 +191,17 @@ test('ordenador: tareas y checklists en tabla, con los equipos como filtros', as
   await expect(tabla.locator('tbody th')).toHaveText(['Cierre']);
   expect(errores).toEqual([]);
 });
+
+test('una habitual que gasta del almacén: el artículo (de la unidad con almacén) y la cantidad', async ({ page }) => {
+  const sim = await simular(page, { dentro: true, sesion: sesion(JEFE), tablas: tablas(),
+    rpc: { articulos_para_consumo: () => [{ id: 'art-tal', codigo: 'TAL', nombre: 'Taladrina inventada', unidad: 'kg' }] } });
+  await page.goto('./#/m/limpieza/tareas');
+  await page.getByRole('group', { name: 'Clase de tarea' }).getByRole('button', { name: 'Habituales' }).click();
+  await page.locator('.fila', { hasText: 'Cambiar taladrina F90' }).click();
+  const v = page.getByRole('dialog', { name: 'Cambiar tarea' });
+  await v.getByLabel('Gasta del almacén').selectOption({ label: 'Taladrina inventada' });
+  await v.getByLabel(/^Cantidad \(kg/).fill('190');
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => sim.filter((l) => l.metodo === 'PATCH').length).toBe(1);
+  expect(sim.find((l) => l.metodo === 'PATCH')!.cuerpo).toMatchObject({ articulo_id: 'art-tal', cantidad: 190 });
+});

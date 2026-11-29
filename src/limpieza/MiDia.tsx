@@ -12,6 +12,8 @@ export interface Trabajo {
   fin: string | null; minutos: number | null; nota: string | null; problema: string | null; fotos: { ruta: string; momento: string }[];
   atrasado: boolean; nombres: string[]; maquina: string | null; zona: string | null; turno: string | null; mio: boolean; puedo: boolean; hecho_por_nombre: string | null;
   checklist: { texto: string; valor: unknown }[] | null; asignados: string[]; todo_equipo: boolean; equipo_id: string | null; aviso_reparto?: string | null;
+  /** Lo que gasta del almacén (cantidad null = la pone quien la hace, con la nave). */
+  material?: { articulo: string; unidad: string; cantidad: number | null } | null;
 }
 interface Punto { texto: string; tipo: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean; plantilla: string }
 interface Habitual { id: string; titulo: string; descripcion: string | null; grupo: string | null; lugar: string | null; minutos_est: number | null; maquina: string | null }
@@ -225,6 +227,16 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
   const [siPrevisto, setSiPrevisto] = useState<boolean | null>(null);
   const [minutos, setMinutos] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // material del almacén de cantidad variable: cuánto y en qué nave (las naves se guardan para cuando no hay red)
+  const variable = !!t.material && t.material.cantidad == null;
+  const [cant, setCant] = useState('');
+  const [nave, setNave] = useState('');
+  const [naves, setNaves] = useState<{ id: string; nombre: string }[]>(() => leer(`limpieza.naves.${t.empresa_id}`) ?? []);
+  useEffect(() => {
+    if (!variable) return;
+    nucleo().from('centros').select('id, nombre').eq('empresa_id', t.empresa_id).is('baja', null).order('nombre').then(({ data }) => {
+      if (data) { setNaves(data as { id: string; nombre: string }[]); guardar(`limpieza.naves.${t.empresa_id}`, data); } });
+  }, [variable, t.empresa_id]);
 
   useEffect(() => {
     limp().rpc('puntos', { p_trabajo: t.id }).then(({ data, error: e }) => {
@@ -260,9 +272,13 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
       if (p.tipo === 'ok' && r.valor === 'mal' && p.foto_si_mal && !r.foto) return setError(`«${p.texto}» está mal: haz una foto.`);
     }
     if (!minutosFinal || minutosFinal < 1 || minutosFinal > 720) return setError(minutosFinal && minutosFinal > 720 ? 'Como mucho 12 horas: di cuánto has tardado de verdad.' : 'Di cuánto has tardado.');
+    const kg = Number(cant.replace(',', '.'));
+    if (variable && !(kg > 0 && kg <= 5000)) return setError(`Pon cuánto ${t.material!.unidad} de ${t.material!.articulo} has gastado.`);
+    if (variable && !nave) return setError('Elige la nave.');
     const checklist = puntos.map((p, i) => ({ valor: p.tipo === 'num' ? Number((resp[i].valor ?? '').replace(',', '.')) : resp[i].valor, ...(resp[i].foto ? { foto: resp[i].foto } : {}) }));
     const cuando = new Date().toISOString();
-    void encolar({ tipo: 'rpc', fn: 'terminar', args: { p_trabajo: t.id, p_minutos: minutosFinal, p_checklist: checklist, p_nota: nota.trim() || null, p_cuando: cuando },
+    void encolar({ tipo: 'rpc', fn: 'terminar', args: { p_trabajo: t.id, p_minutos: minutosFinal, p_checklist: checklist, p_nota: nota.trim() || null, p_cuando: cuando,
+      ...(variable ? { p_cantidad: kg, p_centro: nave } : {}) },
       trabajo: t.id, texto: `Terminar «${t.titulo}»` });
     alTerminar({ estado: 'hecho', fin: cuando, minutos: t.minutos_est ? Math.max(minutosFinal, t.minutos_est) : minutosFinal, nota: nota.trim() || t.nota });
   }
@@ -320,6 +336,16 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
                 onChange={(e) => setMinutos(e.target.value)} placeholder="por ejemplo, 25" /></label>)}
         </>
       )}
+      {t.material && <section aria-label="Material del almacén"><h3 className="subtitulo">Material del almacén</h3>
+        {variable ? <>
+          <div className="filtros">
+            <label className="campo"><span>{`Cuánto ${t.material.articulo} (${t.material.unidad})`}</span>
+              <input inputMode="decimal" value={cant} onChange={(e) => setCant(e.target.value)} /></label>
+            <label className="campo"><span>Nave</span><select aria-label="Nave" value={nave} onChange={(e) => setNave(e.target.value)}>
+              <option value="">Elige…</option>{naves.map((n) => <option key={n.id} value={n.id}>{n.nombre}</option>)}</select></label>
+          </div></>
+          : <p className="nota" style={{ marginTop: 0 }}>Al terminar se descuenta del almacén: {t.material.cantidad} {t.material.unidad} de {t.material.articulo}.</p>}
+      </section>}
       <label className="campo"><span>Nota (opcional)</span><input maxLength={1000} value={nota} onChange={(e) => setNota(e.target.value)} /></label>
       {error && <p className="error" role="alert">{error}</p>}
     </Ventana>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase } from '../nucleo/supabase';
+import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { MiDia } from './MiDia';
@@ -21,6 +21,8 @@ export interface Tarea {
   ubicacion_id: string | null; activo_id: string | null; minutos_est: number | null;
   dias: number[] | null; equipo_id: string | null; turno_id: string | null; asignados: string[]; todo_equipo: boolean;
   solo_para: string[]; orden: number; baja: string | null;
+  /** Lo que gasta del almacén al terminarla (artículo de la unidad con almacén; cantidad vacía = la pone quien la hace). */
+  articulo_id?: string | null; cantidad?: number | null;
 }
 export interface Punto { texto: string; tipo: 'ok' | 'num'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean }
 export interface Plantilla {
@@ -252,6 +254,12 @@ function EditarTarea({ tarea, clase, listas, grupos, editable, alCerrar, alGuard
   const [todo, setTodo] = useState(tarea?.todo_equipo ?? false);
   const [asignados, setAsignados] = useState<string[]>(tarea?.asignados ?? []);
   const [soloPara, setSoloPara] = useState<string[]>(tarea?.solo_para ?? []);
+  const [articulo, setArticulo] = useState(tarea?.articulo_id ?? '');
+  const [cantidad, setCantidad] = useState(tarea?.cantidad != null ? String(tarea.cantidad).replace('.', ',') : '');
+  const [articulos, setArticulos] = useState<{ id: string; nombre: string; unidad: string }[]>([]);
+  useEffect(() => {
+    nucleo().rpc('articulos_para_consumo', { p_empresa: empresa!.id }).then(({ data }) => setArticulos((data ?? []) as { id: string; nombre: string; unidad: string }[]));
+  }, [empresa]);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const fija = clase === 'fija';
@@ -263,12 +271,15 @@ function EditarTarea({ tarea, clase, listas, grupos, editable, alCerrar, alGuard
     if (fija && !equipo) return setError('Elige el equipo.');
     const min = minutos.trim() ? Number(minutos.replace(',', '.')) : null;
     if (min !== null && !(Number.isInteger(min) && min >= 1 && min <= 1440)) return setError('Los minutos tienen que ser un número entero entre 1 y 1440.');
+    const cant = articulo && cantidad.trim() ? Number(cantidad.replace(',', '.')) : null;
+    if (cant !== null && !(cant > 0 && cant <= 100000)) return setError('La cantidad del almacén tiene que ser un número mayor que 0.');
     const fila = {
       empresa_id: empresa!.id, clase, titulo: titulo.trim(), descripcion: descripcion.trim() || null,
       grupo: fija ? null : grupo.trim() || null, lugar: lugar.trim() || null,
       ubicacion_id: zona || null, activo_id: maquina || null, minutos_est: min,
       dias: fija ? dias : null, equipo_id: fija ? equipo : null, turno_id: fija ? turno || null : null,
       todo_equipo: fija && todo, asignados: fija && !todo ? asignados : [], solo_para: fija ? [] : soloPara,
+      articulo_id: articulo || null, cantidad: cant,
       ...(baja !== undefined ? { baja } : {}),
     };
     setOcupado(true);
@@ -341,6 +352,16 @@ function EditarTarea({ tarea, clase, listas, grupos, editable, alCerrar, alGuard
           <label className="campo"><span>Minutos que suele llevar</span>
             <input value={minutos} inputMode="numeric" onChange={(e) => setMinutos(e.target.value)} /></label>
         </div>
+        {(articulos.length > 0 || articulo) && <div className="filtros">
+          <label className="campo"><span>Gasta del almacén</span>
+            <select aria-label="Gasta del almacén" value={articulo} onChange={(e) => setArticulo(e.target.value)}>
+              <option value="">Nada</option>
+              {articulos.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+              {articulo && !articulos.some((a) => a.id === articulo) && <option value={articulo}>(el que tenía)</option>}
+            </select></label>
+          {articulo && <label className="campo"><span>{`Cantidad (${articulos.find((a) => a.id === articulo)?.unidad ?? ''}; vacía = la pone quien la hace)`}</span>
+            <input value={cantidad} inputMode="decimal" onChange={(e) => setCantidad(e.target.value)} /></label>}
+        </div>}
         {error && <p className="error" role="alert">{error}</p>}
       </fieldset>
     </Ventana>
