@@ -8,11 +8,12 @@ import { aviso } from '../componentes/basicos';
 import { col, useColadas, type Aleacion, type DatosColadas } from './datos';
 import { Stock } from './Stock';
 import { Consumo } from './Consumo';
+import { RotacionHorneros } from './Horneros';
 
 type Pestana = 'stock' | 'consumo' | 'ajustes';
 export function apartadosColadas(puede: (p: string) => boolean): [Pestana, string][] {
   const ve = puede('coladas.stock.ver');
-  return ([['stock', 'Stock', ve], ['consumo', 'Consumo', ve], ['ajustes', 'Ajustes', ve && (puede('coladas.ajuste.editar') || puede('coladas.colada.editar'))]] as [Pestana, string, boolean][])
+  return ([['stock', 'Stock', ve], ['consumo', 'Consumo', ve], ['ajustes', 'Ajustes', ve && (puede('coladas.ajuste.editar') || puede('coladas.colada.editar') || puede('coladas.hornero.editar'))]] as [Pestana, string, boolean][])
     .filter((p) => p[2]).map(([c, n]) => [c, n]);
 }
 
@@ -53,6 +54,7 @@ function AjustesColadas({ D, recargar }: { D: DatosColadas; recargar: () => void
         {edita && <NuevaAleacion D={D} recargar={recargar} />}
       </section>
       <RelevosSemana D={D} recargar={recargar} />
+      <RotacionHorneros D={D} recargar={recargar} />
     </>
   );
 }

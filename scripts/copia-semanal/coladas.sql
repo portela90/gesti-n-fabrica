@@ -1,4 +1,4 @@
--- Copia de Coladas de la app vieja a la nueva (trozo 1, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
+-- Copia de Coladas de la app vieja a la nueva (trozos 1, 2a y 2b, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
 -- en este mismo Supabase) y escribe en nucleo.* y coladas.*. No toca la vieja. Se puede repetir: la vieja manda (en paralelo se apunta
 -- en la vieja), así que lo copiado antes se pone al día y lo que ya no está en la vieja se quita. Lo apuntado en la nueva a mano se respeta.
 -- Lo que no tiene columna va en extra. Todo o nada. Resumen al final. Se pega tal cual en el SQL Editor de colada-mapri.
@@ -10,6 +10,7 @@ declare
   v_emp uuid := (select id from nucleo.empresas where nombre = 'Fábrica');
   cfg jsonb := (select data from public.docs where col = 'cfg' and id = 'app');
   n bigint;
+  hx jsonb; pid uuid; nf int := 0;
 begin
   if v_emp is null then raise exception 'No encuentro la unidad de trabajo Fábrica'; end if;
   if cfg is null then raise exception 'No encuentro los ajustes de Coladas de la vieja (public.docs cfg/app)'; end if;
@@ -163,6 +164,74 @@ begin
   on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
   insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor) values (v_emp, null, 'coladas', 'cargador', coalesce(cfg->'cargador', '{}'))
   on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+
+  -- ---------- los relevos de los ajustes del recuento («fecha|Mañana» → «fecha|id del relevo») ----------
+  update coladas.apuntes a set extra = jsonb_set(a.extra, '{rel}', (select coalesce(jsonb_agg(split_part(v, '|', 1) || '|' ||
+           coalesce((select t.id::text from r_turno t where t.vieja = lower(split_part(v, '|', 2))), split_part(v, '|', 2)) order by o), '[]')
+         from jsonb_array_elements_text(a.extra->'rel') with ordinality z(v, o)))
+   where a.empresa_id = v_emp and a.origen like 'apunte-viejo:%' and jsonb_typeof(a.extra->'rel') = 'array';
+
+  -- ---------- recuentos diarios (trozo 2b): el historial (rdh) y el último de cada nave ----------
+  insert into coladas.recuentos (empresa_id, centro_id, fecha, turno_id, hora, contado, origen, creado, creado_por)
+  select v_emp, nv.id, (y.x->>'f')::date, (select id from r_turno where vieja = lower(y.x->>'u')), y.x->>'hora',
+         coalesce((select jsonb_object_agg(c.id, (e.v #>> '{}')::numeric) from jsonb_each(coalesce(y.x->'c', '{}')) e(k, v) join r_col c on c.vieja = e.k), '{}'),
+         'recuento-viejo:' || (y.x->>'nave') || ':' || coalesce(y.x->>'ts', y.x->>'i'),
+         coalesce(to_timestamp((y.x->>'ts')::numeric / 1000), now()), null
+    from (select e from public.docs d, jsonb_array_elements(d.data->'items') e where d.col = 'rdh'
+          union all select v from jsonb_each(coalesce(cfg->'rdiarioN', '{}')) r(k, v)) y(x)
+    join r_nave nv on nv.vieja = lower(replace(y.x->>'nave', ' ', ''))
+   where coalesce(y.x->>'f', '') <> ''
+  on conflict (origen) do nothing;
+  insert into r_resumen select 12, 'Recuentos diarios', count(*), null from coladas.recuentos where empresa_id = v_emp and origen like 'recuento-viejo:%';
+
+  -- ---------- horneros (trozo 2b): cada uno es su ficha de trabajador de la Fábrica (la que tenga su nombre, o se le hace) ----------
+  drop table if exists r_hn; create temp table r_hn (vieja text primary key, persona uuid) on commit drop;
+  for hx in select e from jsonb_array_elements(coalesce(cfg->'horn'->'lista', '[]')) e where coalesce(trim(e->>'n'), '') <> '' and coalesce(e->>'id', '') <> '' loop
+    select h.persona_id into pid from coladas.horneros h where h.empresa_id = v_emp and h.origen = 'hornero-viejo:' || (hx->>'id');
+    if pid is null then
+      select p.id into pid from nucleo.personas p where p.empresa_id = v_emp and p.baja is null and lower(trim(p.nombre)) = lower(trim(hx->>'n')) order by p.creado limit 1;
+    end if;
+    if pid is null then
+      insert into nucleo.personas (empresa_id, nombre, categoria) values (v_emp, trim(hx->>'n'), 'Hornero') returning id into pid; nf := nf + 1;
+    end if;
+    insert into coladas.horneros (empresa_id, persona_id, baja, origen)
+    values (v_emp, pid, case when coalesce((hx->>'baja')::boolean, false) then now() end, 'hornero-viejo:' || (hx->>'id'))
+    on conflict (empresa_id, persona_id) do update
+      set baja = case when coalesce((hx->>'baja')::boolean, false) then coalesce(coladas.horneros.baja, now()) end, origen = coalesce(coladas.horneros.origen, excluded.origen);
+    insert into r_hn values (hx->>'id', pid) on conflict do nothing;
+  end loop;
+  insert into r_resumen select 13, 'Horneros (fichas de trabajador nuevas: ' || nf || ')', count(*), null from coladas.horneros where empresa_id = v_emp;
+  -- quién está cada semana y los cambios de un día: «Nave 1|Mañana» (horno) y «Nave 1|Mañana|cuchara». Lo cambiado en la nueva se respeta.
+  delete from coladas.horneros_semana where empresa_id = v_emp and origen = 'vieja';
+  insert into coladas.horneros_semana (empresa_id, lunes, centro_id, turno_id, puesto, personas, origen, creado_por)
+  select v_emp, s.k::date, nv.id, tu.id, case when split_part(c.k, '|', 3) = 'cuchara' then 'cuchara' else 'carga' end,
+         array(select r.persona from jsonb_array_elements_text(c.v) with ordinality i(v, o) join r_hn r on r.vieja = i.v order by i.o), 'vieja', null
+    from jsonb_each(coalesce(cfg->'horn'->'sem', '{}')) s(k, v) cross join lateral jsonb_each(s.v) c(k, v)
+    join r_nave nv on nv.vieja = lower(replace(split_part(c.k, '|', 1), ' ', '')) join r_turno tu on tu.vieja = lower(split_part(c.k, '|', 2))
+   where s.k ~ '^\d{4}-\d\d-\d\d$' and extract(isodow from s.k::date) = 1 and jsonb_typeof(c.v) = 'array'
+  on conflict (empresa_id, lunes, centro_id, turno_id, puesto) do nothing;
+  insert into r_resumen select 14, 'Semanas de horneros', count(distinct lunes), null from coladas.horneros_semana where empresa_id = v_emp;
+  delete from coladas.horneros_dia where empresa_id = v_emp and origen = 'vieja';
+  insert into coladas.horneros_dia (empresa_id, fecha, centro_id, turno_id, puesto, personas, origen, creado_por)
+  select v_emp, split_part(c.k, '|', 1)::date, nv.id, tu.id, case when split_part(c.k, '|', 4) = 'cuchara' then 'cuchara' else 'carga' end,
+         array(select r.persona from jsonb_array_elements_text(c.v) with ordinality i(v, o) join r_hn r on r.vieja = i.v order by i.o), 'vieja', null
+    from jsonb_each(coalesce(cfg->'horn'->'dia', '{}')) c(k, v)
+    join r_nave nv on nv.vieja = lower(replace(split_part(c.k, '|', 2), ' ', '')) join r_turno tu on tu.vieja = lower(split_part(c.k, '|', 3))
+   where split_part(c.k, '|', 1) ~ '^\d{4}-\d\d-\d\d$' and jsonb_typeof(c.v) = 'array'
+  on conflict (empresa_id, fecha, centro_id, turno_id, puesto) do nothing;
+  insert into r_resumen select 15, 'Cambios de un día de horneros', count(*), null from coladas.horneros_dia where empresa_id = v_emp;
+  -- la rotación de la vieja (escrita en el programa): mañana → noche → tarde → mañana. Si ya está, no se toca.
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'rotacion', jsonb_object_agg(a.id, b.id)
+    from (values ('mañana', 'noche'), ('noche', 'tarde'), ('tarde', 'mañana')) x(de, a_) join r_turno a on a.vieja = x.de join r_turno b on b.vieja = x.a_
+  having count(*) > 0
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  -- a quién se manda el parte
+  if jsonb_typeof(cfg->'envioParte') = 'object' then
+    insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+    values (v_emp, null, 'coladas', 'envio_parte', jsonb_build_object('tel', regexp_replace(coalesce(cfg->'envioParte'->>'tel', ''), '\D', '', 'g'), 'email', coalesce(cfg->'envioParte'->>'email', '')))
+    on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  end if;
 
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen

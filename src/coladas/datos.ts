@@ -28,12 +28,20 @@ export interface Maquina { id: string; codigo: string; nave: string }
 /** Un cambio de máquina (o del cargador de una nave), con la forma de la vieja: m = id de la máquina o «CARG|<nave>». */
 export interface EvMaq { i: string; f: string; u: string | null; m: string; on: boolean; al: string | null; cu: boolean }
 export interface Paro { id: string; f: string; nave: string; u: string; g: boolean }
+/** Un recuento diario de una nave (rdh de la vieja): c = {colada: fardos contados}. */
+export interface Recuento { id: string; nave: string; f: string; u: string | null; hora: string | null; ts: number; c: Record<string, number> }
+/** Un hornero: su ficha de trabajador (id = la persona). */
+export interface Hornero { id: string; n: string; baja: boolean }
+/** Una casilla de horneros: de una semana (lunes) o de un día (fecha). */
+export interface CasillaHorn { id: string; lunes?: string; fecha?: string; nave: string; u: string; puesto: 'carga' | 'cuchara'; personas: string[] }
 export interface DatosColadas {
   emp: string; aleaciones: Aleacion[]; naves: Nave[]; turnos: Turno[]; proveedores: Proveedor[];
   lotes: Lote[]; movs: Mov[]; cerrados: Set<string>;
   minimos: Record<string, number>; granalla: { inicial: number; min: number };
   maquinas: Maquina[]; maqEv: EvMaq[]; paros: Paro[];
   relevosSemana: number[]; calendario: Record<string, number>; cargador: { roto?: number; recup?: number };
+  recuentos: Recuento[]; horneros: Hornero[]; hornSem: CasillaHorn[]; hornDia: CasillaHorn[];
+  rotacion: Record<string, string>; envioParte: { tel?: string; email?: string };
 }
 
 interface FilaApunte {
@@ -68,7 +76,7 @@ async function todas<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown
 }
 
 export async function cargarColadas(emp: string): Promise<DatosColadas> {
-  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa] = await Promise.all([
+  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd] = await Promise.all([
     col().from('aleaciones').select('*').eq('empresa_id', emp).order('orden').order('codigo'),
     nucleo().from('centros').select('id, nombre, orden').eq('empresa_id', emp).is('baja', null).order('orden').order('nombre'),
     nucleo().from('turnos').select('id, nombre, orden, inicio, fin').eq('empresa_id', emp).is('baja', null).order('orden'),
@@ -81,8 +89,13 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     todas<{ id: string; fecha: string; turno_id: string | null; clase: string; activo_id: string | null; centro_id: string | null; en_marcha: boolean; aleacion_id: string | null; granalla: boolean }>(
       (a, b) => col().from('maquinas_eventos').select('*').eq('empresa_id', emp).order('fecha').range(a, b)),
     todas<{ id: string; fecha: string; centro_id: string; turno_id: string; granalla: boolean }>((a, b) => col().from('paros').select('*').eq('empresa_id', emp).range(a, b)),
+    todas<{ id: string; centro_id: string; fecha: string; turno_id: string | null; hora: string | null; contado: Record<string, number>; creado: string }>(
+      (a, b) => col().from('recuentos').select('*').eq('empresa_id', emp).order('creado').range(a, b)),
+    col().rpc('horneros_lista', { p_empresa: emp }),
+    todas<{ id: string; lunes: string; centro_id: string; turno_id: string; puesto: 'carga' | 'cuchara'; personas: string[] }>((a, b) => col().from('horneros_semana').select('*').eq('empresa_id', emp).range(a, b)),
+    todas<{ id: string; fecha: string; centro_id: string; turno_id: string; puesto: 'carga' | 'cuchara'; personas: string[] }>((a, b) => col().from('horneros_dia').select('*').eq('empresa_id', emp).range(a, b)),
   ]);
-  for (const r of [al, nv, tu, pr, mc, aj, ac]) if (r.error) throw new Error(r.error.message);
+  for (const r of [al, nv, tu, pr, mc, aj, ac, hn]) if (r.error) throw new Error(r.error.message);
   const proveedores = (pr.data ?? []) as Proveedor[];
   const pn = new Map(proveedores.map((p) => [p.id, p.nombre]));
   const ajustes = new Map(((aj.data ?? []) as { clave: string; valor: unknown }[]).map((x) => [x.clave, x.valor]));
@@ -109,6 +122,13 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     relevosSemana: Array.isArray(ajustes.get('relevos_semana')) ? (ajustes.get('relevos_semana') as number[]) : [0, 3, 3, 3, 3, 2, 0],
     calendario: (ajustes.get('calendario') ?? {}) as Record<string, number>,
     cargador: (ajustes.get('cargador') ?? {}) as { roto?: number; recup?: number },
+    recuentos: rc.map((r) => ({ id: r.id, nave: r.centro_id, f: r.fecha, u: r.turno_id, hora: r.hora, ts: new Date(r.creado).getTime(), c: r.contado ?? {} })).sort((a, b) => a.ts - b.ts),
+    horneros: ((hn.data ?? []) as { persona_id: string; nombre: string; baja: string | null }[]).map((h) => ({ id: h.persona_id, n: h.nombre, baja: !!h.baja }))
+      .sort((a, b) => a.n.localeCompare(b.n, 'es')),
+    hornSem: hs.map((x) => ({ id: x.id, lunes: x.lunes, nave: x.centro_id, u: x.turno_id, puesto: x.puesto, personas: x.personas ?? [] })),
+    hornDia: hd.map((x) => ({ id: x.id, fecha: x.fecha, nave: x.centro_id, u: x.turno_id, puesto: x.puesto, personas: x.personas ?? [] })),
+    rotacion: (ajustes.get('rotacion') ?? {}) as Record<string, string>,
+    envioParte: (ajustes.get('envio_parte') ?? {}) as { tel?: string; email?: string },
   };
 }
 

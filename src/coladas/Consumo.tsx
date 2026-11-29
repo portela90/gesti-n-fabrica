@@ -1,6 +1,6 @@
 // Coladas → Consumo, como la vieja (03-consumo-por-relevo.js, 03b-consumo-por-kilos.js, 03e-consumo-del-mes.js, 02 vHuecos):
-// mosaicos de Consumo del mes, Por relevo, Por kilos, Apunte suelto, Falta por apuntar y Diferencias de peso. El recuento diario y
-// los horneros llegan en la tanda 2b.
+// mosaicos de Consumo del mes, Recuento diario (Recuento.tsx), Por relevo, Por kilos, Apunte suelto, Falta por apuntar, Horneros
+// (Horneros.tsx) y Diferencias de peso.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
@@ -11,9 +11,12 @@ import {
 import {
   cmpTxt, coladasConResto, consumoCmp, diaSem, fifoReparto, huecos, kgRaro, leerKilos, mediaCol, MESC3, pctCmp, sigTurno, textoYa, yaEnRelevo, type Hueco,
 } from './dia';
+import { RecuentoDiario } from './Recuento';
+import { Horneros, puestosHoy } from './Horneros';
+import { recuentoHoy } from './Parte';
 
 const GRANALLA = '#D08A57';
-type Vista = '' | 'mes' | 'relevo' | 'kilos' | 'suelto' | 'huecos' | 'restos';
+type Vista = '' | 'mes' | 'rdiario' | 'relevo' | 'kilos' | 'suelto' | 'huecos' | 'horn' | 'restos';
 export interface Tile { v: string; id: string; st: Est; dot?: string; t: string; big: string; u: string; sub: string; pill?: string; extra?: ReactNode; fn: () => void }
 const PILL: Record<Est, string> = { bad: 'chapa sin-cuadrar', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
 
@@ -48,20 +51,32 @@ export function Consumo({ D, recargar }: { D: DatosColadas; recargar: () => void
   const RS = useMemo(() => coladasConResto(D), [D]);
   const ult = D.movs.filter((r) => r.t === 'C' && !r.h && r.f && r.u).sort((a, b) => (a.f + D.turnos.findIndex((t) => t.id === a.u)).localeCompare(b.f + D.turnos.findIndex((t) => t.id === b.u))).pop();
   const t = C.tot, dd = +hoy().slice(8, 10);
+  // recuento diario: hecho hoy en todas las naves con coladas en nave, o en alguna
+  const SS = useMemo(() => saldos(D), [D]);
+  const navesRD = D.naves.filter((n) => lineas(D).some(([a, m]) => a === n.id && fifoLista(D, a, m, SS).length));
+  const nT = navesRD.length || 1, nH2 = D.naves.filter((n) => recuentoHoy(D, n.id)).length, rdHoy = nH2 > 0;
+  const rd = D.recuentos.length ? D.recuentos[D.recuentos.length - 1] : null;
+  const nPues = puestosHoy(D);
   const tiles: Tile[] = [
     { v: 'mes', id: 'mes', st: 'na', t: 'Consumo del mes', big: fmt(t.a), u: 'kg', sub: `del 1 al ${dd} de ${MESC3[+hoy().slice(5, 7) - 1]}`,
       extra: <span className="col-tile-sub">{t.b ? `${cmpTxt(t.a, t.b)} vs. mes pasado` : t.a ? 'sin consumo el mes pasado a esta fecha' : 'igual que el mes pasado'}</span>, fn: () => setVista('mes') },
+    { v: 'rdiario', id: 'rdiario', st: rdHoy ? (nH2 >= nT ? 'ok' : 'warn') : 'na', t: 'Recuento diario', big: rdHoy ? (nH2 >= nT ? 'Hecho' : `${nH2} de ${nT}`) : '', u: '',
+      pill: rdHoy ? (nH2 >= nT ? 'Hoy' : 'Falta una nave') : '', sub: rd ? `último: ${dmy(rd.f)} ${rd.hora || ''}` : 'aún sin hacer', fn: () => setVista('rdiario') },
     { v: 'relevo', id: 'relevo', st: 'na', t: 'Por relevo', big: '', u: '', sub: ult ? `último: ${dmy(ult.f)} ${nombreTurno(D, ult.u).toLowerCase()}` : 'fardos de cada línea', fn: () => { setRelevoIni(null); setVista('relevo'); } },
     { v: 'kilos', id: 'kilos', st: 'na', t: 'Por kilos', big: '', u: '', sub: 'kilos de cada fardo', fn: () => setVista('kilos') },
     { v: 'suelto', id: 'suelto', st: 'na', t: 'Apunte suelto', big: '', u: '', sub: 'una colada, un relevo', fn: () => setVista('suelto') },
     { v: 'huecos', id: 'huecos', st: nH ? 'bad' : 'ok', t: 'Falta por apuntar', big: String(nH), u: nH === 1 ? 'relevo' : 'relevos', sub: nH ? 'sin consumo apuntado' : 'todo apuntado', pill: nH ? 'Revisar' : 'OK', fn: () => setVista('huecos') },
   ];
+  tiles.push({ v: 'horn', id: 'horn', st: D.horneros.length && !nPues ? 'warn' : 'na', t: 'Horneros', big: D.horneros.length ? String(D.horneros.filter((x) => !x.baja).length) : '',
+    u: D.horneros.length ? 'horneros' : '', sub: D.horneros.length ? (nPues ? 'esta semana, puestos' : 'falta poner los de esta semana') : 'quién está en cada relevo', fn: () => setVista('horn') });
   if (RS.length) tiles.push({ v: 'restos', id: 'restos', st: 'warn', t: 'Diferencias de peso', big: String(RS.length), u: RS.length === 1 ? 'colada' : 'coladas', sub: 'acabadas con kilos de más o de menos', fn: () => setVista('restos') });
-  const TIT: Record<Exclude<Vista, ''>, string> = { mes: 'Consumo del mes', relevo: 'Por relevo', kilos: 'Por kilos', suelto: 'Apunte suelto', huecos: 'Falta por apuntar', restos: 'Diferencias de peso' };
+  const TIT: Record<Exclude<Vista, ''>, string> = { mes: 'Consumo del mes', rdiario: 'Recuento diario', horn: 'Horneros', relevo: 'Por relevo', kilos: 'Por kilos', suelto: 'Apunte suelto', huecos: 'Falta por apuntar', restos: 'Diferencias de peso' };
   const listo = () => recargar();
   return (
     <Panel tiles={tiles} vista={vista} setVista={(v) => setVista(v as Vista)} titulo={vista ? TIT[vista] : ''}>
       {vista === 'mes' && <ConsumoMes D={D} C={C} />}
+      {vista === 'rdiario' && <RecuentoDiario D={D} recargar={recargar} />}
+      {vista === 'horn' && <Horneros D={D} recargar={recargar} />}
       {vista === 'relevo' && <PorRelevo key={relevoIni ? relevoIni.f + relevoIni.u : 'r'} D={D} ini={relevoIni} alGuardar={listo} />}
       {vista === 'kilos' && <PorKilos D={D} alGuardar={listo} />}
       {vista === 'suelto' && <ApunteSuelto D={D} alGuardar={listo} />}

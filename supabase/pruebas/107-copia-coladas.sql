@@ -8,13 +8,21 @@ begin if cond is not true then raise exception 'FALLA: %', msg; end if; raise no
 insert into nucleo.empresas (id, codigo, nombre) values ('c7c7c7c7-0000-0000-0000-000000000001', 'fabrica-col', 'Fábrica');
 insert into nucleo.centros (empresa_id, codigo, nombre) values ('c7c7c7c7-0000-0000-0000-000000000001', 'n1', 'NAVE 1'), ('c7c7c7c7-0000-0000-0000-000000000001', 'n2', 'NAVE 2');
 insert into nucleo.proveedores (empresa_id, codigo, nombre) values ('c7c7c7c7-0000-0000-0000-000000000001', 'alu-uno', 'ALUMINIOS UNO');
+insert into nucleo.personas (empresa_id, nombre) values ('c7c7c7c7-0000-0000-0000-000000000001', 'hornero que ya esta');
 insert into nucleo.tipos_activo (id, empresa_id, codigo, nombre) values ('c7c7c7c7-0000-0000-0000-0000000000b1', 'c7c7c7c7-0000-0000-0000-000000000001', 'inyectora', 'Inyectora');
 insert into nucleo.activos (empresa_id, tipo_id, codigo) values ('c7c7c7c7-0000-0000-0000-000000000001', 'c7c7c7c7-0000-0000-0000-0000000000b1', 'F7');
 create table if not exists public.docs (col text, id text, data jsonb, primary key (col, id));
 insert into public.docs values
   ('cfg', 'app', '{"minimos": {"Nave 1|L-2630": {"fardosNave": 30}}, "granalla": {"inicial": 1400, "min": 500}, "proveedores": ["Aluminios Uno", "Metales Dos"],
                    "candado": {"2026-09": {"ts": "2026-10-02T09:00:00Z", "por": "Jefa"}},
-                   "paros": ["2026-10-09|Nave 1|Noche", "2026-10-10|G|Nave 2|Tarde"], "calendario": {"2026-10-12": 0}, "cargador": {"roto": 20}}'),
+                   "paros": ["2026-10-09|Nave 1|Noche", "2026-10-10|G|Nave 2|Tarde"], "calendario": {"2026-10-12": 0}, "cargador": {"roto": 20},
+                   "horn": {"lista": [{"id": "h1", "n": "Hornero Que Ya Esta"}, {"id": "h2", "n": "Hornero Nuevo"}, {"id": "h3", "n": "Hornero De Baja", "baja": true}],
+                            "sem": {"2026-11-02": {"Nave 1|Mañana": ["h1"], "Nave 1|Mañana|cuchara": ["h2", "h1"], "Nave 2|Noche": ["h3"]}},
+                            "dia": {"2026-11-04|Nave 1|Mañana": ["h2"]}},
+                   "rdiarioN": {"Nave 1": {"f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}},
+                   "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"}}'),
+  ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
+                              {"i": "r2", "f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}]}'),
   ('maq', '2026-10', '{"items": [{"i": "q1", "f": "2026-10-02", "u": "Mañana", "m": "F7", "on": false, "az": true, "cu": true},
                                 {"i": "q2", "f": "2026-10-03", "u": "Tarde", "m": "CARG|Nave 2", "on": false}, {"i": "q3", "f": "2026-10-03", "u": "Tarde", "m": "F99", "on": true}]}'),
   ('lotes', 'L01', '{"nombre": "COL-A", "material": "L-2630", "nave": "Nave 1", "donde": "nave", "proveedor": "Aluminios Uno", "albaran": "AB-1", "entrada": "2026-09-10", "fardosInv": 20, "kgInv": 14000}'),
@@ -22,7 +30,7 @@ insert into public.docs values
   ('mov', '2026-09', '{"items": [{"i": "m1", "t": "C", "f": "2026-09-20", "u": "Mañana", "o": "L01", "fa": 3, "ts": 5},
                                 {"i": "m0", "t": "C", "f": "2026-07-07", "h": true, "n": "C99", "fa": 3, "kg": 2100, "ml": "L-2521-B", "nv": "Nave 1"}]}'),
   ('mov', '2026-10', '{"items": [{"i": "m2", "t": "E", "f": "2026-10-01", "d": "L02", "fa": 30, "kg": 21000, "p": "Metales Dos", "a": "AB-2", "ft": "foto1"},
-                                {"i": "m3", "t": "A", "f": "2026-10-05", "d": "L01", "fa": 1, "kg": 700, "n": "Recuento"},
+                                {"i": "m3", "t": "A", "f": "2026-10-05", "d": "L01", "fa": 1, "kg": 700, "n": "Recuento", "rel": ["2026-10-04|Tarde", "2026-10-05|Mañana"], "mot": "con"},
                                 {"i": "m4", "t": "T", "f": "2026-10-06", "o": "L02", "d": "L02", "fa": 0, "kg": 0, "n": "Subida"},
                                 {"i": "m5", "t": "G", "f": "2026-10-07", "u": "Tarde", "kg": -40, "nv": "Nave 2"},
                                 {"i": "m6", "t": "C", "f": "2026-10-08", "u": "Noche", "o": "LXX", "fa": 1}]}');
@@ -51,10 +59,28 @@ select pruebas.ok((select clase = 'cargador' and not en_marcha from coladas.maqu
 select pruebas.ok((select count(*) = 2 and count(*) filter (where granalla) = 1 from coladas.paros), 'los «no hubo consumo» (uno de granalla)');
 select pruebas.ok((select valor = '{"2026-10-12": 0}' from nucleo.ajustes where modulo = 'coladas' and clave = 'calendario'), 'el calendario');
 select pruebas.ok((select valor = '[0, 3, 3, 3, 3, 2, 0]' from nucleo.ajustes where modulo = 'coladas' and clave = 'relevos_semana'), 'los relevos de cada día de la semana');
+select pruebas.ok((select extra->'rel' = jsonb_build_array('2026-10-04|' || (select id from nucleo.turnos where nombre = 'Tarde' and empresa_id = 'c7c7c7c7-0000-0000-0000-000000000001'),
+                                                         '2026-10-05|' || (select id from nucleo.turnos where nombre = 'Mañana' and empresa_id = 'c7c7c7c7-0000-0000-0000-000000000001'))
+                     and extra->>'mot' = 'con' from coladas.apuntes where origen = 'apunte-viejo:m3'), 'los relevos de un ajuste del recuento, con su id');
+select pruebas.ok((select count(*) = 2 from coladas.recuentos), 'los recuentos (el último de la nave no se repite)');
+select pruebas.ok((select contado = jsonb_build_object((select id from coladas.coladas where nombre = 'COL-A'), 16) and hora = '08:30' from coladas.recuentos where fecha = '2026-10-05'), 'lo contado, con las coladas nuevas');
+select pruebas.ok((select count(*) = 3 from coladas.horneros), 'los tres horneros');
+select pruebas.ok((select count(*) = 1 from nucleo.personas where lower(nombre) = 'hornero que ya esta'), 'el que ya tenía ficha no se repite');
+select pruebas.ok((select categoria = 'Hornero' from nucleo.personas where nombre = 'Hornero Nuevo'), 'al que no tenía se le hace su ficha');
+select pruebas.ok((select h.baja is not null from coladas.horneros h join nucleo.personas p on p.id = h.persona_id where p.nombre = 'Hornero De Baja'), 'el de baja, de baja');
+select pruebas.ok((select count(*) = 3 from coladas.horneros_semana where lunes = '2026-11-02'), 'la semana: tres casillas');
+select pruebas.ok((select cardinality(personas) = 2 and personas[1] = (select id from nucleo.personas where nombre = 'Hornero Nuevo') from coladas.horneros_semana where puesto = 'cuchara'), 'la cuchara, con dos y en su orden');
+select pruebas.ok((select count(*) = 1 from coladas.horneros_dia where fecha = '2026-11-04' and puesto = 'carga'), 'el cambio de un día');
+select pruebas.ok((select (select count(*) from jsonb_object_keys(valor)) = 3 from nucleo.ajustes where modulo = 'coladas' and clave = 'rotacion'), 'la rotación de los relevos');
+select pruebas.ok((select valor->>'tel' = '34600000000' from nucleo.ajustes where modulo = 'coladas' and clave = 'envio_parte'), 'a quién se manda el parte');
+-- lo cambiado en la nueva se respeta al repetir
+update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
 update public.docs set data = jsonb_set(data, '{items}', (select jsonb_agg(x) from jsonb_array_elements(data->'items') x where x->>'i' <> 'm3')) where col = 'mov' and id = '2026-10';
 \ir ../../scripts/copia-semanal/coladas.sql
 select pruebas.ok((select count(*) = 5 from coladas.apuntes) and (select count(*) = 2 from coladas.coladas), 'repetida: sin duplicar y sin el ajuste quitado en la vieja');
 select pruebas.ok((select count(*) = 2 from coladas.maquinas_eventos) and (select count(*) = 2 from coladas.paros), 'ni las máquinas ni los paros');
 select pruebas.ok((select cuantos = 0 from r_resumen where orden = 8), 'y sigue cuadrando');
+select pruebas.ok((select count(*) = 2 from coladas.recuentos) and (select count(*) = 3 from coladas.horneros) and (select count(*) = 3 from coladas.horneros_semana), 'ni los recuentos ni los horneros');
+select pruebas.ok((select cardinality(personas) = 0 from coladas.horneros_semana where puesto = 'cuchara'), 'y lo cambiado en la nueva se queda');
 rollback;

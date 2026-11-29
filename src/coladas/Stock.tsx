@@ -1,7 +1,7 @@
 // Coladas → Stock, como la vieja (02b-stock-panel.js, 02-…vStock/coladasStock/filtroStock, 02d-stock-de-un-dia.js, 06 vMin):
 // al entrar, un mosaico por cosa (cada nave y aleación, granalla, stock de un día, mínimos) con su dato clave y su color; al tocar uno,
-// su ventana (en el ordenador los mosaicos quedan en una columna a la izquierda). Los mosaicos de máquinas, falta por apuntar, parte del
-// día y previsión llegan con el trozo 2.
+// su ventana (en el ordenador los mosaicos quedan en una columna a la izquierda). También máquinas, falta por apuntar, parte del día
+// (Parte.tsx) y previsión.
 import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
@@ -12,9 +12,10 @@ import {
 import { FichaColada } from './Ficha';
 import { Maquinas, Prevision } from './Maquinas';
 import { FaltaPorApuntar } from './Consumo';
+import { ParteDia } from './Parte';
 import { cuentaMaq, estadoMaq, huecos, turnoAhora } from './dia';
 
-type Vista = '' | 'stock' | 'dia' | 'min' | 'maq' | 'huecos' | 'prev';
+type Vista = '' | 'stock' | 'parte' | 'dia' | 'min' | 'maq' | 'huecos' | 'prev';
 interface Filtro { nave: string; mat: string; ubi: '' | 'nave' | 'externo' }
 const leerF = (): Filtro => { try { const x = JSON.parse(localStorage.getItem('coladas.fstk') || '{}'); return { nave: x.nave || '', mat: x.mat || '', ubi: x.ubi || '' }; } catch { return { nave: '', mat: '', ubi: '' }; } };
 const PILL: Record<Est, string> = { bad: 'chapa sin-cuadrar', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
@@ -47,6 +48,8 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
     tiles.push({ v: 'maq', id: 'maq', st: 'na', t: 'Máquinas', big: String(on), u: 'en marcha', sub: `${cu} con granalla de cobre`, fn: () => setVista('maq') }); }
   { const H = huecos(D), n = H.reduce((s, d) => s + d.falta.length, 0);
     tiles.push({ v: 'huecos', id: 'huecos', st: n ? 'bad' : 'ok', t: 'Falta por apuntar', big: String(n), u: n === 1 ? 'relevo' : 'relevos', sub: n ? 'sin consumo apuntado' : 'todo apuntado', pill: n ? 'Revisar' : 'OK', fn: () => setVista('huecos') }); }
+  { const f = lineas(D).reduce((a, [n, m]) => a + (P[key(n, m)]?.cUdFa || 0), 0);
+    tiles.push({ v: 'parte', id: 'parte', st: 'na', t: 'Parte del día', big: ultimo ? dmy(ultimo) : '—', u: '', sub: f ? `${fmt(f)} fardos consumidos` : 'para copiar y enviar', fn: () => setVista('parte') }); }
   tiles.push({ v: 'dia', id: 'dia', st: 'na', t: 'Stock de un día', big: '', u: '', sub: 'qué coladas y cuántos fardos había cualquier día', fn: () => { setDia(''); setVista('dia'); } });
   const bajo = L.filter(([n, m]) => { const b = B[key(n, m)]; return b && estado(b, minimoDe(D, n, m))[0] === 'bad'; }).length;
   tiles.push({ v: 'prev', id: 'prev', st: 'na', t: 'Previsión de gasto', big: '', u: '', sub: 'consumo y camiones del mes', fn: () => setVista('prev') });
@@ -58,7 +61,7 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
       <span className="col-tile-sub">{x.sub}</span>
     </button>);
   const bannerAlerta = alerta.length > 0 && <p className="aviso-linea">Queda material para {alerta.map((b) => `${nombreLinea(D, b.nave, b.mat)}: ${b.dias} día${b.dias === 1 ? '' : 's'}`).join(' · ')}. Conviene traer del almacén externo o pedir.</p>;
-  const TIT: Record<Exclude<Vista, ''>, string> = { stock: 'Stock', dia: 'Stock de un día', min: 'Mínimos', maq: 'Máquinas', huecos: 'Falta por apuntar', prev: 'Previsión de gasto' };
+  const TIT: Record<Exclude<Vista, ''>, string> = { stock: 'Stock', parte: 'Parte del día', dia: 'Stock de un día', min: 'Mínimos', maq: 'Máquinas', huecos: 'Falta por apuntar', prev: 'Previsión de gasto' };
   const abrirFicha = (id: string) => setFicha(id);
   return (
     <>
@@ -82,6 +85,7 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
               <ColadasStock D={D} f={fStk} abrir={abrirFicha} />
               <p className="nota">El gasto medio sale de {dias} días distintos con consumo registrado. Los días de material cuentan sólo los fardos que están en la nave: lo del almacén externo no se puede fundir hasta traerlo.</p>
             </>}
+            {vista === 'parte' && <><FiltroLineas D={D} f={fStk} pon={pon} /><ParteDia D={D} pasaF={pasaF} ubi={fStk.ubi} recargar={recargar} /></>}
             {vista === 'dia' && <StockDia D={D} f={dia || hoy()} irDia={setDia} filtro={fStk} pon={pon} abrir={abrirFicha} />}
             {vista === 'min' && <Minimos D={D} pasaF={pasaF} recargar={recargar} />}
             {vista === 'maq' && <Maquinas D={D} recargar={recargar} naveF={fStk.nave} />}
@@ -270,6 +274,9 @@ function StockDia({ D, f, irDia, filtro, pon, abrir }: { D: DatosColadas; f: str
         const porT = D.turnos.map((u) => [u.nombre, cons.filter((r) => r.u === u.id).reduce((a, r) => a + (r.fa || 0), 0)] as [string, number]).filter((x) => x[1]);
         const ents = D.movs.filter((r) => r.t === 'E' && !r.h && r.f === f && lineaDe(r.d) === k);
         const consL: Record<string, number> = {}; cons.forEach((r) => { consL[r.o!] = (consL[r.o!] || 0) + (r.fa || 0); });
+        // lo contado en el recuento de ese día en esa nave (el último si hubo varios)
+        const rc = D.recuentos.filter((x) => x.nave === k.split('|')[0] && x.f === f).sort((a, b) => b.ts - a.ts)[0] ?? null;
+        const cnt = (id: string) => (rc && rc.c[id] != null ? fmt(rc.c[id]) : '—');
         const tot = sF(orden) || 1;
         const vals = dias.map((d) => faNave(Sd[d], k, d)), mx = Math.max(1, ...vals);
         const gastadas = Object.keys(consL).filter((id) => !orden.some((l) => l.id === id));
@@ -286,10 +293,10 @@ function StockDia({ D, f, irDia, filtro, pon, abrir }: { D: DatosColadas; f: str
               <div className="col-bar" role="group" aria-label="Reparto por coladas">{orden.map((l, i) => <span key={l.id} className={'col-seg' + (dondeEn(D, l, f) === 'externo' ? ' ext' : '')}
                 style={{ width: `${(S[l.id].fa / tot) * 100}%`, background: `color-mix(in srgb, ${c} ${[100, 60, 80, 45, 90, 70][i % 6]}%, #fff)` }} title={`${l.nombre}: ${fmt(S[l.id].fa)} f`} />)}</div>
               <div className="tabla-scroll"><table className="tabla-inventario col-dia" aria-label={`Coladas de ${nombreLinea(D, n, m)}`}>
-                <thead><tr><th>Colada</th><th>Dónde</th><th className="num">Fardos</th><th className="num">Kilos</th><th className="num">Gastado ese día</th></tr></thead>
+                <thead><tr><th>Colada</th><th>Dónde</th><th className="num">Fardos</th><th className="num">Kilos</th><th className="num">Gastado ese día</th>{rc && <th className="num">Contado</th>}</tr></thead>
                 <tbody>{orden.map((l) => <tr key={l.id}><td><button type="button" className="enlace" onClick={() => abrir(l.id)}>{l.nombre}</button></td>
-                  <td>{dondeEn(D, l, f) === 'externo' ? 'Externo' : 'Nave'}</td><td className="num">{fmt(S[l.id].fa)}</td><td className="num">{fmt(S[l.id].kg)}</td><td className="num">{consL[l.id] ? `−${consL[l.id]}` : ''}</td></tr>)}
-                  {gastadas.map((id) => <tr key={id} className="de-baja"><td>{nomLote(D, id)}</td><td>se acabó</td><td className="num">0</td><td className="num">0</td><td className="num">−{consL[id]}</td></tr>)}</tbody></table></div>
+                  <td>{dondeEn(D, l, f) === 'externo' ? 'Externo' : 'Nave'}</td><td className="num">{fmt(S[l.id].fa)}</td><td className="num">{fmt(S[l.id].kg)}</td><td className="num">{consL[l.id] ? `−${consL[l.id]}` : ''}</td>{rc && <td className="num nota">{cnt(l.id)}</td>}</tr>)}
+                  {gastadas.map((id) => <tr key={id} className="de-baja"><td>{nomLote(D, id)}</td><td>se acabó</td><td className="num">0</td><td className="num">0</td><td className="num">−{consL[id]}</td>{rc && <td className="num nota">{cnt(id)}</td>}</tr>)}</tbody></table></div>
             </> : <p className="nota">No quedaba nada.</p>}
             <p className="nota" style={{ marginBottom: 4 }}>Fardos en nave, últimos 30 días (toca un día para verlo)</p>
             <div className="col-graf" aria-label="Fardos en nave los últimos 30 días">{dias.map((d, i) => <button key={d} type="button" className={'col-gb' + (d === f ? ' on' : '')}

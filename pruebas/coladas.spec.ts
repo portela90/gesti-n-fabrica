@@ -43,10 +43,11 @@ const tablas = (o: { cerrado?: string } = {}) => {
     ],
     'coladas.meses_cerrados': o.cerrado ? [{ empresa_id: U, mes: o.cerrado }] : [],
     activos: [], 'coladas.maquinas_eventos': [] as Record<string, unknown>[], 'coladas.paros': [] as Record<string, unknown>[],
+    'coladas.recuentos': [] as Record<string, unknown>[], 'coladas.horneros': [] as Record<string, unknown>[], 'coladas.horneros_semana': [] as Record<string, unknown>[], 'coladas.horneros_dia': [] as Record<string, unknown>[],
   };
 };
 type T = ReturnType<typeof tablas>;
-const rpc = { guardar_ajuste: () => null };
+const rpc = { guardar_ajuste: () => null, horneros_lista: (_: unknown, t: Record<string, Record<string, unknown>[]>) => t['coladas.horneros'] ?? [] };
 const cuerpos = (sim: { metodo: string; ruta: string; cuerpo: unknown }[], metodo: string, ruta: string) => sim.filter((l) => l.metodo === metodo && l.ruta.includes(ruta)).map((l) => l.cuerpo as Record<string, unknown>);
 async function abrir(page: Page, t: T = tablas(), permisos = PERM, ruta = './#/m/coladas') {
   const sim = await simular(page, { dentro: true, sesion: sesion(permisos), tablas: t, rpc });

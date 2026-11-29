@@ -966,6 +966,18 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   escrito en el programa) y los % del cargador en Mínimos. Horneros: decidido que serán **fichas de trabajador de la Fábrica** (tanda 2b).
   Migración **0064** (`maquinas_eventos`, `paros`, ajustes relevos_semana, calendario y cargador); la copia trae los cambios de máquinas,
   los «no hubo consumo» y el calendario. Pruebas: BD 107 (25); `coladas-consumo.spec.ts` (8).
+- **Tanda 2b hecha (29/11; 0065 SIN APLICAR, falta su «sí»):** en **Consumo**, **Recuento diario** (cada nave: el total de la hoja de cada
+  relevo desde el último recuento, lo ya apuntado se resta solo; los fardos contados de cada colada con su «Por FIFO»; avisa si no cuadra,
+  apunta el consumo de cada relevo en las coladas que han bajado, «Fuera de FIFO», pesos por colada si han bajado varias, deja cada colada
+  en lo contado con un ajuste y su motivo, o como **fardo pendiente de etiqueta**; luego la otra nave y el **parte para compras**) y
+  **Horneros** (fichas de trabajador de la Fábrica; quién está en cada relevo en sus dos puestos, horno y cuchara; la semana siguiente sale
+  girando los relevos con el ajuste «rotacion»; cambios de un día; dar de alta, renombrar y quitar). En **Stock**, **Parte del día**
+  (cada nave y aleación, granalla; copiar y mandar por WhatsApp o correo, con el destinatario en el ajuste «envio_parte») y la columna
+  **Contado** en Stock de un día. **Ajustes → Rotación de los horneros**. Migración **0065** (`recuentos`, `horneros`, `horneros_semana`,
+  `horneros_dia`, permiso `coladas.hornero.editar`, `horneros_lista`, `fichas_sin_hornero`, `nuevo_hornero`, `renombrar_hornero`, ajustes
+  rotacion y envio_parte); la copia trae los recuentos (rdh y el último de cada nave), los horneros (por nombre a su ficha, o se le hace),
+  sus semanas y cambios de un día, la rotación y a quién se manda el parte. Pruebas: BD 107 (39), 108 (29); `coladas-consumo.spec.ts` (15).
+  Falta de la vieja en el recuento: «Ha subido del externo» y «Ha llegado un camión» (con el trozo 3) y las consultas por hornero (trozo 6).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
