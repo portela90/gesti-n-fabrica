@@ -9,6 +9,7 @@ import { bajarArchivo, cab, libro, neg, type Celda } from '../componentes/inform
 import { col, colorAl, dmy, dmyA, dondeEn, fmt, hoy, key, kgAp, lineas, mesDe, nombreAl, nombreNave, nomLote, nomMes, saldos, sumarDias, type DatosColadas, type Lote, type Mov } from './datos';
 import { coladasConResto, diaSem, huecos } from './dia';
 import { AJ_MOT, difBascula, informeMes, Mayus, nomLinea, tipoTxt } from './informe';
+import { pedidoDe, valoracion } from './precio';
 import { DlgPend, pendientesEt } from './Recuento';
 import { EditarApunte } from './Ficha';
 
@@ -104,14 +105,17 @@ export async function excelAnual(D: DatosColadas, y: string) {
     const k = key(z.nave, z.mat), t = (tot[k] ??= { n: z.nave, m: z.mat, ent: 0, con: 0, aju: 0 }); t.ent += z.ent.kg; t.con += con; t.aju += z.aju.kg; }); });
   res.push([], cab(['Total del año', 'Nave', 'Aleación', '', 'Entradas', 'Consumo', 'Ajustes', '', '']));
   Object.values(tot).forEach((t) => res.push(['', neg(nombreNave(D, t.n)), nombreAl(D, t.m), '', r0(t.ent), r0(t.con), r0(t.aju), '', '']));
-  const cam: Celda[][] = [cab(['Fecha', 'Proveedor', 'Colada', 'Albarán', 'Nave', 'Aleación', 'Descargado en', 'Fardos', 'Kg albarán', 'Kg báscula', 'Diferencia', 'Foto del albarán'])];
-  I.forEach((x) => x.entradas.filter((e) => !e.h).sort((a, c) => a.r.f.localeCompare(c.r.f)).forEach((e) => { const kb = typeof e.r.kb === 'number' ? e.r.kb : null;
-    cam.push([dmyA(e.r.f), e.l.proveedor || '', e.l.nombre || '', e.r.a || e.l.albaran || (e.r.sa ? 'sin albarán' : ''), nombreNave(D, e.l.nave), nombreAl(D, e.l.material),
-      dondeEn(D, e.l as Lote, e.r.f) === 'externo' ? 'Almacén externo' : 'Nave', r0(e.fa), r0(e.kg), kb == null ? '' : r0(kb), kb == null ? '' : r0(kb - e.kg), e.r.ft ? 'Sí' : 'No']); }));
-  const prov: Celda[][] = [cab(['Mes', 'Proveedor', 'Camiones', 'Fardos', 'Kg'])];
-  I.forEach((x) => { const P: Record<string, { n: number; fa: number; kg: number }> = {};
-    x.entradas.filter((e) => !e.h).forEach((e) => { const p = e.l.proveedor || 'Sin proveedor'; P[p] ??= { n: 0, fa: 0, kg: 0 }; P[p].n++; P[p].fa += e.fa; P[p].kg += e.kg; });
-    Object.entries(P).sort((a, c) => c[1].kg - a[1].kg).forEach(([p, o]) => prov.push([Mayus(nomMes(x.m)), p, o.n, r0(o.fa), r0(o.kg)])); });
+  const conP = D.precios.length > 0;
+  const cam: Celda[][] = [cab(['Fecha', 'Proveedor', 'Nº pedido', 'Colada', 'Albarán', 'Nave', 'Aleación', 'Descargado en', 'Fardos', 'Kg albarán', 'Kg báscula', 'Diferencia', ...(conP ? ['€/kg', 'Importe €'] : []), 'Foto del albarán'])];
+  I.forEach((x) => { const V = valoracion(D, x); x.entradas.filter((e) => !e.h).sort((a, c) => a.r.f.localeCompare(c.r.f)).forEach((e) => { const kb = typeof e.r.kb === 'number' ? e.r.kb : null, pr = V.entradas.find((y) => y.e === e);
+    cam.push([dmyA(e.r.f), e.l.proveedor || '', pedidoDe(D, x.m, e.l.proveedor_id ?? e.r.p), e.l.nombre || '', e.r.a || e.l.albaran || (e.r.sa ? 'sin albarán' : ''), nombreNave(D, e.l.nave), nombreAl(D, e.l.material),
+      dondeEn(D, e.l as Lote, e.r.f) === 'externo' ? 'Almacén externo' : 'Nave', r0(e.fa), r0(e.kg), kb == null ? '' : r0(kb), kb == null ? '' : r0(kb - e.kg),
+      ...(conP ? [pr?.precio ? Math.round(pr.precio * 10) / 10000 : '', pr?.precio ? Math.round(pr.importe * 100) / 100 : ''] : []), e.r.ft ? 'Sí' : 'No']); }); });
+  const prov: Celda[][] = [cab(['Mes', 'Proveedor', 'Nº pedido', 'Camiones', 'Fardos', 'Kg', ...(conP ? ['€/kg medio', 'Importe €'] : [])])];
+  I.forEach((x) => { const V = valoracion(D, x), P: Record<string, { id: string | null; n: number; fa: number; kg: number; eur: number }> = {};
+    x.entradas.filter((e) => !e.h).forEach((e) => { const p = e.l.proveedor || 'Sin proveedor'; P[p] ??= { id: e.l.proveedor_id ?? e.r.p ?? null, n: 0, fa: 0, kg: 0, eur: 0 }; P[p].n++; P[p].fa += e.fa; P[p].kg += e.kg; P[p].eur += V.entradas.find((y) => y.e === e)?.importe ?? 0; });
+    Object.entries(P).sort((a, c) => c[1].kg - a[1].kg).forEach(([p, o]) => prov.push([Mayus(nomMes(x.m)), p, pedidoDe(D, x.m, o.id), o.n, r0(o.fa), r0(o.kg),
+      ...(conP ? [o.kg ? Math.round((o.eur / o.kg) * 10000) / 10000 : '', Math.round(o.eur * 100) / 100] : [])])); });
   const aj: Celda[][] = [cab(['Fecha', 'Colada', 'Nave', 'Aleación', 'Fardos', 'Kg', 'Motivo', 'Nota'])];
   I.forEach((x) => D.movs.filter((r) => r.t === 'A' && !r.h && r.f >= x.d1 && r.f <= x.dn).sort((a, c) => a.f.localeCompare(c.f)).forEach((r) => { const l = D.lotes.find((z) => z.id === (r.o || r.d)), sg = r.d ? 1 : -1;
     aj.push([dmyA(r.f), l?.nombre || '', nombreNave(D, l?.nave), nombreAl(D, l?.material), sg * Math.abs(r.fa || 0), sg * r0(Math.abs(kgAp(r, x.Sf) || 0)), AJ_MOT[String(r.extra?.mot || 'sin')] || 'Sin motivo', r.n || '']); }));
@@ -139,7 +143,7 @@ export function InformeAnual({ D }: { D: DatosColadas }) {
     <section className="tarjeta-seccion" aria-label="Informe del año">
       <div className="col-hd"><h3>Informe del año</h3><span className="nota" style={{ margin: 0 }}>{MS.length}{MS.length === 1 ? ' mes' : ' meses'} · {cerr}{cerr === 1 ? ' cerrado' : ' cerrados'}</span></div>
       <label className="campo"><span>Año</span><select value={ano} onChange={(e) => setAno(e.target.value)}>{anos.map((a) => <option key={a} value={a}>{a}</option>)}</select></label>
-      <p className="nota">Para la auditoría: un Excel con el resumen de cada mes por nave y aleación, todos los camiones (proveedor, albarán, dónde se descargaron, báscula), las compras por proveedor, los ajustes con su motivo y el estado de cada cierre. Los precios e importes llegan con los precios.</p>
+      <p className="nota">Para la auditoría: un Excel con el resumen de cada mes por nave y aleación, todos los camiones (proveedor, pedido, albarán, dónde se descargaron, báscula, precio e importe), las compras por proveedor, los ajustes con su motivo y el estado de cada cierre. </p>
       {pas.length > cerr && <p className="aviso-linea">{pas.length - cerr}{pas.length - cerr === 1 ? ' mes sin cerrar' : ' meses sin cerrar'} este año. Ciérralos con el candado antes de pasárselo al auditor.</p>}
       <button type="button" className="boton" disabled={yendo} onClick={bajar}>{yendo ? 'Preparando…' : 'Descargar el año en Excel'}</button>
     </section>

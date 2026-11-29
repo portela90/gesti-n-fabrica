@@ -915,3 +915,14 @@ input.mal { border-color: #b91c1c; }
 .col-cambio.warn { border-left-color: #d97706; } .col-cambio.bad { border-left-color: #b91c1c; }
 .col-graf svg { display: block; max-width: 100%; height: auto; }
 .col-ley { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.col-val td:first-child, .col-val th, .col-precios th, .col-precios td:first-child { white-space: normal; }
+.col-precios input { width: 100%; min-width: 72px; }
+@media (max-width: 520px) { .col-val th:nth-child(2), .col-val td:nth-child(2), .col-val th:nth-child(5), .col-val td:nth-child(5) { display: none; } }
+@media (max-width: 520px) {
+  .col-precios thead { display: none; }
+  .col-precios tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+  .col-precios td { display: block; border: 0; padding: 0; }
+  .col-precios td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .col-precios td[data-t]::before { content: attr(data-t); display: block; font-size: 12px; opacity: .7; font-weight: 400; }
+  .col-precios .col-sin-movil { display: none; }
+}

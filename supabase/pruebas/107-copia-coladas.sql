@@ -21,6 +21,8 @@ insert into public.docs values
                             "dia": {"2026-11-04|Nave 1|Mañana": ["h2"]}},
                    "rdiarioN": {"Nave 1": {"f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}},
                    "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"},
+                   "precios": {"2026-10": {"prov": {"ALUMINIOS UNO": 2787.5}, "provAz": {"METALES DOS": 2900}, "azul": 2850}, "2026-11": {"prov": {"NADIE": 1}}},
+                   "pedidos": {"2026-10": {"METALES DOS": "4500123"}},
                    "aprob": {"desde": "2026-10-01", "quien": ["x"], "ajuste_kg": 500}, "fab": {"2026-10": {"Nave 1|L-2630": {"ini": 14000, "fin": 13300.5, "raro": "x"}}}, "cierres": {"2026-09": {"enviado": "2026-10-01T08:00:00Z", "a": "jefe@ejemplo.invalid"}},
                    "recuentos": [{"f": "2026-10-06", "nave": "Nave 1", "donde": "nave", "n": 2, "de": 2, "dif": 1}, {"f": "2026-10-07", "nave": "Nave 2", "donde": "externo", "n": 1, "de": 3, "dif": 0}]}'),
   ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
@@ -82,6 +84,11 @@ select pruebas.ok((select (valor->'2026-10'->((select id::text from nucleo.centr
 select pruebas.ok((select valor->'2026-09'->>'a' = 'jefe@ejemplo.invalid' from nucleo.ajustes where modulo = 'coladas' and clave = 'cierres'), 'los cierres mandados');
 select pruebas.ok((select valor = '{"desde": "2026-10-01", "ajuste_kg": 500}' from nucleo.ajustes where modulo = 'coladas' and clave = 'aprobaciones'), 'qué pide visto bueno (sin la lista de personas)');
 select pruebas.ok((select estado = 'ok' and creado_por is null and origen like '%|Jefa Vieja' from coladas.aprobaciones), 'el visto bueno de la vieja, con quién lo dio');
+select pruebas.ok((select count(*) = 3 from coladas.precios), 'los precios (el de un proveedor que no está, no)');
+select pruebas.ok((select eur_t = 2850 and proveedor_id is null from coladas.precios where origen like '%azul'), 'el general de AlSi12');
+select pruebas.ok((select p.eur_t = 2900 and a.codigo = 'L-2521-B' from coladas.precios p join coladas.aleaciones a on a.id = p.aleacion_id join nucleo.proveedores v on v.id = p.proveedor_id where v.nombre = 'Metales Dos'), 'el de AlSi12 de un proveedor');
+select pruebas.ok((select numero = '4500123' from coladas.pedidos), 'el nº de pedido');
+select pruebas.ok((select jsonb_array_length(valor) = 2 from nucleo.ajustes where modulo = 'coladas' and clave = 'proveedores'), 'los dos proveedores de aluminio');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
@@ -93,5 +100,6 @@ select pruebas.ok((select cuantos = 0 from r_resumen where orden = 8), 'y sigue 
 select pruebas.ok((select count(*) = 2 from coladas.recuentos) and (select count(*) = 3 from coladas.horneros) and (select count(*) = 3 from coladas.horneros_semana), 'ni los recuentos ni los horneros');
 select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos), 'ni los recuentos físicos');
 select pruebas.ok((select count(*) = 1 from coladas.aprobaciones), 'ni los vistos buenos');
+select pruebas.ok((select count(*) = 3 from coladas.precios) and (select count(*) = 1 from coladas.pedidos), 'ni los precios ni los pedidos');
 select pruebas.ok((select cardinality(personas) = 0 from coladas.horneros_semana where puesto = 'cuchara'), 'y lo cambiado en la nueva se queda');
 rollback;

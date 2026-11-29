@@ -1015,6 +1015,16 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   librerías). La copia trae `cfg.aprob` y el visto bueno de cada ajuste. Pruebas: BD 107 (46), 111 (16); `coladas-informes.spec.ts` (9).
   Falta: el aviso al móvil de lo que hay por aprobar, los camiones del Plan en el repaso y los precios del informe del año (trozo 5).
 
+- **Tanda 5a hecha (29/11; 0069 SIN APLICAR, falta su «sí»):** pestaña **Precios** (permiso `coladas.precio.ver`; poner, `coladas.precio.editar`,
+  de partida administrador y encargado), como la vieja: precio de cada mes por proveedor y aleación en €/kg (se guarda en €/t; lo vacío
+  toma el del mes anterior, en gris), el **general** de cada aleación («Otros»; en la vieja solo AlSi12), el **nº de pedido** de cada proveedor,
+  entradas sin precio y **precio para el cierre** (media de los camiones del mes; si no hay, de la tarifa). Tablas `coladas.precios` y
+  `coladas.pedidos` (`poner_precio`, `poner_pedido`). **Valoración en euros** en el cierre (pantalla, resumen y Excel, con €/kg e importe de
+  cada entrada) y en el informe del año (camiones y por proveedor, con el pedido). El precio y el importe al **registrar una entrada**.
+  **Ajustes → Proveedores de aluminio** (ajuste «proveedores»; en la vieja, cfg.proveedores): los que salen en Entrada, Precios y el Plan.
+  La copia trae precios (prov → AlSi9, provAz → AlSi12, azul → general AlSi12), pedidos y la lista. Pruebas: BD 107 (52), 112 (12);
+  `coladas-precios.spec.ts` (4). Falta la tanda 5b (plan del mes, camiones, calendario de camiones, días de trabajo, proyección, pedido propuesto).
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

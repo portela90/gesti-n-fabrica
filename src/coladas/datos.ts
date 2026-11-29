@@ -47,6 +47,8 @@ export interface DatosColadas {
   fab: Record<string, Record<string, { ini?: number; ent?: number; con?: number; fin?: number }>>; cierres: Record<string, { enviado?: string; omitido?: string; a?: string }>;
   /** Qué ajustes piden visto bueno: desde un día, de más de X kg. */
   aprob: { desde?: string; ajuste_kg?: number };
+  /** Precios del aluminio (€/t) por mes, proveedor (null = general) y aleación; nº de pedido por mes y proveedor; los proveedores de aluminio. */
+  precios: { mes: string; prov: string | null; mat: string; eur: number }[]; pedidos: { mes: string; prov: string; numero: string }[]; provAlu: string[];
 }
 /** Un recuento físico (cfg.recuentos de la vieja): n contadas de las que había (de) y los ajustes (dif). */
 export interface RecFis { f: string; nave: string; donde: 'nave' | 'externo'; n: number; de: number; dif: number }
@@ -83,7 +85,9 @@ async function todas<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown
 }
 
 export async function cargarColadas(emp: string): Promise<DatosColadas> {
-  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf] = await Promise.all([
+  // precios y pedidos: si todavía no están en la base de datos (o no se pueden ver), sin ellos
+  const suave = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
+  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf, pc, pd] = await Promise.all([
     col().from('aleaciones').select('*').eq('empresa_id', emp).order('orden').order('codigo'),
     nucleo().from('centros').select('id, nombre, orden').eq('empresa_id', emp).is('baja', null).order('orden').order('nombre'),
     nucleo().from('turnos').select('id, nombre, orden, inicio, fin').eq('empresa_id', emp).is('baja', null).order('orden'),
@@ -102,6 +106,8 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     todas<{ id: string; lunes: string; centro_id: string; turno_id: string; puesto: 'carga' | 'cuchara'; personas: string[] }>((a, b) => col().from('horneros_semana').select('*').eq('empresa_id', emp).range(a, b)),
     todas<{ id: string; fecha: string; centro_id: string; turno_id: string; puesto: 'carga' | 'cuchara'; personas: string[] }>((a, b) => col().from('horneros_dia').select('*').eq('empresa_id', emp).range(a, b)),
     todas<{ fecha: string; centro_id: string; externo: boolean; contadas: number; de: number; ajustes: number }>((a, b) => col().from('recuentos_fisicos').select('*').eq('empresa_id', emp).range(a, b)),
+    suave(todas<{ mes: string; proveedor_id: string | null; aleacion_id: string; eur_t: number }>((a, b) => col().from('precios').select('mes, proveedor_id, aleacion_id, eur_t').eq('empresa_id', emp).range(a, b))),
+    suave(todas<{ mes: string; proveedor_id: string; numero: string }>((a, b) => col().from('pedidos').select('mes, proveedor_id, numero').eq('empresa_id', emp).range(a, b))),
   ]);
   for (const r of [al, nv, tu, pr, mc, aj, ac, hn]) if (r.error) throw new Error(r.error.message);
   const proveedores = (pr.data ?? []) as Proveedor[];
@@ -142,6 +148,11 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     fab: (ajustes.get('fab') ?? {}) as DatosColadas['fab'],
     cierres: (ajustes.get('cierres') ?? {}) as DatosColadas['cierres'],
     aprob: (ajustes.get('aprobaciones') ?? {}) as DatosColadas['aprob'],
+    precios: pc.map((x) => ({ mes: x.mes, prov: x.proveedor_id, mat: x.aleacion_id, eur: Number(x.eur_t) })),
+    pedidos: pd.map((x) => ({ mes: x.mes, prov: x.proveedor_id, numero: x.numero })),
+    // los proveedores de aluminio: los del ajuste o, si no está, los que tienen alguna colada
+    provAlu: Array.isArray(ajustes.get('proveedores')) ? (ajustes.get('proveedores') as string[])
+      : [...new Set(co.map((c) => c.proveedor_id).filter(Boolean) as string[])],
   };
 }
 

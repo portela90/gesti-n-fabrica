@@ -1,9 +1,10 @@
 // Coladas: las cuentas del cierre de un mes, las de la vieja tal cual (06-cierre-de-mes.js: informeMes, textoCierre, filtrados,
 // csvDe; 06b: recuentoCierre, checksCierre, cuadreFab, difBascula). Stock inicial = el del cierre del día anterior al mes; entradas,
 // consumo y ajustes = los apuntes del mes; stock final = el del cierre del último día. Inicial + entradas − consumo ± ajustes = final.
-// La valoración en euros llega con los precios (trozo 5).
+// La valoración en euros, en precio.ts.
 import { dmy, dmyA, dondeEn, fmt, granallaKg, hoy, key, kgAp, kgVis, lineas, nombreAl, nombreNave, nomMes, saldos, sumarDias, type DatosColadas, type Lote, type Mov, type Saldo } from './datos';
 import { coladasConResto, finDeMes, huecos } from './dia';
+import { eur, eurKg, type valoracion } from './precio';
 
 const v0 = () => ({ fa: 0, kg: 0, faN: 0, kgN: 0, faE: 0, kgE: 0 });
 type FK = { fa: number; kg: number };
@@ -11,7 +12,7 @@ export interface FilaMes {
   nave: string; mat: string; ini: ReturnType<typeof v0>; fin: ReturnType<typeof v0>; ent: FK; con: FK; aju: FK; ajuM: Record<string, number>; conPrev: FK; entPrev: FK;
   inv?: FK; conTot: FK; cua: { kg: number; fa: number; ok: boolean };
 }
-export interface EntradaMes { r: Mov; l: Lote | { nave: string; material: string; nombre: string; donde: string; proveedor: string; albaran: string; id?: string }; kg: number; fa: number; h?: boolean }
+export interface EntradaMes { r: Mov; l: Lote | { nave: string; material: string; nombre: string; donde: string; proveedor: string; proveedor_id: string | null; albaran: string; id?: string }; kg: number; fa: number; h?: boolean }
 export interface InformeMes {
   m: string; d1: string; dn: string; d0: string; filas: FilaMes[]; entradas: EntradaMes[]; coladas: { l: Lote; s: Saldo; donde: string }[]; arranque: string | null; completo: boolean; todoOk: boolean;
   gran: { ini: number; ent: number; con: number; aj: number; fin: number; nave: Record<string, number>; ajustes: Mov[]; movs: Mov[]; cua: number; ok: boolean }; Sf: Record<string, Saldo>;
@@ -37,7 +38,7 @@ export function informeMes(D: DatosColadas, m: string): InformeMes {
     const l = lote(r.o || r.d), x = l ? R[key(l.nave, l.material)] : (r.h && r.nv && r.ml ? R[key(r.nv, r.ml)] : null); if (!x) return;
     const kg = Math.abs(kgAp(r, Sf)), fa = Math.abs(typeof r.fa === 'number' ? r.fa : 0);
     if (r.t === 'E' && !r.h) { x.ent.fa += fa; x.ent.kg += kg; entradas.push({ r, l: l!, kg, fa }); }
-    else if (r.t === 'E' && r.h) { x.entPrev.fa += fa; x.entPrev.kg += kg; entradas.push({ r, l: { nave: r.nv!, material: r.ml!, nombre: r.n || '', donde: 'nave', proveedor: r.p || '', albaran: r.a || '' }, kg, fa, h: true }); }
+    else if (r.t === 'E' && r.h) { x.entPrev.fa += fa; x.entPrev.kg += kg; entradas.push({ r, l: { nave: r.nv!, material: r.ml!, nombre: r.n || '', donde: 'nave', proveedor: D.proveedores.find((p) => p.id === r.p)?.nombre ?? '', proveedor_id: r.p ?? null, albaran: r.a || '' }, kg, fa, h: true }); }
     else if (r.t === 'C' && !r.h) { x.con.fa += fa; x.con.kg += kg; }
     else if (r.t === 'C' && r.h) { x.conPrev.fa += fa; x.conPrev.kg += kg; }
     else if (r.t === 'A' && !r.h) { const sg = r.d ? 1 : -1; x.aju.fa += sg * fa; x.aju.kg += sg * kg; const mk = String(r.extra?.mot || 'sin'); x.ajuM[mk] = (x.ajuM[mk] || 0) + sg * kg; }
@@ -77,7 +78,7 @@ export const nomLinea = (D: DatosColadas, x: { nave: string; mat: string }) => `
 const codAl = (D: DatosColadas, id: string) => D.aleaciones.find((a) => a.id === id)?.codigo ?? '';
 
 /** El resumen para pegar en un correo al responsable de compras. */
-export function textoCierre(D: DatosColadas, I: InformeMes) {
+export function textoCierre(D: DatosColadas, I: InformeMes, V?: ReturnType<typeof valoracion>) {
   const L: string[] = [], sg = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v))}`;
   L.push(`CIERRE DE COLADA · ${Mayus(nomMes(I.m)).toUpperCase()}`); L.push(periodo(I));
   L.push(''); L.push('ALUMINIO');
@@ -91,6 +92,13 @@ export function textoCierre(D: DatosColadas, I: InformeMes) {
     if (x.conPrev.kg > 0 && !I.completo) L.push(`  Consumo total del mes (con el anterior al arranque): ${fmt(x.conTot.fa)} f · ${fmt(x.conTot.kg)} kg`);
     if (!x.cua.ok) L.push(`  ¡No cuadra! Diferencia ${sg(x.cua.fa)} f · ${sg(x.cua.kg)} kg`);
   });
+  if (V) {
+    L.push(''); L.push('VALORACIÓN (al precio del mes)');
+    D.aleaciones.forEach((a) => { const fs = V.filas.filter((f) => f.x.mat === a.id); if (!fs.length) return; const pv = V.precio[a.id]?.v ?? 0;
+      L.push(`${a.nombre}${pv ? ` a ${eurKg(pv)} €/kg` : ' (sin precio)'}`);
+      fs.forEach((f) => L.push(`  ${nombreNave(D, f.x.nave)}: consumo ${eur(f.con)} · stock final ${eur(f.fin)}`));
+      if (fs.length > 1) L.push(`  Total ${a.nombre}: consumo ${eur(fs.reduce((t, f) => t + f.con, 0))} · stock final ${eur(fs.reduce((t, f) => t + f.fin, 0))}`); });
+  }
   const g = I.gran; L.push(''); L.push('GRANALLA DE COBRE');
   L.push(`  ${I.arranque ? 'Inicial (arranque)' : 'Inicial'}: ${f2(g.ini)} kg`);
   L.push(`  Entradas: ${f2(g.ent)} kg`);

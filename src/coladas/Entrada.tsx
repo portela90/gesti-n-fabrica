@@ -2,13 +2,14 @@
 // ponerBascula, granCard «E»): registrar un camión (una colada nueva y su entrada), con o sin albarán (con kilos estimados por los kg por
 // fardo medios), con o sin peso de báscula, con foto del albarán; completar las que entraron sin albarán y poner el peso de báscula
 // después; y la granalla de cobre que llega.
-// Lo que llega más adelante: el precio de cada entrada y los camiones previstos del Plan (trozo 5), el aviso de la nave en la que
+// Lo que llega más adelante: los camiones previstos del Plan (trozo 5b), el aviso de la nave en la que
 // descarga cada proveedor (trozo 6) y leer el albarán de la foto con la IA gratis (como en el Almacén).
 import { useEffect, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
-import { aFila, candado, col, dmy, fmt, granallaKg, hoy, nombreAl, nombreNave, numES, type DatosColadas, type Lote, type Mov } from './datos';
+import { aFila, candado, col, dmy, fmt, granallaKg, hoy, mesDe, nombreAl, nombreNave, nomMes, numES, type DatosColadas, type Lote, type Mov } from './datos';
 import { mediaCamion } from './dia';
+import { eur, eurKg, precioDe, provsAlu } from './precio';
 import { subirFoto, urlFoto } from './fotos';
 import { AjustarGranalla } from './Stock';
 
@@ -38,7 +39,15 @@ export function Entrada({ D, recargar }: { D: DatosColadas; recargar: () => void
   const [completar, setCompletar] = useState<{ r: Mov; l: Lote } | null>(null);
   const [bascula, setBascula] = useState<{ r: Mov; l: Lote } | null>(null);
   const pon = (x: Partial<Borr>) => setD({ ...d, ...x });
-  const provs = D.proveedores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const provs = provsAlu(D).length ? provsAlu(D) : D.proveedores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  // el precio que se aplicará a esta entrada: el del proveedor en el mes del albarán
+  const txtPrecio = () => {
+    if (!D.precios.length) return '';
+    if (!d.prov || !d.mat) return 'Elige proveedor y aleación para ver el precio.';
+    const pr = precioDe(D, mesDe(d.fecha), d.prov, d.mat), k = numES(d.kg), al = D.aleaciones.find((a) => a.id === d.mat)?.nombre ?? '';
+    if (!pr.v) return `Sin precio para ${provNom} ${al} en ${nomMes(mesDe(d.fecha))}. Mételo en la pestaña Precios.`;
+    return `Precio ${provNom} ${al}: ${eurKg(pr.v)} €/kg${pr.m !== mesDe(d.fecha) ? ` (de ${nomMes(pr.m!)})` : ''}${k > 0 ? ` · importe ${eur((k / 1000) * pr.v)}` : ''}`;
+  };
   const provNom = provs.find((p) => p.id === d.prov)?.nombre ?? null;
   // sin albarán: si no se saben los kilos se calculan con los kg por fardo medios de esa aleación (y proveedor)
   const kgFa = () => { if (!d.mat) return null; const mc = mediaCamion(D, d.mat, provNom); return mc && mc.fa > 0 && mc.kg > 0 ? mc.kg / mc.fa : null; };
@@ -113,6 +122,7 @@ export function Entrada({ D, recargar }: { D: DatosColadas; recargar: () => void
           <label className="campo"><span>Foto del albarán</span><input type="file" accept="image/*" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} /></label>
           <p className="nota">{foto ? `Elegida: ${foto.name} (${Math.round(foto.size / 1024)} KB). Se sube al guardar.` : 'Opcional. En el móvil puedes hacerla con la cámara en el momento.'}</p>
           {nk > 0 && nf > 0 && <p className="col-calc"><b className="num">{(Math.round((nk / nf) * 100) / 100).toLocaleString('es-ES')}</b> kg por fardo</p>}
+          {txtPrecio() && <p className="nota">{txtPrecio()}</p>}
           {d.sinAlb && <p className="nota">{est ? `Sin kilos: se apuntan ${fmt(est)} kg estimados (${(Math.round((kf ?? 0) * 10) / 10).toLocaleString('es-ES')} kg/fardo de media). Los cambias por los reales al completar con el albarán.` : 'Si no sabes los kilos déjalos en blanco: se calculan con los fardos.'}</p>}
           {apunta && <button type="submit" className="boton" disabled={!valida || !!yendo}>{yendo || 'Registrar entrada'}</button>}
         </form>

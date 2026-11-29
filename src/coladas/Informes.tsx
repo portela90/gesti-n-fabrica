@@ -15,6 +15,7 @@ import { Panel, type Tile } from './Consumo';
 import { EditarApunte, FichaColada } from './Ficha';
 import { RecuentoFisico } from './Lotes';
 import { FotoAlbaran } from './Entrada';
+import { eur, eurKg, pedidoDe, valoracion } from './precio';
 import { aprobLista, Graficos, InformeAnual, PorAprobar, Registro, RegistroMes, Repaso } from './Informes2';
 import {
   AJ_MOT, checksCierre, csvDe, cuadreFab, f2, filtrados, filtroVacio, informeMes, labIni, Mayus, mesesConAlgo, mesesConApuntes, mesPrevDe, nomLinea, periodo,
@@ -102,7 +103,7 @@ function Cierre({ D, I, ms, setMes, recargar }: { D: DatosColadas; I: InformeMes
   const env = D.cierres[I.m];
   const tE = I.filas.reduce((a, x) => a + x.ent.kg, 0), tC = I.filas.reduce((a, x) => a + x.con.kg, 0), tF = I.filas.reduce((a, x) => a + x.fin.kg, 0);
   const prevKg = I.filas.reduce((a, x) => a + x.conPrev.kg, 0);
-  async function copiar() { try { await navigator.clipboard.writeText(textoCierre(D, I)); aviso('Resumen copiado'); } catch { aviso('No se pudo copiar'); } }
+  async function copiar() { try { await navigator.clipboard.writeText(textoCierre(D, I, D.precios.length ? valoracion(D, I) : undefined)); aviso('Resumen copiado'); } catch { aviso('No se pudo copiar'); } }
   async function excel() { try { await bajarArchivo(await excelCierre(D, I), `cierre-colada-${I.m}.xlsx`); aviso('Informe descargado'); } catch { aviso('No se pudo generar el archivo'); } }
   async function csv() { await bajarArchivo(new Blob([csvDe(D, filtrados(D, { ...filtroVacio(), desde: I.d1, hasta: I.dn }))], { type: 'text/csv' }), `colada-${I.m}.csv`); aviso('Movimientos descargados'); }
   async function enviar() {
@@ -126,7 +127,7 @@ function Cierre({ D, I, ms, setMes, recargar }: { D: DatosColadas; I: InformeMes
         <TablaSimple D={D} cab={[`Inventario ${dmy(I.arranque)}`, '− Entradas', '+ Consumo', `= Stock ${dmy(I.d1)}`]} I={I} vals={(x) => [x.inv!, x.entPrev, x.conPrev, x.ini]} /></div>
         : prevKg > 0 ? <div><p className="nota">Consumo del mes completo: lo apuntado antes del arranque ya estaba descontado en el inventario, por eso va aparte y no entra en el cuadre.</p>
           <TablaSimple D={D} cab={['Antes del arranque', 'Con la app', 'Total del mes']} I={I} vals={(x) => [x.conPrev, x.con, x.conTot]} /></div> : null}
-      <p className="nota">La valoración en euros llega con los precios.</p>
+      {D.precios.length > 0 && <Valoracion D={D} I={I} />}
       <Granalla D={D} I={I} />
       <div className="botones-eleccion">
         <button type="button" className="boton" onClick={excel}>Informe de cierre (Excel)</button>
@@ -140,7 +141,7 @@ function Cierre({ D, I, ms, setMes, recargar }: { D: DatosColadas; I: InformeMes
 /** Mandar el cierre: el Excel con el menú de compartir (correo, WhatsApp…) y el resumen copiado; si no se puede, se descarga. */
 async function mandarCierre(D: DatosColadas, I: InformeMes) {
   try {
-    const b = await excelCierre(D, I), f = new File([b], `cierre-colada-${I.m}.xlsx`, { type: b.type }), texto = textoCierre(D, I);
+    const b = await excelCierre(D, I), f = new File([b], `cierre-colada-${I.m}.xlsx`, { type: b.type }), texto = textoCierre(D, I, D.precios.length ? valoracion(D, I) : undefined);
     try { await navigator.clipboard.writeText(texto); } catch { /* sin portapapeles */ }
     if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: `Cierre de colada · ${Mayus(nomMes(I.m))}`, text: texto }); }
     else { await bajarArchivo(f, f.name); aviso('Excel descargado y resumen copiado: adjúntalo en el correo'); }
@@ -167,6 +168,23 @@ function TablaSimple({ D, I, cab: c, vals }: { D: DatosColadas; I: InformeMes; c
       <thead><tr><th>Nave y aleación</th>{c.map((t) => <th key={t} className="num">{t}</th>)}</tr></thead>
       <tbody>{I.filas.map((x) => <tr key={key(x.nave, x.mat)}>{celdaLinea(D, x)}{vals(x).map((v, i) => <td key={i} className="num"><div style={{ fontWeight: 600 }}>{fmt(v.fa)} f</div><div className="nota" style={{ margin: 0 }}>{fmt(v.kg)} kg</div></td>)}</tr>)}</tbody>
     </table></div>
+  );
+}
+function Valoracion({ D, I }: { D: DatosColadas; I: InformeMes }) {
+  const V = valoracion(D, I), als = D.aleaciones.filter((a) => I.filas.some((x) => x.mat === a.id)), sinPr = als.filter((a) => !V.precio[a.id]?.v);
+  const td = (v: number) => <td className="num">{eur(v)}</td>;
+  return (
+    <div>
+      <h4 className="col-h4">Valoración</h4>
+      <p className="nota">Al precio del mes: {als.map((a) => `${a.nombre} ${V.precio[a.id]?.v ? `${eurKg(V.precio[a.id].v)} €/kg` : 'sin precio'}`).join(' · ')}. Se cambia en la pestaña Precios.</p>
+      {sinPr.length > 0 && <p className="aviso-linea">Falta el precio de {sinPr.map((a) => a.nombre).join(' y ')} para {nomMes(I.m)}: mételo en Precios.</p>}
+      <div className="tabla-scroll"><table className="tabla-inventario col-val">
+        <thead><tr><th>Nave y aleación</th><th className="num">{labIni(I)}</th><th className="num">Entradas</th><th className="num">Consumo</th><th className="num">Ajustes</th><th className="num">Final</th></tr></thead>
+        <tbody>{als.flatMap((a) => { const fs = V.filas.filter((f) => f.x.mat === a.id), sm = (k: 'ini' | 'ent' | 'con' | 'aju' | 'fin') => fs.reduce((t, f) => t + f[k], 0);
+          return [...fs.map((f) => <tr key={key(f.x.nave, a.id)}>{celdaLinea(D, f.x)}{td(f.ini)}{td(f.ent)}{td(f.con)}{td(f.aju)}{td(f.fin)}</tr>),
+            ...(fs.length > 1 ? [<tr key={`t${a.id}`} style={{ fontWeight: 600 }}><td>Total {a.nombre}</td>{td(sm('ini'))}{td(sm('ent'))}{td(sm('con'))}{td(sm('aju'))}{td(sm('fin'))}</tr>] : [])]; })}</tbody>
+      </table></div>
+    </div>
   );
 }
 function Granalla({ D, I }: { D: DatosColadas; I: InformeMes }) {
@@ -340,10 +358,22 @@ export async function excelCierre(D: DatosColadas, I: InformeMes) {
     ['± Ajustes por recuento', '', Math.round(G.aj * 10) / 10], [neg('Stock final'), '', Math.round(G.fin * 10) / 10], ['Cuadre', '', G.ok ? '✓ Cuadra' : `No cuadra: ${f2(G.cua)} kg`]);
   const colad: Celda[][] = [[neg(`Inventario de coladas a ${dmyA(I.dn)}`)], [], cab(['Colada', 'Nave', 'Aleación', 'Ubicación', 'Proveedor', 'Albarán', 'Fecha entrada', 'Fardos', 'Kg'])];
   I.coladas.forEach(({ l, s, donde }) => colad.push([l.nombre, nombreNave(D, l.nave), nombreAl(D, l.material), donde === 'externo' ? 'Externo' : 'Nave', l.proveedor || '', l.albaran || '', dmyA(l.entrada), r0(s.fa), r0(s.kg)]));
-  const ents: Celda[][] = [[neg(`Entradas de ${tit}`)], [], cab(['Fecha', 'Colada', 'Nave', 'Aleación', 'Descargado en', 'Proveedor', 'Albarán', 'Fardos', 'Kg'])];
+  const V = D.precios.length ? valoracion(D, I) : null;
+  if (V) {
+    res.push([], [neg('VALORACIÓN (todo al precio del mes)')], ['', D.aleaciones.filter((a) => I.filas.some((x) => x.mat === a.id)).map((a) => `${a.nombre}: ${V.precio[a.id]?.v ? `${eurKg(V.precio[a.id].v)} €/kg` : 'SIN PRECIO'}${V.precio[a.id]?.fuente === 'entradas' ? ' (media de las entradas del mes)' : V.precio[a.id]?.fuente === 'tarifa' ? ' (media de la tarifa)' : ''}`).join('   ·   ')],
+      cab(['Nave', 'Aleación', `${labIni(I)} (€)`, 'Entradas (€)', 'Consumo (€)', 'Ajustes (€)', 'Final en nave (€)', 'Final en externo (€)', 'Stock final (€)']));
+    const e2 = (v: number) => Math.round(v * 100) / 100;
+    D.aleaciones.forEach((a) => { const fs = V.filas.filter((f) => f.x.mat === a.id); if (!fs.length) return;
+      fs.forEach((f) => res.push([nombreNave(D, f.x.nave), nombreAl(D, a.id), e2(f.ini), e2(f.ent), e2(f.con), e2(f.aju), e2(f.finN), e2(f.finE), e2(f.fin)]));
+      const sm = (k: 'ini' | 'ent' | 'con' | 'aju' | 'finN' | 'finE' | 'fin') => e2(fs.reduce((t, f) => t + f[k], 0));
+      res.push([neg(`Total ${a.nombre}`), fs.map((f) => nombreNave(D, f.x.nave)).join(' + '), sm('ini'), sm('ent'), sm('con'), sm('aju'), sm('finN'), sm('finE'), sm('fin')]); });
+  }
+  const ents: Celda[][] = [[neg(`Entradas de ${tit}`)], [], cab(['Fecha', 'Colada', 'Nave', 'Aleación', 'Descargado en', 'Proveedor', 'Albarán', 'Fardos', 'Kg', ...(V ? ['€/kg', 'Importe'] : [])])];
   const E = I.entradas.slice().sort((a, b) => a.r.f.localeCompare(b.r.f));
   if (!E.length) ents.push(['Sin entradas este mes']);
-  E.forEach(({ r, l, kg, fa, h }) => ents.push([dmyA(r.f), l.nombre, nombreNave(D, l.nave), nombreAl(D, l.material), h ? 'Nave (antes de la app)' : l.donde === 'externo' ? 'Externo' : 'Nave', l.proveedor || '', l.albaran || r.a || '', r0(fa), r0(kg)]));
+  E.forEach((x) => { const { r, l, kg, fa, h } = x, pr = V?.entradas.find((y) => y.e === x);
+    ents.push([dmyA(r.f), l.nombre, nombreNave(D, l.nave), nombreAl(D, l.material), h ? 'Nave (antes de la app)' : l.donde === 'externo' ? 'Externo' : 'Nave', l.proveedor || '', l.albaran || r.a || '', r0(fa), r0(kg),
+      ...(V ? [pr?.precio ? Math.round(pr.precio * 10) / 10000 : 'sin precio', pr?.precio ? Math.round(pr.importe * 100) / 100 : ''] : [])]); });
   const movs: Celda[][] = [cab(['Fecha', 'Tipo', 'Nave', 'Aleación', 'Relevo', 'Colada', 'Fardos', 'Kg', 'Nota'])];
   filtrados(D, { ...filtroVacio(), desde: I.d1, hasta: I.dn }).slice().reverse().forEach(({ r, i, kg, fa }) =>
     movs.push([dmyA(r.f), tipoTxt(r), nombreNave(D, i.nave), nombreAl(D, i.mat), nombreTurno(D, r.u), i.colada, fa, Math.round(kg * 100) / 100, `${r.h ? '[anterior al inventario] ' : ''}${r.n || ''}`]));
@@ -458,11 +488,11 @@ function FichaMes({ D, m, recargar, alCierre }: { D: DatosColadas; m: string; re
         {T(['Nave y aleación', 'Fardos inicio', '+ Entradas', '− Consumo', '± Ajustes', '= Final'], I.filas.map((x) => [nomLinea(D, x), fmt(x.ini.fa), fmt(x.ent.fa), fmt(x.conTot.fa), `${x.aju.fa > 0 ? '+' : ''}${fmt(x.aju.fa)}`, fmt(x.fin.fa)]), [1, 2, 3, 4, 5])}
       </>)}
       {sec('Camiones que entraron', `${E.length}${E.length === 1 ? ' camión' : ' camiones'} · ${fmt(E.reduce((a, x) => a + x.kg, 0))} kg`, E.length ? <>
-        {T(['Día', 'Proveedor', 'Colada', 'Albarán', 'Nave', 'Descarga', 'Fardos', 'Kg albarán', 'Kg báscula', 'Foto'], E.map((x) => { const kb = typeof x.r.kb === 'number' ? x.r.kb : null, l = x.l as { id: string; nave: string; nombre: string } & typeof x.l;
-          return [dmyA(x.r.f), x.l.proveedor || '—', x.l.nombre || '—', x.r.a || x.l.albaran || (x.r.sa ? 'sin albarán' : '—'), nombreNave(D, x.l.nave), !x.h && dondeEn(D, l as unknown as Lote, x.r.f) === 'externo' ? 'Almacén externo' : 'En la nave',
+        {T(['Día', 'Proveedor', 'Pedido', 'Colada', 'Albarán', 'Nave', 'Descarga', 'Fardos', 'Kg albarán', 'Kg báscula', 'Foto'], E.map((x) => { const kb = typeof x.r.kb === 'number' ? x.r.kb : null, l = x.l as { id: string; nave: string; nombre: string } & typeof x.l;
+          return [dmyA(x.r.f), x.l.proveedor || '—', pedidoDe(D, mesDe(x.r.f), x.l.proveedor_id ?? x.r.p) || '—', x.l.nombre || '—', x.r.a || x.l.albaran || (x.r.sa ? 'sin albarán' : '—'), nombreNave(D, x.l.nave), !x.h && dondeEn(D, l as unknown as Lote, x.r.f) === 'externo' ? 'Almacén externo' : 'En la nave',
             fmt(x.fa), `${fmt(x.kg)}${x.r.extra?.ke || x.r.sa ? ' (estimado)' : ''}`, kb == null ? '—' : `${fmt(kb)}${Math.abs(kb - x.kg) > Math.max(50, x.kg * 0.005) ? ` (${kb > x.kg ? '+' : '−'}${fmt(Math.abs(kb - x.kg))})` : ''}`,
-            x.r.ft ? <FotoAlbaran ft={x.r.ft} nombre={x.l.nombre} /> : '—']; }), [6, 7, 8], ['Total', '', '', '', '', '', fmt(E.reduce((a, x) => a + x.fa, 0)), fmt(E.reduce((a, x) => a + x.kg, 0)), '', ''])}
-        {T(['Proveedor', 'Camiones', 'Fardos', 'Kg'], Object.entries(porProv).sort((a, b) => b[1].kg - a[1].kg).map(([p, o]) => [p, fmt(o.n), fmt(o.fa), fmt(o.kg)]), [1, 2, 3])}
+            x.r.ft ? <FotoAlbaran ft={x.r.ft} nombre={x.l.nombre} /> : '—']; }), [7, 8, 9], ['Total', '', '', '', '', '', '', fmt(E.reduce((a, x) => a + x.fa, 0)), fmt(E.reduce((a, x) => a + x.kg, 0)), '', ''])}
+        {T(['Proveedor', 'Nº pedido', 'Camiones', 'Fardos', 'Kg'], Object.entries(porProv).sort((a, b) => b[1].kg - a[1].kg).map(([p, o]) => [p, pedidoDe(D, m, D.proveedores.find((x) => x.nombre === p)?.id) || '—', fmt(o.n), fmt(o.fa), fmt(o.kg)]), [2, 3, 4])}
       </> : <p className="vacio">Este mes no entró ningún camión.</p>)}
       {sec('Consumo por día y relevo', `${fmt(CM.reduce((a, r) => a + Math.abs(kgAp(r, Sf) || 0), 0))} kg · ${fmt(CM.reduce((a, r) => a + Math.abs(r.fa || 0), 0))} fardos`, <>
         {nH > 0 && <p className="aviso-linea">{nH}{nH === 1 ? ' relevo sin consumo apuntado' : ' relevos sin consumo apuntado'} este mes.</p>}

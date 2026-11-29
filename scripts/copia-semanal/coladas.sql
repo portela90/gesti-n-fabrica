@@ -273,6 +273,35 @@ begin
   on conflict (origen) do nothing;
   insert into r_resumen select 17, 'Vistos buenos de ajustes', count(*), null from coladas.aprobaciones where empresa_id = v_emp;
 
+  -- ---------- precios y pedidos (trozo 5): cfg.precios[mes] = {prov: {PROV: €/t AlSi9}, provAz: {PROV: €/t AlSi12}, azul: €/t AlSi12 general};
+  -- cfg.pedidos[mes][PROV] = nº; los proveedores de aluminio (cfg.proveedores) ----------
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'proveedores', coalesce(jsonb_agg(distinct pr.id), '[]')
+    from jsonb_array_elements_text(coalesce(cfg->'proveedores', '[]')) x join r_prov pr on pr.vieja = lower(trim(x))
+  on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  delete from coladas.precios where empresa_id = v_emp and origen like 'precio-viejo:%';
+  insert into coladas.precios (empresa_id, mes, proveedor_id, aleacion_id, eur_t, origen, creado_por)
+  select v_emp, mm.k, pr.id, al.id, (pv.v #>> '{}')::numeric, 'precio-viejo:' || mm.k || ':' || q.campo || ':' || pv.k, null
+    from jsonb_each(coalesce(cfg->'precios', '{}')) mm(k, v)
+    cross join lateral (values ('prov', 'L-2630'), ('provAz', 'L-2521-B')) q(campo, ale)
+    cross join lateral jsonb_each(coalesce(mm.v->q.campo, '{}')) pv(k, v)
+    join r_prov pr on pr.vieja = lower(trim(pv.k)) join r_al al on al.vieja = q.ale
+   where mm.k ~ '^\d{4}-\d\d$' and jsonb_typeof(pv.v) = 'number' and (pv.v #>> '{}')::numeric > 0
+  on conflict do nothing;
+  insert into coladas.precios (empresa_id, mes, proveedor_id, aleacion_id, eur_t, origen, creado_por)
+  select v_emp, mm.k, null, al.id, (mm.v->>'azul')::numeric, 'precio-viejo:' || mm.k || ':azul', null
+    from jsonb_each(coalesce(cfg->'precios', '{}')) mm(k, v) join r_al al on al.vieja = 'L-2521-B'
+   where mm.k ~ '^\d{4}-\d\d$' and jsonb_typeof(mm.v->'azul') = 'number' and (mm.v->>'azul')::numeric > 0
+  on conflict do nothing;
+  insert into r_resumen select 18, 'Precios del aluminio', count(*), null from coladas.precios where empresa_id = v_emp;
+  delete from coladas.pedidos where empresa_id = v_emp and origen like 'pedido-viejo:%';
+  insert into coladas.pedidos (empresa_id, mes, proveedor_id, numero, origen, creado_por)
+  select v_emp, mm.k, pr.id, left(trim(pd.v #>> '{}'), 60), 'pedido-viejo:' || mm.k || ':' || pd.k, null
+    from jsonb_each(coalesce(cfg->'pedidos', '{}')) mm(k, v) cross join lateral jsonb_each(mm.v) pd(k, v) join r_prov pr on pr.vieja = lower(trim(pd.k))
+   where mm.k ~ '^\d{4}-\d\d$' and jsonb_typeof(mm.v) = 'object' and coalesce(trim(pd.v #>> '{}'), '') <> ''
+  on conflict do nothing;
+  insert into r_resumen select 19, 'Nº de pedido', count(*), null from coladas.pedidos where empresa_id = v_emp;
+
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen
   select 8, 'Coladas con fardos distintos vieja / nueva', count(*), string_agg(nombre, ', ')
