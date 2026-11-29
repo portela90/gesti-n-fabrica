@@ -629,6 +629,37 @@ begin
     from public.docs d, jsonb_array_elements(d.data->'items') i
    where d.col = 'alm_cont' and coalesce(i->>'dep', '') <> '' and i->>'tipo' in ('recarga', 'nivel')
   on conflict (origen) where origen is not null do nothing;
+  -- =====================================================================================
+  -- RONDA DE CONSUMOS (trozo 3c, 29/11): los pasos de la vieja (escritos en su código) como ajuste «ronda» y sus marcas
+  -- =====================================================================================
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'almacen', 'ronda', jsonb_build_object('pasos', jsonb_agg(p.paso order by coalesce(o.orden, 100 + p.num)))
+    from (select num, paso from (values
+      (1, jsonb_build_object('id', 'c1', 'tipo', 'contadores', 'titulo', 'Contadores de la Nave 1', 'sub', 'Engrase, Térmico, Prensa e ISO 46',
+          'contadores', (select jsonb_agg(id order by orden) from almacen.contadores where empresa_id = v_emp and codigo in ('n1-e220', 'n1-ter', 'n1-pre', 'n1-i46')))),
+      (2, jsonb_build_object('id', 'p1', 'tipo', 'pistones', 'titulo', 'Pistones de la Nave 1', 'sub', '¿Se ha cambiado alguno desde la última vez?', 'centro', v_n1)),
+      (3, jsonb_build_object('id', 'a1', 'tipo', 'hecho', 'titulo', 'Aluminio de la Nave 1', 'sub', 'Consumo y recuento (en Coladas)')),
+      (4, jsonb_build_object('id', 'g1', 'tipo', 'contadores', 'titulo', 'Glicol de la Nave 1', 'sub', 'Contador general de glicol',
+          'contadores', (select jsonb_agg(id) from almacen.contadores where empresa_id = v_emp and codigo = 'n1-gli'))),
+      (5, jsonb_build_object('id', 'c2', 'tipo', 'contadores', 'titulo', 'Contadores de la Nave 2', 'sub', 'Engrase, Térmico, Prensa e ISO 46',
+          'contadores', (select jsonb_agg(id order by orden) from almacen.contadores where empresa_id = v_emp and codigo in ('n2-e220', 'n2-ter', 'n2-pre', 'n2-i46')))),
+      (6, jsonb_strip_nulls(jsonb_build_object('id', 'gr', 'tipo', 'consumo', 'titulo', 'Sacos de granalla', 'sub', 'Granalla de acero, sacos de 25 kg',
+          'articulo', (select a.id from nucleo.articulos a where a.empresa_id = v_emp and a.baja is null and a.nombre ~* 'granalla' and a.nombre !~* 'cobre' order by a.nombre limit 1),
+          'almacen', (select l.id from nucleo.almacenes l where l.empresa_id = v_emp and l.centro_id = v_n2 and l.tipo = 'produccion' and l.baja is null order by l.orden limit 1),
+          'cantidad', 25, 'unidad', 'saco'))),
+      (7, jsonb_build_object('id', 'g2', 'tipo', 'contadores', 'titulo', 'Glicol de la Nave 2', 'sub', 'Contador general de glicol',
+          'contadores', (select jsonb_agg(id) from almacen.contadores where empresa_id = v_emp and codigo = 'n2-gli'))),
+      (8, jsonb_build_object('id', 'p2', 'tipo', 'pistones', 'titulo', 'Pistones del almacén de la Nave 2', 'sub', '¿Se ha gastado alguno desde la última vez?', 'centro', v_n2)),
+      (9, jsonb_build_object('id', 'a2', 'tipo', 'hecho', 'titulo', 'Aluminio de la Nave 2', 'sub', 'Consumo y recuento (en Coladas)')),
+      (10, jsonb_build_object('id', 'ag', 'tipo', 'contadores', 'titulo', 'Contador del agua', 'sub', 'Al terminar la ronda',
+          'contadores', (select jsonb_agg(id) from almacen.contadores where empresa_id = v_emp and codigo = 'agua')))) x(num, paso)) p
+    left join (select value #>> '{}' id, ordinality orden from jsonb_array_elements(coalesce(c->'rondaOrden', '[]')) with ordinality) o on o.id = p.paso->>'id'
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into almacen.ronda_marcas (empresa_id, fecha, paso, nada, origen, creado)
+  select v_emp, (i->>'f')::date, i->>'paso', coalesce((i->>'nada')::boolean, false), 'colada-mapri:ronda:' || (i->>'id'), coalesce(to_timestamp((i->>'ts')::numeric / 1000), now())
+    from public.docs d, jsonb_array_elements(d.data->'items') i
+   where d.col = 'alm_ronda' and jsonb_typeof(d.data->'items') = 'array' and coalesce(i->>'paso', '') <> ''
+  on conflict (origen) where origen is not null do nothing;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

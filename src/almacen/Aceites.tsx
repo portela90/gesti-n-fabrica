@@ -25,7 +25,7 @@ function aJpeg(f: File): Promise<string> {
 }
 type Leido = { valor?: number | null; error?: string; fuera?: boolean; seguro?: boolean; dudosas?: number };
 /** Botón 📷: lee el contador con una foto (función «almacen-contador»); el número se pone en la casilla para comprobarlo. */
-function FotoContador({ k, prev, alLeer }: { k: Contador; prev: number | null; alLeer: (v: number) => void }) {
+export function FotoContador({ k, prev, alLeer }: { k: Contador; prev: number | null; alLeer: (v: number) => void }) {
   const [leyendo, setLeyendo] = useState(false);
   async function foto(f: File | undefined) {
     if (!f) return;

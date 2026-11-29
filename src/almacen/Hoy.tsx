@@ -10,6 +10,7 @@ import { usePistones } from './Pistones';
 import { useEjes } from './Ejes';
 import { avisosEjes } from './ejes';
 import { avisosAceites, useAceites } from './Aceites';
+import { TarjetaRonda } from './Ronda';
 import { cargarContenedores, confContenedores, paraTaller, puestosRetirar, sinRepuesto, type DatosCont } from './contenedores';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
@@ -101,6 +102,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
 
   return (
     <>
+      {apunta && <TarjetaRonda c={c} ir={ir} />}
       <section aria-label="Lo urgente">
         <h2 className="titulo-ir">Lo urgente <small className="suave">· {new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</small></h2>
         {!visibles.length ? <div className="vacio"><p>Todo en orden. No hay nada urgente.</p></div> : (

@@ -800,6 +800,16 @@ Decidido por Cristian (22/11):
   en 30 días y cada lectura con «marca menos / mucho más», tocar para corregir). El aviso de «falta la lectura de hoy», solo entre semana
   (como la vieja). Migración **0048** (`contadores.pista`, `almacen.contador_para_foto`). Pruebas: BD 93 (13), 84 (61); `aceites.spec.ts` (8).
 
+- **Trozo 3c RONDA DE CONSUMOS hecho (29/11); 0049 y copia SIN APLICAR (esperan el «sí»):** apartado **Almacén → Ronda** (quien apunta):
+  «N de M · siguiente: …» con barra, cada paso plegado (se abre solo el siguiente): **contadores** (cada uno se guarda solo al salir de la
+  casilla, con 📷 si tiene pista; si la lectura es rara avisa y «Está bien, guardar»), **pistones de una nave** (cambios desde la última vez
+  que miraste, «＋ Apuntar cambio de pistón», «✓ Revisado, no falta ninguno»), **consumo de un artículo** (granalla: «＋ Apuntar sacos»
+  abre la salida con el artículo, el almacén y un saco; «Ninguno») y **hecho** (con un enlace opcional; el aluminio, mientras Coladas no
+  esté en la app nueva). Hecho = por los datos de hoy o por la marca. Tarjeta en **Hoy** y barra «‹ Volver a la ronda» en las demás
+  pantallas del Almacén mientras está empezada. **Ajustes → Ronda de consumos**: subir/bajar, cambiar (título, qué se hace, contadores,
+  nave, artículo, almacén, cantidad de uno, enlace), añadir y quitar pasos. Migración **0049** (`almacen.ronda_marcas`, ajuste `ronda`);
+  copia (los 10 pasos de la vieja en su orden y sus marcas). Pruebas: BD 94 (5), 84 (63); `ronda.spec.ts` (5).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

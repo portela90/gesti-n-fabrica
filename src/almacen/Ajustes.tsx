@@ -10,6 +10,7 @@ import { confRecambios, type Seccion } from './recambios';
 import { confContenedores, type Largo } from './contenedores';
 import { useAceites } from './Aceites';
 import { confAceites, type Contador } from './aceites';
+import { pasosDe, TIPOS, type Paso, type TipoPaso } from './ronda';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -23,6 +24,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <AjustesRecambios c={c} recargar={recargar} />
       <AjustesContenedores c={c} recargar={recargar} />
       <AjustesAceites c={c} recargar={recargar} />
+      <AjustesRonda c={c} recargar={recargar} />
     </>
   );
 }
@@ -414,6 +416,62 @@ function AjustesAceites({ c, recargar }: { c: Catalogo; recargar: () => void }) 
         <label className="campo"><span>Grupo del depósito (glicol)</span><input value={deposito} placeholder="p. ej. gli" onChange={(e) => setDeposito(e.target.value)} /></label>
       </div>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de aceites</button>
+    </section>
+  );
+}
+
+function AjustesRonda({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const { D } = useAceites(c);
+  const [pasos, setPasos] = useState<Paso[]>(pasosDe(c));
+  const [edita, setEdita] = useState<number | null>(null);
+  const mover = (i: number, d: number) => setPasos((L) => { const n = [...L]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; });
+  const cambia = (i: number, v: Partial<Paso>) => setPasos((L) => L.map((x, k) => (k === i ? { ...x, ...v } : x)));
+  async function guardar() {
+    if (pasos.some((x) => !x.titulo.trim())) return aviso('Cada paso necesita un título.');
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'ronda', p_valor: { ...((c.ajustesCrudos.get('ronda') ?? {}) as object), pasos } });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ronda guardada'); setEdita(null); recargar();
+  }
+  const K = (D?.contadores ?? []).filter((k) => !k.baja);
+  const nombreK = (k: Contador) => `${k.nombre}${k.centro_id ? ` · ${c.centros.find((x) => x.id === k.centro_id)?.nombre ?? ''}` : ''}`;
+  return (
+    <section className="tarjeta-seccion" aria-label="Ronda de consumos">
+      <h2 className="titulo-ir">Ronda de consumos</h2>
+      <p className="nota">Los pasos de la vuelta de cada mañana, en el orden en que se anda.</p>
+      <div className="lista-recuento">{pasos.map((x, i) => (
+        <div key={x.id} className="recuento-eje">
+          <div className="recuento-cab"><span><b>{i + 1}. {x.titulo}</b> <small>· {TIPOS[x.tipo]}</small></span>
+            <span className="botones-eleccion">
+              <button type="button" className="boton sec peq" aria-label={`Subir ${x.titulo}`} disabled={i === 0} onClick={() => mover(i, -1)}>↑</button>
+              <button type="button" className="boton sec peq" aria-label={`Bajar ${x.titulo}`} disabled={i === pasos.length - 1} onClick={() => mover(i, 1)}>↓</button>
+              <button type="button" className="boton sec peq" onClick={() => setEdita(edita === i ? null : i)}>Cambiar</button>
+              <button type="button" className="enlace" onClick={() => { if (confirm(`¿Quitar el paso ${x.titulo}?`)) setPasos((L) => L.filter((_, k) => k !== i)); }}>Quitar</button></span></div>
+          {edita === i && <div className="fila-campos">
+            <label className="campo"><span>Título</span><input value={x.titulo} onChange={(e) => cambia(i, { titulo: e.target.value })} /></label>
+            <label className="campo"><span>Explicación</span><input value={x.sub ?? ''} onChange={(e) => cambia(i, { sub: e.target.value })} /></label>
+            <label className="campo"><span>Qué se hace</span><select value={x.tipo} onChange={(e) => cambia(i, { tipo: e.target.value as TipoPaso })}>
+              {(Object.keys(TIPOS) as TipoPaso[]).map((t) => <option key={t} value={t}>{TIPOS[t]}</option>)}</select></label>
+            {x.tipo === 'contadores' && <div className="campo"><span>Contadores</span><div className="botones-eleccion" role="group" aria-label={`Contadores de ${x.titulo}`}>{K.map((k) => {
+              const on = (x.contadores ?? []).includes(k.id);
+              return <button key={k.id} type="button" className={'boton peq' + (on ? '' : ' sec')} aria-pressed={on}
+                onClick={() => cambia(i, { contadores: on ? (x.contadores ?? []).filter((y) => y !== k.id) : [...(x.contadores ?? []), k.id] })}>{nombreK(k)}</button>; })}</div></div>}
+            {x.tipo === 'pistones' && <label className="campo"><span>Nave</span><select value={x.centro ?? ''} onChange={(e) => cambia(i, { centro: e.target.value || null })}><option value="">—</option>
+              {c.centros.filter((y) => !y.baja).map((y) => <option key={y.id} value={y.id}>{y.nombre}</option>)}</select></label>}
+            {x.tipo === 'consumo' && <>
+              <label className="campo"><span>Artículo</span><select value={x.articulo ?? ''} onChange={(e) => cambia(i, { articulo: e.target.value || null })}><option value="">—</option>
+                {c.articulos.filter((a) => !a.baja).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
+              <label className="campo"><span>Almacén</span><select value={x.almacen ?? ''} onChange={(e) => cambia(i, { almacen: e.target.value || null })}><option value="">—</option>
+                {c.almacenes.filter((a) => !a.baja).map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
+              <label className="campo"><span>Cantidad de uno (p. ej. 25 kg un saco)</span><input inputMode="decimal" value={x.cantidad ?? ''} onChange={(e) => cambia(i, { cantidad: Number(e.target.value.replace(',', '.')) || undefined })} /></label>
+              <label className="campo"><span>Se cuenta en (p. ej. saco)</span><input value={x.unidad ?? ''} onChange={(e) => cambia(i, { unidad: e.target.value || undefined })} /></label></>}
+            {x.tipo === 'hecho' && <label className="campo"><span>Enlace para abrir (opcional)</span><input value={x.enlace ?? ''} placeholder="https://…" onChange={(e) => cambia(i, { enlace: e.target.value.trim() || null })} /></label>}
+          </div>}
+        </div>))}</div>
+      <div className="acciones-cal">
+        <button type="button" className="boton sec peq" onClick={() => { setPasos((L) => [...L, { id: `p${Date.now().toString(36)}`, tipo: 'hecho', titulo: 'Paso nuevo' }]); setEdita(pasos.length); }}>+ Paso</button>
+        <button type="button" className="boton" onClick={guardar}>Guardar la ronda</button>
+      </div>
     </section>
   );
 }

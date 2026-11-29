@@ -12,15 +12,18 @@ import { Ejes } from './Ejes';
 import { Recambios } from './Recambios';
 import { Contenedores } from './Contenedores';
 import { Aceites } from './Aceites';
+import { BarraRonda, Ronda } from './Ronda';
+import { rondaActiva } from './ronda';
+import { hoy } from './datos';
 import { Ajustes } from './Ajustes';
 import { Reponer } from './Reponer';
 
-type Pestana = 'hoy' | 'stock' | 'apuntar' | 'pistones' | 'ejes' | 'recambios' | 'contenedores' | 'aceites' | 'reponer' | 'dotacion' | 'prevision' | 'faltasobra' | 'movimientos' | 'ajustes';
+type Pestana = 'hoy' | 'stock' | 'apuntar' | 'pistones' | 'ejes' | 'recambios' | 'contenedores' | 'aceites' | 'ronda' | 'reponer' | 'dotacion' | 'prevision' | 'faltasobra' | 'movimientos' | 'ajustes';
 
 export function apartadosAlmacen(puede: (p: string) => boolean): [Pestana, string][] {
   const ve = puede('almacen.stock.ver');
   // Reponer, Dotación, Previsión y Falta y sobra, cada uno en el menú (repaso con Cristian del 22/11)
-  return ([['hoy', 'Hoy', ve], ['apuntar', 'Apuntar', ve && puede('almacen.movimiento.apuntar')], ['stock', 'Stock', ve], ['pistones', 'Pistones', ve], ['ejes', 'Ejes', ve], ['recambios', 'Barras y horno', ve], ['contenedores', 'Contenedores', ve], ['aceites', 'Aceites', ve], ['reponer', 'Reponer', ve],
+  return ([['hoy', 'Hoy', ve], ['apuntar', 'Apuntar', ve && puede('almacen.movimiento.apuntar')], ['stock', 'Stock', ve], ['pistones', 'Pistones', ve], ['ejes', 'Ejes', ve], ['recambios', 'Barras y horno', ve], ['contenedores', 'Contenedores', ve], ['aceites', 'Aceites', ve], ['ronda', 'Ronda', ve && puede('almacen.movimiento.apuntar')], ['reponer', 'Reponer', ve],
     ['dotacion', 'Dotación', ve], ['prevision', 'Previsión', ve], ['faltasobra', 'Falta y sobra', ve], ['movimientos', 'Movimientos', ve],
     ['ajustes', 'Ajustes', ve && puede('almacen.dotacion.editar')]] as [Pestana, string, boolean][])
     .filter((p) => p[2]).map(([c, n]) => [c, n]);
@@ -40,6 +43,7 @@ export function Almacen({ ruta, ir }: { ruta: string; ir: (r: string) => void })
           <button type="button" className="boton" onClick={cargar}>Reintentar</button></div>
         : !cat ? <p className="cargando" aria-busy="true">Cargando…</p>
         : <>
+          {actual !== 'ronda' && rondaActiva(hoy()) && <BarraRonda c={cat} ir={ir} />}
           {actual === 'hoy' && <Hoy c={cat} recargar={cargar} ir={ir} />}
           {actual === 'stock' && <Stock c={cat} recargar={cargar} />}
           {actual === 'pistones' && <Pistones c={cat} recargar={cargar} ir={ir} />}
@@ -47,6 +51,7 @@ export function Almacen({ ruta, ir }: { ruta: string; ir: (r: string) => void })
           {actual === 'recambios' && <Recambios c={cat} recargar={cargar} />}
           {actual === 'contenedores' && <Contenedores c={cat} recargar={cargar} />}
           {actual === 'aceites' && <Aceites c={cat} recargar={cargar} />}
+          {actual === 'ronda' && <Ronda c={cat} recargar={cargar} ir={ir} />}
           {(actual === 'reponer' || actual === 'dotacion' || actual === 'prevision' || actual === 'faltasobra') && <Reponer c={cat} recargar={cargar} parte={actual === 'reponer' ? 'hoy' : actual} />}
           {actual === 'apuntar' && <Apuntar c={cat} recargar={cargar} />}
           {actual === 'movimientos' && <Movimientos c={cat} recargar={cargar} />}

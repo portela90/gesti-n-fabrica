@@ -720,3 +720,6 @@ div.fila { cursor: default; }
 .pegatina { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--tinta2); white-space: nowrap; }
 .pegatina-punto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .foto-cont { flex: none; min-width: 44px; padding-inline: 10px; }
+.barra-progreso { height: 8px; border-radius: 999px; background: var(--linea); overflow: hidden; margin: 6px 0; }
+.barra-progreso i { display: block; height: 100%; background: var(--acento); }
+.barra-ronda { margin-bottom: 10px; }
