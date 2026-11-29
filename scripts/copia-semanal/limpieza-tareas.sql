@@ -86,6 +86,16 @@ begin
      where not exists (select 1 from limpieza.hornos x where x.activo_id = a.id)
     returning id)
   insert into r_resumen select 6, 'Hornos nuevos', count(*), null from q;
+  -- cada cuántos días se vacía, el último vaciado de antes de la app, la excepción, el modelo y la capacidad: los manda la vieja
+  with q as (
+    update limpieza.hornos ho set vaciar_dias = h.vaciado_dias, vaciado_ref = h.vaciado_ref, vaciado_excepcion = left(h.excepcion, 200), modelo = left(h.modelo, 120),
+      capacidad_kg = nullif(h.capacidad_kg, 0)
+      from v_hornos h join nucleo.activos a on a.empresa_id = v_emp and a.codigo = h.codigo
+     where ho.activo_id = a.id and ho.origen is not null
+       and (ho.vaciar_dias, ho.vaciado_ref, ho.vaciado_excepcion, ho.modelo, ho.capacidad_kg)
+           is distinct from (h.vaciado_dias, h.vaciado_ref, left(h.excepcion, 200), left(h.modelo, 120), nullif(h.capacidad_kg, 0))
+    returning 1)
+  insert into r_resumen select 9, 'Hornos con el vaciado, modelo o capacidad cambiados', count(*), null from q;
   create temp table r_pz on commit drop as
   select distinct on (ho.id, p.grupo, e.nueva) ho.id horno_id, p.grupo, e.nueva articulo_id, p.cant, p.marcada, p.orden,
          'limpieza-cie:recambios:' || h.codigo || ':' || p.grupo || ':' || p.art origen_n

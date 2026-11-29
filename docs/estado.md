@@ -902,10 +902,19 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   Otras piezas) y los 9 motivos (la primera vez). Comprobado (29/11): los 43 artículos de las piezas de la vieja están en la nueva.
   No hecho de la vieja: descontar solo las juntas que falten si ya se cambiaron ese día en ese horno. Pruebas: BD 101 (11), 79 (17);
   `midia.spec.ts` (+1), `limpieza.spec.ts` (+1).
-- **Ficha de cada horno (29/11, sin QR; EN REVISIÓN: Cristian iba a mandar fotos de lo que quiere; 0057 SIN APLICAR y sin publicar en dev).**
-  Mi día → «Horno» abre la lista de hornos (lo último hecho en cada uno, `limpieza.hornos_ultimo`); al tocar uno, su ficha
-  (`limpieza.horno_ficha`: lo último de limpieza, vaciado y cada «Cambio de <grupo>», e historial con piezas) y «Apuntar en este horno».
-  La copia de trabajos trae de la vieja lo que se hizo en cada trabajo de horno (`accion_horno` → `accion`) y el motivo. Pruebas: BD 101 (13), 78 (15); `midia.spec.ts`.
+- **INYECTORAS Y HORNOS, LISTA Y FICHA (29/11, con las fotos de la vieja que mandó Cristian; sin QR). 0057 SIN APLICAR, falta el «sí».**
+  Decidido: inyectoras también, limpiado y vaciado, qué se descuenta y gasto, y «+ Abrir OT». En **Mi día → «Máquinas»**: «Inyectoras y
+  hornos» (buscar, Todos / cada tipo / «Toca vaciar (N)»; en cada una «Limpiado hace N días» o «Nunca limpiado», nave, quién, OT abiertas y,
+  en los hornos, el vaciado: sin fecha / atrasado / «vaciar antes del…» 30 días antes / al día, como la vieja; `limpieza.maquinas_estado`).
+  **Ficha** (`limpieza.maquina_ficha`): tipo, nave, modelo, capacidad, vaciado, OT abiertas, lo último de cada cosa, **qué se descuenta en
+  cada cambio** (por grupos, con € para quien los ve: administrador de Limpieza y responsable de equipo), **gasto de este horno** (este mes,
+  este año, todo: cambios por grupo y €), historial; botones **«+ Abrir OT»** (`limpieza.abrir_en_maquina`: trabajo pendiente en esa máquina,
+  para uno mismo o, quien reparte o su responsable, para otro; con piezas, se descuentan al terminarla) y **«Registrar en el horno»**.
+  Los € salen de `nucleo.precios_consumo`, que mantiene el Almacén (disparador en `almacen.precios`). `limpieza.hornos` + `vaciar_dias`,
+  `vaciado_ref` (último vaciado de antes de la app), `vaciado_excepcion`, `modelo`, `capacidad_kg` (Limpieza → Hornos para cambiarlos; la copia
+  los trae de la vieja: 180 días en los 34). Ojo (29/11): en la vieja solo 7 hornos tienen un vaciado apuntado; para los demás se puede poner
+  el último vaciado conocido. La copia de trabajos trae lo hecho en cada trabajo de horno (`accion`) y el motivo.
+  Pruebas: BD 101 (18), 79 (18), 78 (15); `midia.spec.ts`.
 - **Parte 3, LISTA del día del cambio del Almacén hecha (29/11)**, dentro de `docs/dia-del-cambio.md` (una sola lista): cuándo (antes del
   turno), la última copia del Almacén, comprobarlo con `scripts/dia-del-cambio/comprobar-almacen.sql` (solo mira: stock pareja a pareja de
   lo copiado, movimientos vieja/nueva, lo apuntado a mano en la nueva, si ya descuenta lo de Limpieza y consumos/salidas; probado el 29/11

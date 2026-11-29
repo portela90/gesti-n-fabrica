@@ -43,8 +43,8 @@ insert into v_th values ('d1d1d1d1-0000-0000-0000-0000000001c2', 'Derrame', 'Rec
 create temp table v_trab (id uuid, nombre text, equipos text[], activo boolean);
 insert into v_trab values ('d1d1d1d1-0000-0000-0000-0000000000f1', 'Ana', '{Semana}', true), ('d1d1d1d1-0000-0000-0000-0000000000f2', 'Bea', '{Finde}', true),
   ('d1d1d1d1-0000-0000-0000-0000000000f9', 'Prueba Vieja', '{Semana}', true);
-create temp table v_hornos (codigo text, recambios jsonb);
-insert into v_hornos values ('H-F9', '{"cono": "cono-viejo", "juntas_cono": [{"art": "junta-vieja", "cant": 2}], "otras": ["no-esta"]}'), ('H-F8', '{}');
+create temp table v_hornos (codigo text, recambios jsonb, vaciado_dias int, vaciado_ref date, excepcion text, modelo text, capacidad_kg numeric);
+insert into v_hornos values ('H-F9', '{"cono": "cono-viejo", "juntas_cono": [{"art": "junta-vieja", "cant": 2}], "otras": ["no-esta"]}', 180, null, null, 'Modelo X', 650), ('H-F8', '{}', null, null, null, null, null);
 create temp table v_hab (trabajador uuid, habilidad text, activo boolean);
 insert into v_hab values ('d1d1d1d1-0000-0000-0000-0000000000f1', 'hornos', true);
 create temp table v_resp (resp uuid, operario uuid, activo boolean);
@@ -74,4 +74,5 @@ select pruebas.ok((select count(*) = 3 from limpieza.horno_piezas) and (select b
                   and (select cantidad = 2 and not marcada from limpieza.horno_piezas where grupo = 'Juntas'), 'sus piezas por grupos: cono y su junta, y la junta suelta');
 select pruebas.ok((select cuantos = 1 and detalle = 'no-esta' from r_resumen where orden = 15), 'avisa de la pieza que no está en la nueva');
 select pruebas.ok((select count(*) = 9 from limpieza.horno_motivos), 'los motivos, la primera vez');
+select pruebas.ok((select vaciar_dias = 180 and modelo = 'Modelo X' and capacidad_kg = 650 from limpieza.hornos where maquina = 'F9'), 'cada cuántos días se vacía, el modelo y la capacidad');
 rollback;

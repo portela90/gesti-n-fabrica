@@ -228,25 +228,49 @@ test('horno: vaciado y cambio de cono con sus piezas (salen marcadas), motivo y 
     horno_motivos: [{ id: 'm1', empresa_id: UNIDAD, texto: 'Tolva atascada', codigo: 'ATASCO', orden: 1, baja: null }] };
   const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: t, rpc: { ...rpc([]),
     articulos_para_consumo: () => [{ id: 'a-cono', codigo: 'C', nombre: 'Cono inventado', unidad: 'ud' }, { id: 'a-junta', codigo: 'J', nombre: 'Junta inventada', unidad: 'ud' },
-      { id: 'a-tolva', codigo: 'T', nombre: 'Tolva inventada', unidad: 'ud' }], registrar_horno: () => 'nuevo',
-    hornos_ultimo: () => [{ horno_id: 'h1', fin: '2026-11-20T10:00:00Z', que: 'Vaciado', quien: 'Ana Prueba' }],
-    horno_ficha: () => ({ horno: 'h1', codigo: 'H-F77', maquina: 'F77', historial: [
-      { id: 'r1', fin: '2026-11-20T10:00:00Z', titulo: 'Vaciado · H-F77', accion: 'Vaciado', motivo: null, nota: null, minutos: 15, quien: 'Ana Prueba', piezas: null },
-      { id: 'r2', fin: '2026-11-10T10:00:00Z', titulo: 'Cambio de cono · H-F77', accion: 'Cambio de cono', motivo: 'Tolva atascada', nota: null, minutos: 30, quien: 'Leo Prueba',
-        piezas: [{ nombre: 'Cono inventado', cantidad: 1 }, { nombre: 'Junta inventada', cantidad: 2 }] }] }) } });
+      { id: 'a-tolva', codigo: 'T', nombre: 'Tolva inventada', unidad: 'ud' }], registrar_horno: () => 'nuevo', abrir_en_maquina: () => 'ot1',
+    maquinas_estado: () => [
+      { activo_id: 'act-h', codigo: 'H-F77', nombre: 'Horno mantenedor F77', tipo: 'Horno mantenedor', nave: 'Nave 1', horno_id: 'h1', vaciar_dias: 180, vaciado_excepcion: null,
+        ult_limpieza: null, ult_limpieza_quien: null, ult_vaciado: null, ult_otra: '2026-11-10T10:00:00Z', ult_otra_que: 'Cambio de cono', ult_otra_quien: 'Leo Prueba', abiertos: 0 },
+      { activo_id: 'act-f', codigo: 'F77', nombre: null, tipo: 'Inyectora', nave: 'Nave 1', horno_id: null, vaciar_dias: null, vaciado_excepcion: null,
+        ult_limpieza: new Date(Date.now() - 3 * 864e5).toISOString(), ult_limpieza_quien: 'Ana Prueba', ult_vaciado: null, ult_otra: null, ult_otra_que: null, ult_otra_quien: null, abiertos: 1 }],
+    maquina_ficha: () => ({ activo: 'act-h', codigo: 'H-F77', nombre: 'Horno mantenedor F77', tipo: 'Horno mantenedor', nave: 'Nave 1', ve_precios: true,
+      horno: { id: 'h1', maquina: 'F77', vaciar_dias: 180, vaciado_ref: null, vaciado_excepcion: null, modelo: 'Modelo inventado', capacidad_kg: 650 },
+      piezas: [{ grupo: 'Cono', nombre: 'Cono inventado', cantidad: 1, marcada: true, precio: 300 }, { grupo: 'Cono', nombre: 'Junta inventada', cantidad: 2, marcada: true, precio: 10 },
+        { grupo: 'Tolva', nombre: 'Tolva inventada', cantidad: 1, marcada: false, precio: 500 }],
+      historial: [{ id: 'r2', fin: `${new Date().getFullYear()}-01-10T10:00:00Z`, fecha: `${new Date().getFullYear()}-01-10`, estado: 'hecho', titulo: 'Cambio de cono · H-F77',
+        accion: 'Cambio de cono', motivo: 'Tolva atascada', nota: null, minutos: 30, quien: 'Leo Prueba', eur: 320,
+        piezas: [{ nombre: 'Cono inventado', cantidad: 1, grupo: 'Cono' }, { nombre: 'Junta inventada', cantidad: 2, grupo: 'Cono' }] }] }) } });
   await page.goto('./#/m/limpieza');
-  await page.getByRole('button', { name: 'Horno', exact: true }).click();
-  const lista = page.getByRole('dialog', { name: 'Hornos' });
-  await expect(lista.getByRole('button', { name: /H-F77.*Último: Vaciado el 20\/11 \(Ana\)/ })).toBeVisible();
-  await lista.getByRole('button', { name: /H-F77/ }).click();
-  const f = page.getByRole('dialog', { name: 'Horno H-F77' });
-  const u = f.getByRole('region', { name: 'Lo último' });
-  await expect(u).toContainText('Vaciado20/11 · Ana Prueba');
-  await expect(u).toContainText('Cambio de cono10/11 · Leo Prueba · motivo: Tolva atascada');
-  await expect(u).toContainText('Cambio de tolvaNunca');
-  await expect(f.getByRole('region', { name: 'Historial' })).toContainText('Cono inventado, 2 × Junta inventada');
+  await page.getByRole('button', { name: 'Máquinas', exact: true }).click();
+  const lista = page.getByRole('dialog', { name: 'Inyectoras y hornos' });
+  await expect(lista.getByRole('button', { name: /Horno mantenedor F77.*Sin limpieza apuntada.*Vaciado: sin fecha/ })).toBeVisible();
+  await expect(lista.getByRole('button', { name: /F77.*1 abierta.*Limpiado hace 3 días/ })).toBeVisible();
+  await lista.getByRole('button', { name: /Toca vaciar \(1\)/ }).click();
+  await expect(lista.getByRole('button', { name: /F77/ })).toHaveCount(1);
+  await lista.getByRole('button', { name: /Horno mantenedor F77/ }).click();
+  const f = page.getByRole('dialog', { name: 'Horno mantenedor F77' });
+  await expect(f.getByText('Vaciado: sin fecha (se vacía cada 180 días)')).toBeVisible();
+  await expect(f.getByRole('region', { name: 'Lo último' })).toContainText('Cambio de cono10/1 · Leo Prueba · motivo: Tolva atascada');
+  await expect(f.getByRole('region', { name: 'Qué se descuenta en cada cambio' })).toContainText('Cambio de cono: Cono inventado (300 €) · 2 × Junta inventada (10 €)');
+  await expect(f.getByRole('region', { name: 'Qué se descuenta en cada cambio' })).toContainText('Tolva inventada (500 €) (se elige)');
+  const g = f.getByRole('region', { name: 'Gasto de este horno' });
+  await expect(g).toContainText('Cono1');
+  await expect(g).toContainText('Gasto320 €');
   expect(await desbordes(page)).toEqual([]);
-  await f.getByRole('button', { name: 'Apuntar en este horno' }).click();
+  // + Abrir OT: un cambio de cono, con sus piezas marcadas y el motivo
+  await f.getByRole('button', { name: '+ Abrir OT' }).click();
+  const o = page.getByRole('dialog', { name: 'Abrir OT en Horno mantenedor F77' });
+  await o.getByRole('group', { name: 'Qué hay que hacer' }).getByRole('button', { name: 'Cambio de cono' }).click();
+  await o.getByRole('group', { name: 'Por qué' }).getByRole('button', { name: 'Tolva atascada' }).click();
+  await o.getByRole('button', { name: 'Abrir', exact: true }).click();
+  await expect.poll(() => sim.some((l) => l.ruta.includes('/rpc/abrir_en_maquina'))).toBe(true);
+  expect(sim.find((l) => l.ruta.includes('/rpc/abrir_en_maquina'))!.cuerpo).toMatchObject({ p_activo: 'act-h', p_hecho: 'Cambio de cono', p_motivo: 'Tolva atascada', p_para: null,
+    p_piezas: [{ articulo_id: 'a-cono', cantidad: 1, grupo: 'Cono' }, { articulo_id: 'a-junta', cantidad: 2, grupo: 'Cono' }] });
+  // Registrar en el horno
+  await page.getByRole('button', { name: 'Máquinas', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Inyectoras y hornos' }).getByRole('button', { name: /Horno mantenedor F77/ }).click();
+  await page.getByRole('dialog', { name: 'Horno mantenedor F77' }).getByRole('button', { name: 'Registrar en el horno' }).click();
   const v = page.getByRole('dialog', { name: 'Apuntar en H-F77' });
   await expect(v.getByLabel('Qué horno')).toHaveValue('h1');
   await v.getByRole('group', { name: 'Qué se ha hecho' }).getByRole('button', { name: 'Vaciado' }).click();

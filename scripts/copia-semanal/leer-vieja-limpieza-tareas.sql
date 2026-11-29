@@ -9,8 +9,9 @@ select concat(
     coalesce(activo, true) and not coalesce(borrado, false), solo_para, grupo, alm_art, alm_cant), E',\n' order by id) from tareas_habituales), ';', E'\n',
  'create temp table v_trab (id uuid, nombre text, equipos text[], activo boolean);', E'\n',
  'insert into v_trab values ', (select string_agg(format('(%L,%L,%L,%L)', id, nombre, equipos, coalesce(activo, true)), E',\n' order by id) from trabajadores), ';', E'\n',
- 'create temp table v_hornos (codigo text, recambios jsonb);', E'\n',
- coalesce('insert into v_hornos values ' || (select string_agg(format('(%L,%L)', codigo, coalesce(recambios, '{}'::jsonb)), E',\n' order by codigo)
+ 'create temp table v_hornos (codigo text, recambios jsonb, vaciado_dias int, vaciado_ref date, excepcion text, modelo text, capacidad_kg numeric);', E'\n',
+ coalesce('insert into v_hornos values ' || (select string_agg(format('(%L,%L,%L,%L,%L,%L,%L)', codigo, coalesce(recambios, '{}'::jsonb), vaciado_dias, vaciado_ref,
+    case when vaciado_excepcion then coalesce(nullif(trim(vaciado_nota), ''), 'Excepción') end, modelo, capacidad_kg), E',\n' order by codigo)
     from elementos where tipo = 'horno' and not coalesce(borrado, false)) || ';', ''), E'\n',
  'create temp table v_hab (trabajador uuid, habilidad text, activo boolean);', E'\n',
  coalesce('insert into v_hab values ' || (select string_agg(format('(%L,%L,%L)', trabajador, habilidad, coalesce(activo, true)), E',\n') from limp_habilidad) || ';', ''), E'\n',
@@ -104,6 +105,16 @@ begin
      where not exists (select 1 from limpieza.hornos x where x.activo_id = a.id)
     returning id)
   insert into r_resumen select 6, 'Hornos nuevos', count(*), null from q;
+  -- cada cuántos días se vacía, el último vaciado de antes de la app, la excepción, el modelo y la capacidad: los manda la vieja
+  with q as (
+    update limpieza.hornos ho set vaciar_dias = h.vaciado_dias, vaciado_ref = h.vaciado_ref, vaciado_excepcion = left(h.excepcion, 200), modelo = left(h.modelo, 120),
+      capacidad_kg = nullif(h.capacidad_kg, 0)
+      from v_hornos h join nucleo.activos a on a.empresa_id = v_emp and a.codigo = h.codigo
+     where ho.activo_id = a.id and ho.origen is not null
+       and (ho.vaciar_dias, ho.vaciado_ref, ho.vaciado_excepcion, ho.modelo, ho.capacidad_kg)
+           is distinct from (h.vaciado_dias, h.vaciado_ref, left(h.excepcion, 200), left(h.modelo, 120), nullif(h.capacidad_kg, 0))
+    returning 1)
+  insert into r_resumen select 9, 'Hornos con el vaciado, modelo o capacidad cambiados', count(*), null from q;
   create temp table r_pz on commit drop as
   select distinct on (ho.id, p.grupo, e.nueva) ho.id horno_id, p.grupo, e.nueva articulo_id, p.cant, p.marcada, p.orden,
          'limpieza-cie:recambios:' || h.codigo || ':' || p.grupo || ':' || p.art origen_n
