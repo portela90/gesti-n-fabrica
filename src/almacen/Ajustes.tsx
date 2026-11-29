@@ -8,6 +8,8 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { CONF_VACIA, type ConfPistones, type Destino } from './pistones';
 import { confRecambios, type Seccion } from './recambios';
 import { confContenedores, type Largo } from './contenedores';
+import { useAceites } from './Aceites';
+import { confAceites, type Contador } from './aceites';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -20,6 +22,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <AjustesPistones c={c} recargar={recargar} />
       <AjustesRecambios c={c} recargar={recargar} />
       <AjustesContenedores c={c} recargar={recargar} />
+      <AjustesAceites c={c} recargar={recargar} />
     </>
   );
 }
@@ -336,6 +339,79 @@ function AjustesContenedores({ c, recargar }: { c: Catalogo; recargar: () => voi
           {pegs.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean).map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
       </div>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de contenedores</button>
+    </section>
+  );
+}
+
+function AjustesAceites({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = confAceites(c);
+  const { D, cargar } = useAceites(c);
+  const [grupos, setGrupos] = useState(ini.grupos.map((g) => `${g.codigo}=${g.nombre}`).join('\n'));
+  const [centro, setCentro] = useState(ini.centro_grg ?? '');
+  const [plazo, setPlazo] = useState(String(ini.plazo_defecto ?? 7));
+  const [deposito, setDeposito] = useState(ini.deposito ?? '');
+  const [edita, setEdita] = useState<Partial<Contador> | null>(null);
+  async function guardar() {
+    const G = grupos.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const [codigo, ...n] = x.split('='); return { codigo: codigo.trim(), nombre: (n.join('=') || codigo).trim() }; });
+    const valor = { ...((c.ajustesCrudos.get('aceites') ?? {}) as object), grupos: G, centro_grg: centro || null, plazo_defecto: Number(plazo) || 7, deposito: deposito.trim() || null };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'aceites', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ajustes de aceites guardados'); recargar();
+  }
+  async function guardarContador() {
+    const k = edita!;
+    if (!k.nombre?.trim()) return aviso('Pon el nombre del contador');
+    const fila = { nombre: k.nombre.trim(), centro_id: k.centro_id || null, grupo: k.grupo?.trim() || null, articulo_id: k.articulo_id || null, unidad: k.unidad?.trim() || 'l',
+      densidad: k.densidad ? Number(String(k.densidad).replace(',', '.')) : null, capacidad: k.capacidad ? Number(k.capacidad) : null, dias: k.dias ?? 'laborables', orden: Number(k.orden) || 0 };
+    const r = k.id ? await alm().from('contadores').update(fila).eq('id', k.id)
+      : await alm().from('contadores').insert({ ...fila, empresa_id: empresa!.id, codigo: `${(fila.grupo ?? fila.nombre).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}` });
+    if (r.error) return aviso(textoError(r.error.message));
+    aviso('Contador guardado'); setEdita(null); cargar();
+  }
+  async function baja(k: Contador) {
+    if (!confirm(`¿Dar de baja el contador ${k.nombre}? Sus lecturas se conservan.`)) return;
+    const { error } = await alm().from('contadores').update({ baja: new Date().toISOString() }).eq('id', k.id);
+    if (error) return aviso(textoError(error.message));
+    cargar();
+  }
+  const nave = (id: string | null) => (id ? c.centros.find((x) => x.id === id)?.nombre ?? '' : 'sin nave');
+  return (
+    <section className="tarjeta-seccion" aria-label="Aceites y contadores">
+      <h2 className="titulo-ir">Aceites y contadores</h2>
+      <div className="campo"><span>Contadores (los que tienen el mismo grupo tiran de los mismos GRG o del mismo depósito)</span>
+        <div className="lista">{(D?.contadores ?? []).filter((k) => !k.baja).map((k) => (
+          <div key={k.id} className="fila"><span className="fila-txt"><b>{k.nombre} · {nave(k.centro_id)}</b>
+            <small>{[k.grupo ? `grupo ${k.grupo}` : null, k.articulo_id ? nombreDe(c.articulos, k.articulo_id) : null, k.densidad ? `${k.densidad} kg/l` : null, k.capacidad ? `GRG ${k.capacidad} l` : null, k.unidad, k.dias === 'todos' ? 'todos los días' : 'laborables'].filter(Boolean).join(' · ')}</small></span>
+            <button type="button" className="boton sec peq" onClick={() => setEdita({ ...k })}>Cambiar</button>
+            <button type="button" className="enlace" onClick={() => baja(k)}>Baja</button></div>))}</div>
+        <button type="button" className="boton sec peq" onClick={() => setEdita({ unidad: 'l', dias: 'laborables' })}>+ Contador</button>
+      </div>
+      {edita && <div className="recuento-eje">
+        <div className="fila-campos">
+          <label className="campo"><span>Nombre</span><input value={edita.nombre ?? ''} onChange={(e) => setEdita({ ...edita, nombre: e.target.value })} /></label>
+          <label className="campo"><span>Nave</span><select value={edita.centro_id ?? ''} onChange={(e) => setEdita({ ...edita, centro_id: e.target.value || null })}><option value="">Sin nave (se lee aparte)</option>
+            {c.centros.filter((x) => !x.baja).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
+          <label className="campo"><span>Grupo</span><input value={edita.grupo ?? ''} placeholder="p. ej. e220" onChange={(e) => setEdita({ ...edita, grupo: e.target.value })} /></label>
+          <label className="campo"><span>Artículo que se gasta</span><select value={edita.articulo_id ?? ''} onChange={(e) => setEdita({ ...edita, articulo_id: e.target.value || null })}><option value="">—</option>
+            {c.articulos.filter((a) => !a.baja).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
+          <label className="campo"><span>Unidad</span><input value={edita.unidad ?? 'l'} onChange={(e) => setEdita({ ...edita, unidad: e.target.value })} /></label>
+          <label className="campo"><span>Densidad (kg/l)</span><input inputMode="decimal" value={edita.densidad ?? ''} onChange={(e) => setEdita({ ...edita, densidad: e.target.value as unknown as number })} /></label>
+          <label className="campo"><span>Litros del GRG (vacío = sin GRG)</span><input inputMode="numeric" value={edita.capacidad ?? ''} onChange={(e) => setEdita({ ...edita, capacidad: e.target.value as unknown as number })} /></label>
+          <label className="campo"><span>Se lee</span><select value={edita.dias ?? 'laborables'} onChange={(e) => setEdita({ ...edita, dias: e.target.value as Contador['dias'] })}>
+            <option value="laborables">Los días laborables</option><option value="todos">Todos los días</option></select></label>
+          <label className="campo"><span>Orden</span><input inputMode="numeric" value={edita.orden ?? 0} onChange={(e) => setEdita({ ...edita, orden: Number(e.target.value) || 0 })} /></label>
+        </div>
+        <div className="acciones-cal"><button type="button" className="boton peq" onClick={guardarContador}>Guardar contador</button><button type="button" className="boton sec peq" onClick={() => setEdita(null)}>Cancelar</button></div>
+      </div>}
+      <div className="fila-campos">
+        <label className="campo"><span>Grupos de productos (uno por línea: código=nombre; el código va en la ficha del artículo)</span><textarea rows={4} value={grupos} onChange={(e) => setGrupos(e.target.value)} /></label>
+        <label className="campo"><span>Nave donde están los GRG (allí se apuntan sus cambios)</span><select value={centro} onChange={(e) => setCentro(e.target.value)}><option value="">—</option>
+          {c.centros.filter((x) => !x.baja).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
+        <label className="campo"><span>Plazo de entrega si el artículo no tiene (días)</span><input inputMode="numeric" value={plazo} onChange={(e) => setPlazo(e.target.value)} /></label>
+        <label className="campo"><span>Grupo del depósito (glicol)</span><input value={deposito} placeholder="p. ej. gli" onChange={(e) => setDeposito(e.target.value)} /></label>
+      </div>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de aceites</button>
     </section>
   );
 }

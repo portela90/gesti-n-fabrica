@@ -562,6 +562,68 @@ begin
    where k.origen = 'colada-mapri:cont:' || (m->'hoy'->>'cont') and k.maquina_id is distinct from a.id;
   delete from almacen.contenedores x where x.empresa_id = v_emp and x.origen like 'colada-mapri:cont:%'
      and not exists (select 1 from jsonb_array_elements(coalesce(c->'contens', '[]')) y where 'colada-mapri:cont:' || (y->>'id') = x.origen);
+  -- =====================================================================================
+  -- ACEITES Y CONTADORES (trozo 3a, 29/11): grupos de productos, contadores (filas), lecturas, GRG y depósito de glicol
+  -- =====================================================================================
+  -- el grupo de cada consumible (aceite, taladrina…), como lo calculaba la vieja por el nombre, si no lo tiene puesto
+  update almacen.fichas f set atributos = f.atributos || jsonb_build_object('grupo', g.grupo)
+    from (select a.id, case when lower(a.nombre) ~ 'taladrina' then 'taladrina' when lower(a.nombre) ~ 'pistonwax|chem.?trend|desmold' then 'desmold'
+                            when lower(a.nombre) ~ 'aceite|lubric|grasa' then 'aceite' when lower(a.nombre) ~ 'jab[oó]n|bonderite|cimclean|detergente' then 'jabon' end grupo
+            from nucleo.articulos a join nucleo.familias fa on fa.id = a.familia_id where a.empresa_id = v_emp and fa.codigo = 'consumible') g
+   where f.articulo_id = g.id and g.grupo is not null and coalesce(f.atributos->>'grupo', '') = '';
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'almacen', 'aceites', jsonb_build_object(
+    'grupos', '[{"codigo": "aceite", "nombre": "Aceites"}, {"codigo": "desmold", "nombre": "Desmoldeantes y Pistonwax"},
+                {"codigo": "taladrina", "nombre": "Taladrinas"}, {"codigo": "jabon", "nombre": "Jabones"}]'::jsonb,
+    'centro_grg', v_n2, 'plazo_defecto', 7, 'deposito', 'gli'))
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  -- los contadores de la vieja (escritos en su código): 4 grifos y el glicol en cada nave, y el agua
+  insert into almacen.contadores (empresa_id, codigo, nombre, centro_id, grupo, articulo_id, unidad, densidad, capacidad, dias, contar_desde, orden, origen)
+  select v_emp, x.cod, x.nombre, x.centro, x.k,
+         (select e.nueva from almacen.equivalencias e where e.empresa_id = v_emp and e.clase = 'articulo' and e.vieja = c->'contCfg'->x.k->>'art'),
+         x.unidad, case when x.k = 'agua' then null else coalesce((c->'contCfg'->x.k->>'dens')::numeric, x.dens) end,
+         case when x.k in ('gli', 'agua') then null else coalesce((c->'contCfg'->x.k->>'cap')::numeric, 1000) end,
+         x.dias, nullif(c->'contIni'->>(x.nv || '|' || x.k), '')::date, x.orden, 'colada-mapri:contador:' || x.cod
+    from (values ('n1-e220', 'Engrase 220', v_n1, 'Nave 1', 'e220', 'l', 0.89, 'laborables', 1), ('n1-ter', 'Térmico', v_n1, 'Nave 1', 'ter', 'l', 0.87, 'laborables', 2),
+                 ('n1-pre', 'Prensa', v_n1, 'Nave 1', 'pre', 'l', 0.80, 'laborables', 3), ('n1-i46', 'ISO 46', v_n1, 'Nave 1', 'i46', 'l', 0.87, 'laborables', 4),
+                 ('n1-gli', 'Glicol', v_n1, 'Nave 1', 'gli', 'l', 1.06, 'laborables', 5),
+                 ('n2-e220', 'Engrase 220', v_n2, 'Nave 2', 'e220', 'l', 0.89, 'laborables', 11), ('n2-ter', 'Térmico', v_n2, 'Nave 2', 'ter', 'l', 0.87, 'laborables', 12),
+                 ('n2-pre', 'Prensa', v_n2, 'Nave 2', 'pre', 'l', 0.80, 'laborables', 13), ('n2-i46', 'ISO 46', v_n2, 'Nave 2', 'i46', 'l', 0.87, 'laborables', 14),
+                 ('n2-gli', 'Glicol', v_n2, 'Nave 2', 'gli', 'l', 1.06, 'laborables', 15),
+                 ('agua', 'Agua', null::uuid, 'Agua', 'agua', 'm³', null::numeric, 'todos', 21)) x(cod, nombre, centro, nv, k, unidad, dens, dias, orden)
+  on conflict (origen) where origen is not null do update set articulo_id = excluded.articulo_id, densidad = excluded.densidad, capacidad = excluded.capacidad,
+    contar_desde = excluded.contar_desde
+    where (almacen.contadores.articulo_id, almacen.contadores.densidad, almacen.contadores.capacidad, almacen.contadores.contar_desde)
+      is distinct from (excluded.articulo_id, excluded.densidad, excluded.capacidad, excluded.contar_desde);
+  -- lecturas (colección alm_cont: {f, nave, c: {e220, ter, pre, i46, gli | agua}})
+  with q as (
+    insert into almacen.lecturas (empresa_id, contador_id, fecha, valor, quien_texto, origen, creado)
+    select distinct on (k.id, (i->>'f')::date) v_emp, k.id, (i->>'f')::date, (v.value)::numeric, nullif(i->>'por', ''),
+           'colada-mapri:cont:' || (i->>'id') || ':' || v.key, coalesce(to_timestamp((i->>'ts')::numeric / 1000), now())
+      from public.docs d, jsonb_array_elements(d.data->'items') i, jsonb_each_text(i->'c') v, almacen.contadores k
+     where k.empresa_id = v_emp and k.origen = 'colada-mapri:contador:' ||
+           case when v.key = 'agua' then 'agua' else case when i->>'nave' = 'Nave 1' then 'n1-' else 'n2-' end || v.key end
+       and d.col = 'alm_cont' and jsonb_typeof(i->'c') = 'object' and i->>'nave' in ('Nave 1', 'Nave 2', 'Agua') and v.value ~ '^[0-9.]+$'
+     order by k.id, (i->>'f')::date, (i->>'ts')::numeric desc
+    on conflict (contador_id, fecha) do update set valor = excluded.valor, origen = excluded.origen
+      where almacen.lecturas.origen like 'colada-mapri:%' and almacen.lecturas.valor is distinct from excluded.valor
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 50, case when nuevo then 'Lecturas de contadores nuevas' else 'Lecturas de contadores cambiadas' end, count(*), null from q group by nuevo;
+  -- GRG: cambio (solo «abajo») o nivel (arriba y abajo); uno por grupo y día (el último)
+  insert into almacen.grg_niveles (empresa_id, grupo, fecha, abajo, arriba, origen)
+  select distinct on (g.key, (i->>'f')::date) v_emp, g.key, (i->>'f')::date, (g.value->>'ab')::numeric, (g.value->>'ar')::numeric, 'colada-mapri:grg:' || (i->>'id') || ':' || g.key
+    from public.docs d, jsonb_array_elements(d.data->'items') i, jsonb_each(i->'grg') g
+   where d.col = 'alm_cont' and jsonb_typeof(i->'grg') = 'object' and g.value ? 'ab'
+   order by g.key, (i->>'f')::date, (i->>'ts')::numeric desc
+  on conflict (empresa_id, grupo, fecha) do update set abajo = excluded.abajo, arriba = excluded.arriba
+    where almacen.grg_niveles.origen like 'colada-mapri:%' and (almacen.grg_niveles.abajo, almacen.grg_niveles.arriba) is distinct from (excluded.abajo, excluded.arriba);
+  -- depósito de glicol (items con dep)
+  insert into almacen.depositos (empresa_id, grupo, fecha, tipo, kg, densidad, litros, antes, despues, nivel, albaran, origen)
+  select v_emp, i->>'dep', (i->>'f')::date, i->>'tipo', (i->>'kg')::numeric, (i->>'dens')::numeric, (i->>'l')::numeric, (i->>'antes')::numeric, (i->>'despues')::numeric,
+         (i->>'n')::numeric, nullif(i->>'alb', ''), 'colada-mapri:dep:' || (i->>'id')
+    from public.docs d, jsonb_array_elements(d.data->'items') i
+   where d.col = 'alm_cont' and coalesce(i->>'dep', '') <> '' and i->>'tipo' in ('recarga', 'nivel')
+  on conflict (origen) where origen is not null do nothing;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

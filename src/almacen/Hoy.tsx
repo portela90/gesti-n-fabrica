@@ -9,6 +9,7 @@ import { FormMovimiento, type Inicial } from './Movimientos';
 import { usePistones } from './Pistones';
 import { useEjes } from './Ejes';
 import { avisosEjes } from './ejes';
+import { avisosAceites, useAceites } from './Aceites';
 import { cargarContenedores, confContenedores, paraTaller, puestosRetirar, sinRepuesto, type DatosCont } from './contenedores';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
@@ -27,6 +28,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const apunta = puede('almacen.movimiento.apuntar');
   const { P } = usePistones(c);
   const { D: DE } = useEjes(c);
+  const { D: DA } = useAceites(c);
   const [DC, setDC] = useState<DatosCont | null>(null);
   useEffect(() => { cargarContenedores(empresa!.id).then(setDC).catch(() => setDC(null)); }, [empresa, c]);
   useEffect(() => {
@@ -84,6 +86,8 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
     if (PT.length) avisos.push({ clave: 'cont-taller', nivel: 'warn', texto: `${PT.length} contenedor${PT.length > 1 ? 'es' : ''} para mandar al taller a ampliar`, detalle: PT.map((k) => k.codigo).join(', '), boton: 'Contenedores', accion: ir_ });
     if (SR.length) avisos.push({ clave: 'cont-sin', nivel: 'warn', texto: `Contenedores sin repuesto: ${SR.join(', ')}`, boton: 'Contenedores', accion: ir_ });
   }
+  // aceites y contadores: lecturas que faltan, raras, desfases de los GRG y del depósito
+  if (DA) avisosAceites(c, DA, h).forEach((a, i) => avisos.push({ clave: `aceites-${i}`, nivel: a.nivel, texto: a.texto, boton: 'Aceites', accion: () => ir('/m/almacen/aceites') }));
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);
   const nOcultos = avisos.length - visibles.length;

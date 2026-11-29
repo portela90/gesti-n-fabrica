@@ -31,6 +31,7 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "ejePend": [{"id": "pd1", "f": "2026-10-20", "maq": "F1", "mods": ["2.1.A"], "pist": "p1", "diam": "Ø 80", "motivo": "ROTURA"}],
   "ejeRecup": [{"id": "pd2", "f": "2026-10-21", "fPist": "2026-10-19", "maq": "F2", "mods": ["2.1.A"], "motivo": "PISTÓN AGARROTADO"}],
   "ejeStat": {"agarr": {"rec": 3, "rep": 1}}, "revEjes": {"desde": "2026-10-01"}, "tquit": {"ini": "2026-11-10", "base": {"pist-80": 2}, "baja": []},
+  "contCfg": {"e220": {"art": "aceite", "cap": 1000, "dens": 0.9}}, "contIni": {"Nave 1|pre": "2026-11-03"},
   "contens": [{"id": "k1", "cod": "D5-01", "num": "01", "tipo": "D5", "estado": "estanteria", "peg": "verde", "grab": "TE 12/24", "notas": null, "alta": "2026-11-02"},
               {"id": "k2", "cod": "A1-03", "num": "03", "tipo": "A1", "estado": "taller", "peg": "", "alta": "2026-11-02"}],
   "ajustes": {"taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
@@ -63,6 +64,12 @@ insert into public.docs values ('alm_mov', '2026-11', $j${"items": [
   {"id": "m7", "f": "2026-11-02", "tipo": "salida", "alm": "gen", "art": "no-existe", "cant": 1}
 ]}$j$);
 
+insert into public.docs values ('alm_cont', '2026', $j${"items": [
+  {"id": "l1", "f": "2026-11-02", "ts": 1, "nave": "Nave 1", "c": {"e220": 39073, "gli": 119280}, "por": "Inventado"},
+  {"id": "l2", "f": "2026-11-03", "ts": 2, "nave": "Nave 1", "c": {"e220": 39091}},
+  {"id": "l3", "f": "2026-11-03", "ts": 3, "nave": "Nave 2", "c": {"e220": 66866}, "grg": {"e220": {"ab": 300}, "i46": {"ab": 750, "ar": 390}}},
+  {"id": "l4", "f": "2026-11-03", "ts": 4, "nave": "Agua", "c": {"agua": 1234.5}},
+  {"id": "g1", "f": "2026-11-04", "ts": 5, "dep": "gli", "tipo": "nivel", "n": 15000}]}$j$);
 insert into public.docs values ('alm_brec', 'lista', $j${"items": [{"id": "b1", "f": "2026-10-05", "art": "pist-80", "maq": "F1", "cant": 2, "mov": "m5", "por": "Inventado",
   "env": {"f": "2026-10-08", "prov": "taller-x", "alb": "E-1"}, "vuelta": [{"f": "2026-10-20", "cant": 1, "art": "guante", "eur": 30, "alb": "V-1", "mov": "m2"}], "chat": [{"f": "2026-10-21", "cant": 1}]}]}$j$);
 
@@ -137,6 +144,13 @@ begin
   perform pruebas.ok((select count(*) = 2 and count(*) filter (where tipo = 'vuelta' and importe = 30 and movimiento_id is not null) = 1 from almacen.fuera_vueltas where empresa_id = e),
                      'lo que volvió y lo que fue a chatarra');
   perform pruebas.ok((select count(*) = 2 from almacen.contenedores where empresa_id = e), 'los contenedores');
+  perform pruebas.ok((select count(*) = 11 from almacen.contadores where empresa_id = e), 'los 11 contadores (5 por nave y el agua)');
+  perform pruebas.ok((select densidad = 0.9 and articulo_id is not null from almacen.contadores where codigo = 'n1-e220'), 'con la densidad y el aceite de los ajustes de la vieja');
+  perform pruebas.ok((select contar_desde = '2026-11-03' from almacen.contadores where codigo = 'n1-pre'), 'y el «empezar de nuevo»');
+  perform pruebas.ok((select count(*) from almacen.lecturas where empresa_id = e) = 5, 'las lecturas, una por contador y día');
+  perform pruebas.ok((select valor = 1234.5 from almacen.lecturas l join almacen.contadores k on k.id = l.contador_id where k.codigo = 'agua'), 'la del agua');
+  perform pruebas.ok((select count(*) = 2 and count(*) filter (where arriba is null and abajo = 300) = 1 from almacen.grg_niveles where empresa_id = e), 'el cambio y el nivel de los GRG');
+  perform pruebas.ok((select nivel = 15000 from almacen.depositos where empresa_id = e), 'el nivel del depósito de glicol');
   perform pruebas.ok((select pegatina = 'verde' and grabado = 'TE 12/24' and maquina_desde = '2026-11-05' and maquina_id is not null from almacen.contenedores where codigo = 'D5-01'),
                      'con su pegatina, lo grabado y puesto en la F1');
   perform pruebas.ok((select estado = 'taller' from almacen.contenedores where codigo = 'A1-03'), 'el del taller, en el taller');

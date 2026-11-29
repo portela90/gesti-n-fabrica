@@ -778,6 +778,20 @@ Decidido por Cristian (22/11):
   taller y tipos sin repuesto. Migración **0046** (`almacen.contenedor_eventos`, `almacen.evento_contenedor`); la copia pone la roja en el
   ajuste la primera vez (el ajuste ya aplicado hay que ponerlo al aplicar la 0046). Pruebas: BD 92 (10); `contenedores.spec.ts` (8).
 
+- **Trozo 3a ACEITES Y CONTADORES hecho (29/11); 0047 y copia SIN APLICAR (esperan el «sí»):** decidido por Cristian: el trozo 3 **por partes**
+  (3a aceite y glicol, 3b agua, 3c ronda de consumos). Apartado **Almacén → Aceites**: cifras (lecturas de hoy, próximo pedido, lecturas raras
+  en 30 días), avisos (falta la de hoy, consumo raro, desfase de los GRG o del depósito, GRG casi vacío, cambio de GRG sin salida en el
+  almacén); **Apuntar lecturas** por nave (o el agua aparte): «antes …», «= N l», avisa antes de guardar si marca menos, si se dispara o si
+  parece la de otro contador; corregir o borrar las de un día; al guardar pasa a la nave que falta; en la nave de los GRG, «se ha cambiado»
+  (nivel del de abajo) o «solo apunto el nivel» (arriba y abajo) con Lleno/¾/½/¼. Plegados: contadores (última lectura, último consumo,
+  este mes), consumo por día y por mes, **cotejo con los GRG**, **glicol · depósito** (recargas con kg, densidad y nivel antes y después;
+  niveles), **previsión y pedido de aceites** (gasto real de 60 días si hay 14 de lecturas, lo del almacén + lo puesto, dura, pedir el…;
+  «poner de mínimo 1 GRG») y los productos de cada grupo. «⋯ Más»: empezar de nuevo un contador. En **Hoy**, sus avisos.
+  **Ajustes → Aceites y contadores**: dar de alta y cambiar contadores (nave, grupo, artículo, densidad, litros del GRG, laborables o todos
+  los días), grupos de productos, nave de los GRG, plazo por defecto y depósito. Migración **0047** (`almacen.contadores`, `lecturas`,
+  `grg_niveles`, `depositos`, ajuste `aceites`); copia ampliada (los 11 contadores de la vieja —5 por nave y el agua— con su aceite,
+  densidad y «empezar de nuevo», lecturas, GRG, depósito y el grupo de cada consumible). Pruebas: BD 84 (60) y 93 (11); `aceites.spec.ts` (6).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera
