@@ -30,7 +30,7 @@ insert into public.docs values ('alm_cat', 'app', $j${
   "modelos": [{"id": "m-1", "cod": "2.1.A", "ref": "MODELO X", "iny": "F1-2", "min": 2, "precioRep": 200}],
   "ejePend": [{"id": "pd1", "f": "2026-10-20", "maq": "F1", "mods": ["2.1.A"], "pist": "p1", "diam": "Ø 80", "motivo": "ROTURA"}],
   "ejeRecup": [{"id": "pd2", "f": "2026-10-21", "fPist": "2026-10-19", "maq": "F2", "mods": ["2.1.A"], "motivo": "PISTÓN AGARROTADO"}],
-  "ejeStat": {"agarr": {"rec": 3, "rep": 1}}, "revEjes": {"desde": "2026-10-01"},
+  "ejeStat": {"agarr": {"rec": 3, "rep": 1}}, "revEjes": {"desde": "2026-10-01"}, "tquit": {"ini": "2026-11-10", "base": {"pist-80": 2}, "baja": []},
   "ajustes": {"taller": "taller-x", "infP": {"nom": "Persona Inventada", "email": "inventada@ejemplo.invalid"}, "ultInfPist": "2026-10-03"},
   "pusados": {"ev": [
     {"id": "pu1", "t": "cuenta", "f": "2026-10-01", "ts": 1790000000000, "b": {"Z1": {"Ø 80": 2}, "Z2": {"Ø 80": 1}, "R": {}, "M": {}, "C": {}}},
@@ -60,6 +60,9 @@ insert into public.docs values ('alm_mov', '2026-11', $j${"items": [
   {"id": "m6", "f": "2026-11-01", "tipo": "ajuste", "alm": "gen", "art": "guante", "cant": -5, "contado": 175, "teorico": 180, "motivo": "Recuento"},
   {"id": "m7", "f": "2026-11-02", "tipo": "salida", "alm": "gen", "art": "no-existe", "cant": 1}
 ]}$j$);
+
+insert into public.docs values ('alm_brec', 'lista', $j${"items": [{"id": "b1", "f": "2026-10-05", "art": "pist-80", "maq": "F1", "cant": 2, "mov": "m5", "por": "Inventado",
+  "env": {"f": "2026-10-08", "prov": "taller-x", "alb": "E-1"}, "vuelta": [{"f": "2026-10-20", "cant": 1, "art": "guante", "eur": 30, "alb": "V-1", "mov": "m2"}], "chat": [{"f": "2026-10-21", "cant": 1}]}]}$j$);
 
 \ir ../../scripts/copia-semanal/almacen.sql
 
@@ -124,6 +127,13 @@ begin
                         and count(*) filter (where resuelta = 'preparado') = 1 from almacen.eje_cuarentena where empresa_id = e), 'cuarentena: abierta, recuperada y preparada');
   perform pruebas.ok((select piston_id is not null from almacen.eje_cuarentena where origen = 'colada-mapri:ejepend:pd1'), 'unida a su cambio de pistón');
   perform pruebas.ok((select valor->'agarr_base'->>'rec' = '3' and valor->>'revision_desde' = '2026-10-01' from nucleo.ajustes where empresa_id = e and clave = 'ejes'), 'ajuste de ejes');
+  perform pruebas.ok((select jsonb_array_length(valor->'secciones') = 3 and valor->'tolvas'->>'desde' = '2026-11-10'
+                        and (select (b.value)::int from jsonb_each_text(valor->'tolvas'->'base') b) = 2 from nucleo.ajustes where empresa_id = e and clave = 'recambios'),
+                     'ajuste de recambios con las tolvas quitadas de la vieja');
+  perform pruebas.ok((select count(*) = 1 and bool_and(cantidad = 2 and enviado = '2026-10-08' and albaran = 'E-1' and movimiento_id is not null and maquina_id is not null
+                        and proveedor_id is not null) from almacen.fuera where empresa_id = e), 'la barra rota guardada, mandada al taller');
+  perform pruebas.ok((select count(*) = 2 and count(*) filter (where tipo = 'vuelta' and importe = 30 and movimiento_id is not null) = 1 from almacen.fuera_vueltas where empresa_id = e),
+                     'lo que volvió y lo que fue a chatarra');
 end $$;
 
 -- otra vez, con un cambio y un movimiento borrado en la vieja
@@ -140,6 +150,7 @@ begin
                      'repetir: las fichas de trabajador no se tocan');
   perform pruebas.ok((select count(*) from almacen.movimientos where empresa_id = e) = 5, 'repetir: el borrado en la vieja se quita');
   perform pruebas.ok((select cantidad from almacen.movimientos where origen = 'colada-mapri:alm_mov:m2') = 250, 'repetir: el cambiado se cambia');
+  perform pruebas.ok((select count(*) from almacen.fuera_vueltas where empresa_id = e) = 2, 'repetir: no duplica las vueltas');
   perform pruebas.ok((select cuantos from r_resumen where orden = 5) = 1 and (select cuantos from r_resumen where que = 'Movimientos cambiados') = 1, 'resumen de la repetición');
 end $$;
 rollback;

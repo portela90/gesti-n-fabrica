@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { CONF_VACIA, type ConfPistones, type Destino } from './pistones';
+import { confRecambios, type Seccion } from './recambios';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -16,6 +17,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <p className="nota" style={{ marginTop: 0 }}>Aquí se cambian las listas y ajustes del almacén sin tener que programar. Todo queda en el historial.</p>
       <GestoresRelevos c={c} recargar={recargar} />
       <AjustesPistones c={c} recargar={recargar} />
+      <AjustesRecambios c={c} recargar={recargar} />
     </>
   );
 }
@@ -230,6 +232,54 @@ function AjustesPistones({ c, recargar }: { c: Catalogo; recargar: () => void })
         <small className="nota">Si no pones el peso, sale de los viajes a la chatarrería (kilos ÷ pistones). El €/kg, de lo que pagan; si no, este de referencia.</small>
       </div>
       <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de pistones</button>
+    </section>
+  );
+}
+
+function AjustesRecambios({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = confRecambios(c);
+  const [secciones, setSecciones] = useState<(Seccion & { gruposTxt: string })[]>(ini.secciones.map((x) => ({ ...x, gruposTxt: (x.grupos ?? []).join('\n') })));
+  const [motivos, setMotivos] = useState(ini.motivos.join('\n'));
+  const [rotura, setRotura] = useState(ini.motivos_rotura.join('\n'));
+  const [patron, setPatron] = useState(ini.tolvas.patron);
+  const lineas = (t: string) => [...new Set(t.split('\n').map((x) => x.trim().toUpperCase()).filter(Boolean))];
+  const cambia = (i: number, v: Partial<Seccion & { gruposTxt: string }>) => setSecciones((l) => l.map((x, k) => (k === i ? { ...x, ...v } : x)));
+  async function guardar() {
+    if (secciones.some((x) => !x.nombre.trim() || !x.familia)) return aviso('Cada sección necesita un nombre y una familia.');
+    const S: Seccion[] = secciones.map(({ gruposTxt, ...x }) => ({ ...x, nombre: x.nombre.trim(), uno: x.uno.trim() || x.nombre.trim().toLowerCase(), codigo: x.codigo || slug(x.nombre),
+      por_maquina: Math.max(1, Math.min(12, Number(x.por_maquina) || 1)), grupos: gruposTxt.split('\n').map((g) => g.trim()).filter(Boolean) }));
+    const valor = { ...((c.ajustesCrudos.get('recambios') ?? {}) as object), secciones: S, motivos: lineas(motivos), motivos_rotura: lineas(rotura), tolvas: { ...ini.tolvas, patron: patron.trim() } };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'recambios', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ajustes de barras y horno guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Barras y horno">
+      <h2 className="titulo-ir">Barras y horno</h2>
+      <div className="campo"><span>Secciones (cada una es una pestaña con las piezas de su familia)</span>
+        {secciones.map((x, i) => (
+          <div key={i} className="recuento-eje">
+            <div className="fila-campos">
+              <label className="campo"><span>Nombre</span><input value={x.nombre} onChange={(e) => cambia(i, { nombre: e.target.value })} /></label>
+              <label className="campo"><span>Una pieza se llama</span><input value={x.uno} placeholder="barra expulsora" onChange={(e) => cambia(i, { uno: e.target.value })} /></label>
+              <label className="campo"><span>Familia</span><select value={x.familia} onChange={(e) => cambia(i, { familia: e.target.value })}><option value="">Elige…</option>
+                {c.familias.map((f) => <option key={f.id} value={f.codigo}>{f.nombre}</option>)}{x.familia && !c.familias.some((f) => f.codigo === x.familia) && <option value={x.familia}>{x.familia} (no existe todavía)</option>}</select></label>
+              <label className="campo"><span>Cuántas lleva cada máquina</span><input inputMode="numeric" value={x.por_maquina} onChange={(e) => cambia(i, { por_maquina: Number(e.target.value.replace(/\D/g, '')) || 1 })} /></label>
+            </div>
+            <label className="check peq"><input type="checkbox" checked={!!x.recuperar} onChange={(e) => cambia(i, { recuperar: e.target.checked || undefined })} />las rotas se pueden guardar para recuperar</label>
+            <label className="check peq"><input type="checkbox" checked={!!x.tolvas} onChange={(e) => cambia(i, { tolvas: e.target.checked || undefined })} />lleva las tolvas (quitadas, al taller y de vuelta)</label>
+            <label className="campo"><span>Grupos para ordenar las piezas (uno por línea; vacío = sin grupos)</span><textarea rows={3} value={x.gruposTxt} onChange={(e) => cambia(i, { gruposTxt: e.target.value })} /></label>
+            <button type="button" className="enlace" onClick={() => { if (confirm(`¿Quitar la sección ${x.nombre}? Las piezas no se borran.`)) setSecciones((l) => l.filter((_, k) => k !== i)); }}>Quitar sección</button>
+          </div>))}
+        <button type="button" className="boton sec peq" onClick={() => setSecciones((l) => [...l, { codigo: '', nombre: '', uno: '', familia: '', por_maquina: 1, gruposTxt: '' }])}>+ Sección</button>
+      </div>
+      <div className="fila-campos">
+        <label className="campo"><span>Motivos del cambio (uno por línea; «OTRO» pide escribirlo)</span><textarea rows={6} value={motivos} onChange={(e) => setMotivos(e.target.value)} /></label>
+        <label className="campo"><span>Motivos de rotura (preguntan si se guarda para recuperar)</span><textarea rows={3} value={rotura} onChange={(e) => setRotura(e.target.value)} /></label>
+        <label className="campo"><span>Las tolvas son las piezas cuyo nombre o grupo lleva</span><input value={patron} onChange={(e) => setPatron(e.target.value)} /></label>
+      </div>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de barras y horno</button>
     </section>
   );
 }

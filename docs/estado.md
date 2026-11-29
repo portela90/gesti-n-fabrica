@@ -738,7 +738,23 @@ Decidido por Cristian (22/11):
   jsdelivr (gratis, como la vieja; la foto no sale del móvil), busca el código grabado de los ejes que están en el taller, el nº de
   albarán y la fecha, avisa si ese albarán ya entró; los marcados quedan «Llegado, por revisar». `src/almacen/ocr.ts` (en las pruebas,
   `window.__OCR_MOCK`). El lector de verdad no se ha podido probar desde la sesión (la red no llega a jsdelivr). `ejes.spec.ts` (13).
-  **Pendiente de Ejes:** planos (necesita guardar archivos en Supabase: migración nueva).
+  **Pendiente de Ejes:** planos (necesita guardar archivos en Supabase: migración nueva). **Cristian (29/11): los planos se dejan para más
+  adelante** (los de ejes y los de barras, juntos).
+- **Trozo 2c BARRAS Y HORNO hecho (29/11); 0044 y copia SIN APLICAR (esperan el «sí» de Cristian):** decidido por Cristian: **un apartado
+  «Barras y horno» con pestañas** (las secciones del ajuste `recambios`: Barras, Tornillos, Horno; cada una = las piezas de una familia).
+  Cifras (referencias, en stock, para pedir, cambios 30 días); **Registrar cambio** (fecha, inyectora, pieza —primero las de esa máquina; si
+  no tenía, se le asigna sola—, cuántas con botones hasta las que lleva la máquina, motivo con aviso si falta y «Otro» escrito, de qué
+  almacén —producción de su nave con stock—, responsable con «No se sabe»); si es rotura de barra: **guardar para recuperar o chatarra** y
+  «también se ha roto el tornillo tope» → `almacen.apuntar_cambio_recambio` (salidas + barra guardada a la vez). **Barras rotas para
+  recuperar** (guardadas, en el taller, recuperadas este año, gasto, ahorro frente a nuevas; mandar al taller; «han vuelto» convertidas
+  en otra barra, con importe y albarán, y las que no a chatarra → `almacen.apuntar_vuelta_fuera`). **Tolvas del horno** (quitadas =
+  las de partida + cada cambio − las enviadas; en el taller; enviar; han vuelto; sin arreglo; corregir quitadas). Plegados: las piezas
+  (horno por grupos), por inyectora (qué lleva, últimos cambios, registrar cambio en ella) y últimos cambios (60 días). **Ajustes →
+  Barras y horno**: secciones (nombre, familia, cuántas por máquina, se recuperan, lleva tolvas, grupos), motivos, motivos de rotura y
+  cómo se reconocen las tolvas. Migración **0044** (`almacen.fuera`, `almacen.fuera_vueltas`, `_asignar_maquina`, las dos RPC, ajuste
+  `recambios`); copia ampliada (ajuste con las listas de la vieja y las tolvas quitadas, barras rotas guardadas `alm_brec`). Pruebas: BD 84
+  (49) y 90 (15); `recambios.spec.ts` (6). **No hecho (va con Averías, trozo 4):** preguntar si el cambio fue una avería y revisar los
+  cambios de horno que apunta Limpieza; pedidos al proveedor con plano (con los planos); leer albarán de consumibles con foto.
 
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser

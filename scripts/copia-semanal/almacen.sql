@@ -471,6 +471,58 @@ begin
   delete from almacen.eje_reparaciones x where x.empresa_id = v_emp and x.origen like 'colada-mapri:rep:%'
      and not exists (select 1 from public.docs d, jsonb_array_elements(d.data->'items') i where d.col = 'alm_rep' and 'colada-mapri:rep:' || (i->>'id') = x.origen);
   delete from almacen.ejes x where x.empresa_id = v_emp and x.origen like 'colada-mapri:eje:%' and not exists (select 1 from r_eje r where 'colada-mapri:eje:' || r.vieja = x.origen);
+  -- =====================================================================================
+  -- BARRAS, TORNILLOS Y HORNO (trozo 2c, 29/11): ajuste «recambios» y barras rotas guardadas para recuperar
+  -- =====================================================================================
+  -- las listas de la vieja (escritas en su código) pasan a ser el ajuste «recambios»; solo la primera vez (luego se cambian en Ajustes)
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'almacen', 'recambios', jsonb_build_object(
+    'secciones', '[{"codigo": "barra", "nombre": "Barras", "uno": "barra expulsora", "familia": "barra", "por_maquina": 4, "recuperar": true},
+                   {"codigo": "tornillo", "nombre": "Tornillos", "uno": "tornillo tope", "familia": "tornillo", "por_maquina": 1},
+                   {"codigo": "horno", "nombre": "Horno", "uno": "pieza de horno", "familia": "horno", "por_maquina": 1, "tolvas": true,
+                    "grupos": ["Tubos dosificadores", "Conos", "Juntas de cono", "Juntas de tubo dosificador", "Resistencias", "Conexiones estrella",
+                               "Conexiones fase", "Centradores", "Juntas de puerta y tapa", "Juntas de termopar"]}]'::jsonb,
+    'motivos', '["ROTURA", "DESGASTE", "DOBLADA", "ATASCO", "FALLO", "FUGA", "CAMBIO DE REFERENCIA", "PREVENTIVO", "OTRO"]'::jsonb,
+    'motivos_rotura', '["ROTURA", "DOBLADA"]'::jsonb,
+    'tolvas', jsonb_build_object('patron', 'tolva', 'desde', coalesce(c->'tquit'->>'ini', '2026-11-10'),
+      'base', coalesce((select jsonb_object_agg(e.nueva::text, b.value::numeric) from jsonb_each_text(coalesce(c->'tquit'->'base', '{}')) b
+                         join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'articulo' and e.vieja = b.key), '{}'))))
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  -- barras rotas guardadas (colección alm_brec)
+  with q as (
+    insert into almacen.fuera (empresa_id, clase, fecha, articulo_id, cantidad, maquina_id, movimiento_id, enviado, proveedor_id, albaran, origen, extra, creado)
+    select v_emp, 'recuperar', (i->>'f')::date, e.nueva, greatest(1, (i->>'cant')::int),
+           (select x.id from nucleo.activos x where x.empresa_id = v_emp and x.codigo = i->>'maq'),
+           (select m.id from almacen.movimientos m where m.origen = 'colada-mapri:alm_mov:' || (i->>'mov')),
+           nullif(i->'env'->>'f', '')::date,
+           (select p.nueva from almacen.equivalencias p where p.empresa_id = v_emp and p.clase = 'proveedor' and p.vieja = i->'env'->>'prov'),
+           nullif(left(i->'env'->>'alb', 80), ''), 'colada-mapri:brec:' || (i->>'id'), jsonb_strip_nulls(jsonb_build_object('apuntado_por', i->>'por')),
+           coalesce(to_timestamp((i->>'ts')::numeric / 1000), now())
+      from public.docs d, jsonb_array_elements(d.data->'items') i
+      join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'articulo' and e.vieja = i->>'art'
+     where d.col = 'alm_brec' and jsonb_typeof(d.data->'items') = 'array'
+    on conflict (origen) where origen is not null do update set fecha = excluded.fecha, articulo_id = excluded.articulo_id, cantidad = excluded.cantidad,
+      maquina_id = excluded.maquina_id, movimiento_id = excluded.movimiento_id, enviado = excluded.enviado, proveedor_id = excluded.proveedor_id, albaran = excluded.albaran
+      where (almacen.fuera.fecha, almacen.fuera.articulo_id, almacen.fuera.cantidad, almacen.fuera.maquina_id, almacen.fuera.movimiento_id, almacen.fuera.enviado,
+             almacen.fuera.proveedor_id, almacen.fuera.albaran)
+        is distinct from (excluded.fecha, excluded.articulo_id, excluded.cantidad, excluded.maquina_id, excluded.movimiento_id, excluded.enviado, excluded.proveedor_id, excluded.albaran)
+    returning (xmax = 0) nuevo)
+  insert into r_resumen select 40, case when nuevo then 'Barras rotas guardadas nuevas' else 'Barras rotas guardadas cambiadas' end, count(*), null from q group by nuevo;
+  -- lo que ha vuelto o ha ido a chatarra
+  insert into almacen.fuera_vueltas (empresa_id, fuera_id, fecha, tipo, cantidad, articulo_id, importe, albaran, movimiento_id, origen)
+  select v_emp, f.id, (v.x->>'f')::date, v.tipo, greatest(1, (v.x->>'cant')::int),
+         (select e.nueva from almacen.equivalencias e where e.empresa_id = v_emp and e.clase = 'articulo' and e.vieja = v.x->>'art'),
+         nullif(v.x->>'eur', '')::numeric, nullif(left(v.x->>'alb', 80), ''),
+         (select m.id from almacen.movimientos m where m.origen = 'colada-mapri:alm_mov:' || (v.x->>'mov')),
+         'colada-mapri:brec:' || (i->>'id') || ':' || v.tipo || ':' || v.k
+    from public.docs d, jsonb_array_elements(d.data->'items') i
+    join almacen.fuera f on f.origen = 'colada-mapri:brec:' || (i->>'id')
+    cross join lateral (select 'vuelta' tipo, t.x, t.k from jsonb_array_elements(coalesce(i->'vuelta', '[]')) with ordinality t(x, k)
+                        union all select 'chatarra', t.x, t.k from jsonb_array_elements(coalesce(i->'chat', '[]')) with ordinality t(x, k)) v
+   where d.col = 'alm_brec' and jsonb_typeof(d.data->'items') = 'array'
+  on conflict (origen) where origen is not null do nothing;
+  delete from almacen.fuera x where x.empresa_id = v_emp and x.origen like 'colada-mapri:brec:%'
+     and not exists (select 1 from public.docs d, jsonb_array_elements(d.data->'items') i where d.col = 'alm_brec' and 'colada-mapri:brec:' || (i->>'id') = x.origen);
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;
