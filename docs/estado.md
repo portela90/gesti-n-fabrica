@@ -929,7 +929,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   con los datos de verdad: 0 distintas en 122 parejas, 687/687), encender «Lo que gasta Limpieza» con la fecha del día, invitar a las dos
   personas del almacén viejo (decidido: **Encargado** quien apunta y **Solo lectura** quien consulta), avisar a los de hornos (los QR abren
   la vieja), comprobar al acabar el día; después, se acaban las copias y queda lo pendiente (ficha del horno con QR, «toca vaciar», gasto en €, planos).
-- **PLANOS DE BARRAS Y DE EJES (29/11, pedido por Cristian: «todo menos dibujar encima»; 0059 SIN APLICAR, falta su «sí»).** Como la vieja:
+- **PLANOS DE BARRAS Y DE EJES (29/11, pedido por Cristian: «todo menos dibujar encima»; 0059 APLICADA por Claude con su «sí» el 29/11, comprobada: 17 barras con revisiones y 18 con medidas, 16 modelos).** Como la vieja:
   en la ficha de cada barra (o tornillo) y en cada modelo de eje (Ejes → Modelos → «Plano …») el cuadro **Plano** con la revisión vigente
   (Rev. 01, 02…), su miniatura, las cotas críticas y «Modificado hace N días» si cambió en el último mes. **Cambiar medidas** dibuja el plano
   solo con ellas (el dibujo es el de la vieja pasado tal cual, `src/almacen/planos-dibujo.ts`) y rellena «qué cambia» con las medidas tocadas;
@@ -939,7 +939,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   llevan plano (nada de la planta en el código). Permiso nuevo **`almacen.plano.editar`** (encargado). Los 34 planos de la vieja ya están en
   la nueva (17 barras con revisiones y 16 modelos); el único archivo subido en la vieja (una foto) no se puede traer: sale como
   «archivo de la app vieja». La copia semanal respeta las revisiones hechas en la nueva. Migración **0059**; pruebas: BD 102 (10);
-  `planos.spec.ts` (6). **Al aplicarla:** poner el ajuste «planos» (nombre, material, familias barra y tornillo).
+  `planos.spec.ts` (6). Ajuste «planos» puesto en la base de datos (nombre y material del cajetín; familia de barras y tornillos).
 
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
