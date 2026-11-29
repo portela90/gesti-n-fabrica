@@ -876,7 +876,7 @@ Decidido por Cristian (22/11):
 ### Día del cambio del Almacén (29/11) — EN CURSO
 Decidido por Cristian: **primero unir Limpieza y Almacén** (en la vieja Limpieza descuenta sola del almacén: 98 salidas en 6 semanas; la
 Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cambio. Por partes:
-- **Parte 1, tareas que gastan material, hecha (0055 SIN APLICAR, falta el «sí» de Cristian).** Puente por el núcleo (ningún módulo toca
+- **Parte 1, tareas que gastan material, hecha; 0055 APLICADA por Claude con el «sí» de Cristian (29/11): las 11 habituales con su material (= vieja, leída de limpieza-cie sin tocarla), ajuste `consumos` con los 9 aceites, taladrinas y jabones desde Baldas y el Pistonwax reponiendo N1A (Nave 1) o N2 (Nave 2), «desde» VACÍO (no descuenta hasta el día del cambio); 0 consumos y 0 salidas.** Puente por el núcleo (ningún módulo toca
   las tablas de otro): `nucleo.consumos` (lo que una unidad gasta de un almacén; solo lo escriben los disparadores de los módulos con
   `nucleo.apuntar_consumo`/`quitar_consumo`; sin acceso por la API), `nucleo.articulos_para_consumo` (artículos de las unidades con almacén).
   **Limpieza:** la tarea dice qué gasta (artículo de la Fábrica) y cuánto (vacío = lo pone quien la hace, con la nave: «Terminar» lo pide);
