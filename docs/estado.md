@@ -956,7 +956,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   (los temas de las incidencias) y no dice dónde, no deja. Lo **urgente** sale el primero y con su chapa en Mi día y en Hoy del equipo (filtro
   «Urgentes» en el ordenador); en el trabajo, «Abierto por». Arreglado de paso: varias fotos seguidas en la cola se mandan todas a la vez (antes la
   segunda esperaba 30 s). Migración **0060**; pruebas: BD 103 (33); `corregir-trabajos.spec.ts` (8).
-- **PEDIR QUEDARSE, AVISO DE FIN DE JORNADA Y CHECKLISTS CON «NO APLICA» (29/11, parte 2 del cotejo; 0061 SIN APLICAR, falta su «sí»).** Como la vieja:
+- **PEDIR QUEDARSE, AVISO DE FIN DE JORNADA Y CHECKLISTS CON «NO APLICA» (29/11, parte 2 del cotejo; 0061 APLICADA por Claude con su «sí» el 29/11, comprobada: un operario de lunes acaba a las 16:00).** Como la vieja:
   al abrir el día y cada minuto, si a un trabajo suyo de hoy no le da tiempo (o quedan 30 min de su jornada, que sale de su horario en la
   ficha; sin horario o si hoy falta, no avisa), **«Se acaba tu jornada»** (urgente o no) con «Me da tiempo», «No me da tiempo: pedir permiso»
   y «Lo dejo para mañana» (sale una vez por trabajo y día). **«¿Necesitas quedarte?»** (también «Necesito quedarme» dentro del trabajo):
