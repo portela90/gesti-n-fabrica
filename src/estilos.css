@@ -909,3 +909,9 @@ input.mal { border-color: #b91c1c; }
   .col-mes td[data-t]::before { content: attr(data-t); display: block; font-size: 12px; opacity: .7; font-weight: 400; }
   .col-mes td:empty { display: none; }
 }
+
+/* Coladas, tanda 4b */
+.col-cambio { padding: 8px 10px; border-left: 4px solid #94a3b8; background: var(--sup); border-radius: 6px; margin: 6px 0; }
+.col-cambio.warn { border-left-color: #d97706; } .col-cambio.bad { border-left-color: #b91c1c; }
+.col-graf svg { display: block; max-width: 100%; height: auto; }
+.col-ley { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }

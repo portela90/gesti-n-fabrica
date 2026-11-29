@@ -1,8 +1,8 @@
 // Coladas → Informes, como la vieja (06-cierre-de-mes.js: vConsultas, vCierre, barraMeses, avisoCierre; 06b: «Antes de cerrar»,
 // comparar con la fábrica, consumo como lo calcula la fábrica, recuento de cierre guiado, candado; 06d: ficha del mes). Arriba, las
 // pestañas de los meses (al tocar uno, todo lo de ese mes en una página); debajo, los mosaicos: Cierre de mes y Movimientos.
-// Lo que llega más adelante: la valoración en euros (con los precios, trozo 5), y el registro de cambios, el informe anual, las
-// aprobaciones, el repaso de la semana y los gráficos (tanda 4b).
+// Más mosaicos (Informes2.tsx): Repaso de la semana, Registro de cambios, Informe del año, Por aprobar y Aluminio por mes.
+// Lo que llega más adelante: la valoración en euros (con los precios, trozo 5).
 // Diferencia con la vieja: «Enviar por correo» manda el Excel con el menú de compartir del móvil (o lo descarga): no hay servicio de
 // correo gratis en la app nueva.
 import { useMemo, useState } from 'react';
@@ -15,6 +15,7 @@ import { Panel, type Tile } from './Consumo';
 import { EditarApunte, FichaColada } from './Ficha';
 import { RecuentoFisico } from './Lotes';
 import { FotoAlbaran } from './Entrada';
+import { aprobLista, Graficos, InformeAnual, PorAprobar, Registro, RegistroMes, Repaso } from './Informes2';
 import {
   AJ_MOT, checksCierre, csvDe, cuadreFab, f2, filtrados, filtroVacio, informeMes, labIni, Mayus, mesesConAlgo, mesesConApuntes, mesPrevDe, nomLinea, periodo,
   recuentoCierre, textoCierre, tipoTxt, type Filtro, type InformeMes, type Ir,
@@ -30,19 +31,32 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
   const [cierreMes, setCierreMes] = useState(() => ms.find((m) => m < act) || ms[0] || act);
   const [f, setF] = useState<Filtro>(filtroVacio);
   const I = useMemo(() => informeMes(D, cierreMes), [D, cierreMes]);
+  const { puede } = useSesion();
+  const nApr = aprobLista(D).length;
   const tiles: Tile[] = [
     { v: 'cierre', id: 'cierre', st: I.todoOk ? 'ok' : 'bad', t: 'Cierre de mes', big: '', u: '', sub: `${Mayus(nomMes(cierreMes))} · ${I.todoOk ? 'todo cuadra' : 'hay descuadres'}`, pill: I.todoOk ? '✓' : 'Revisar', fn: () => setVista('cierre') },
+    { v: 'repaso', id: 'repaso', st: 'na', t: 'Repaso de la semana', big: '', u: '', sub: 'lo que conviene arreglar antes del cierre', fn: () => setVista('repaso') },
+    ...(puede('coladas.historial.ver') ? [{ v: 'registro', id: 'registro', st: 'na' as const, t: 'Registro de cambios', big: '', u: '', sub: 'quién cambió qué y cuándo', fn: () => setVista('registro') }] : []),
+    { v: 'anual', id: 'anual', st: 'na', t: 'Informe del año', big: '', u: '', sub: 'para la auditoría, en Excel', fn: () => setVista('anual') },
+    ...(D.aprob.ajuste_kg || nApr ? [{ v: 'aprob', id: 'aprob', st: 'na' as const, t: 'Por aprobar', big: '', u: '', sub: 'el visto bueno de los ajustes grandes', fn: () => setVista('aprob') }] : []),
+    { v: 'graf', id: 'graf', st: 'na', t: 'Aluminio por mes', big: '', u: '', sub: 'consumo y entradas de los últimos 12 meses', fn: () => setVista('graf') },
     { v: 'mov', id: 'mov', st: 'na', t: 'Movimientos', big: '', u: '', sub: 'consultar y descargar para Excel', fn: () => setVista('mov') },
   ];
+  const TIT: Record<string, string> = { cierre: 'Cierre de mes', repaso: 'Repaso de la semana', registro: 'Registro de cambios', anual: 'Informe del año', aprob: 'Por aprobar', graf: 'Aluminio por mes', mov: 'Movimientos' };
   const irMes = (m: string) => { setMesSel(m); if (m) { setF({ ...f, desde: `${m}-01`, hasta: finDeMes(m) }); if (ms.includes(m)) setCierreMes(m); } else setF({ ...f, desde: '', hasta: '' }); };
   return (
     <>
       <AvisoCierre D={D} recargar={recargar} revisar={(m) => { setMesSel(''); setCierreMes(m); setVista('cierre'); }} />
       <BarraMeses D={D} sel={mesSel} ir={irMes} />
       {mesSel ? <FichaMes D={D} m={mesSel} recargar={recargar} alCierre={() => { setCierreMes(mesSel); setMesSel(''); setVista('cierre'); }} />
-        : <Panel tiles={tiles} vista={vista} setVista={setVista} titulo={vista === 'cierre' ? 'Cierre de mes' : 'Movimientos'}>
+        : <Panel tiles={tiles} vista={vista} setVista={setVista} titulo={TIT[vista] ?? ''}>
           {vista === 'cierre' && <Cierre D={D} I={I} ms={ms} setMes={setCierreMes} recargar={recargar} />}
           {vista === 'mov' && <Movimientos D={D} f={f} setF={setF} recargar={recargar} />}
+          {vista === 'repaso' && <Repaso D={D} recargar={recargar} />}
+          {vista === 'registro' && <Registro D={D} />}
+          {vista === 'anual' && <InformeAnual D={D} />}
+          {vista === 'aprob' && <PorAprobar D={D} recargar={recargar} />}
+          {vista === 'graf' && <Graficos D={D} />}
         </Panel>}
     </>
   );
@@ -409,6 +423,7 @@ function Movimientos({ D, f, setF, recargar }: { D: DatosColadas; f: Filtro; set
 
 // ---------- ficha del mes (para la auditoría) ----------
 function FichaMes({ D, m, recargar, alCierre }: { D: DatosColadas; m: string; recargar: () => void; alCierre: () => void }) {
+  const { puede } = useSesion();
   const I = useMemo(() => informeMes(D, m), [D, m]), Sf = I.Sf;
   const lote = (id?: string | null) => D.lotes.find((x) => x.id === id);
   const ms = D.movs.filter((r) => !r.h && r.f && r.f >= I.d1 && r.f <= I.dn);
@@ -467,6 +482,7 @@ function FichaMes({ D, m, recargar, alCierre }: { D: DatosColadas; m: string; re
         ? T(['Colada', 'Nave y aleación', 'Dónde', 'Entró', 'Proveedor', 'Fardos', 'Kg'], I.coladas.map((x) => [x.l.nombre, nomLinea(D, { nave: x.l.nave, mat: x.l.material }), x.donde === 'externo' ? 'Externo' : 'Nave', dmyA(x.l.entrada), x.l.proveedor || '—', fmt(x.s.fa), fmt(x.s.kg)]),
           [5, 6], ['Total', '', '', '', '', fmt(I.coladas.reduce((a, x) => a + x.s.fa, 0)), fmt(I.coladas.reduce((a, x) => a + x.s.kg, 0))])
         : <p className="vacio">No quedaba ninguna colada.</p>)}
+      {puede('coladas.historial.ver') && <RegistroMes D={D} m={m} />}
       <Arrastre D={D} I={I} />
       <Fabrica D={D} I={I} recargar={recargar} />
     </>

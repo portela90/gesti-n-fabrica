@@ -21,7 +21,7 @@ insert into public.docs values
                             "dia": {"2026-11-04|Nave 1|Mañana": ["h2"]}},
                    "rdiarioN": {"Nave 1": {"f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}},
                    "envioParte": {"tel": "34 600 000 000", "email": "jefe@ejemplo.invalid"},
-                   "fab": {"2026-10": {"Nave 1|L-2630": {"ini": 14000, "fin": 13300.5, "raro": "x"}}}, "cierres": {"2026-09": {"enviado": "2026-10-01T08:00:00Z", "a": "jefe@ejemplo.invalid"}},
+                   "aprob": {"desde": "2026-10-01", "quien": ["x"], "ajuste_kg": 500}, "fab": {"2026-10": {"Nave 1|L-2630": {"ini": 14000, "fin": 13300.5, "raro": "x"}}}, "cierres": {"2026-09": {"enviado": "2026-10-01T08:00:00Z", "a": "jefe@ejemplo.invalid"}},
                    "recuentos": [{"f": "2026-10-06", "nave": "Nave 1", "donde": "nave", "n": 2, "de": 2, "dif": 1}, {"f": "2026-10-07", "nave": "Nave 2", "donde": "externo", "n": 1, "de": 3, "dif": 0}]}'),
   ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
                               {"i": "r2", "f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}]}'),
@@ -33,6 +33,7 @@ insert into public.docs values
                                 {"i": "m0", "t": "C", "f": "2026-07-07", "h": true, "n": "C99", "fa": 3, "kg": 2100, "ml": "L-2521-B", "nv": "Nave 1"}]}'),
   ('mov', '2026-10', '{"items": [{"i": "m2", "t": "E", "f": "2026-10-01", "d": "L02", "fa": 30, "kg": 21000, "p": "Metales Dos", "a": "AB-2", "ft": "foto1"},
                                 {"i": "m3", "t": "A", "f": "2026-10-05", "d": "L01", "fa": 1, "kg": 700, "n": "Recuento", "rel": ["2026-10-04|Tarde", "2026-10-05|Mañana"], "mot": "con"},
+                                {"i": "m7", "t": "A", "f": "2026-10-05", "o": "L01", "fa": 1, "kg": 700, "apr": {"est": "ok", "por": "Jefa Vieja", "uid": "nadie", "ts": 1791273600000}},
                                 {"i": "m4", "t": "T", "f": "2026-10-06", "o": "L02", "d": "L02", "fa": 0, "kg": 0, "n": "Subida"},
                                 {"i": "m5", "t": "G", "f": "2026-10-07", "u": "Tarde", "kg": -40, "nv": "Nave 2"},
                                 {"i": "m6", "t": "C", "f": "2026-10-08", "u": "Noche", "o": "LXX", "fa": 1}]}');
@@ -45,7 +46,7 @@ select pruebas.ok((select count(*) = 1 from nucleo.proveedores where lower(nombr
 select pruebas.ok((select count(*) = 1 from nucleo.proveedores where nombre = 'Metales Dos'), 'y se crea el que falta');
 select pruebas.ok((select count(*) = 2 from coladas.coladas), 'las dos coladas');
 select pruebas.ok((select externo and albaran is null and extra = '{"rara": 1}' from coladas.coladas where nombre = 'COL-B'), 'externo, sin albarán y lo raro en extra');
-select pruebas.ok((select count(*) = 6 from coladas.apuntes), 'seis apuntes (el de una colada que no existe no se copia)');
+select pruebas.ok((select count(*) = 7 from coladas.apuntes), 'siete apuntes (el de una colada que no existe no se copia)');
 select pruebas.ok((select que from r_resumen where orden = 4 and cuantos = 1 and detalle = 'm6') is not null, 'y sale en el resumen');
 select pruebas.ok((select historico and colada_o is null and kg = 2100 from coladas.apuntes where origen = 'apunte-viejo:m0'), 'el histórico, sin colada');
 select pruebas.ok((select colada_o = colada_d from coladas.apuntes where tipo = 'T'), 'el traslado, de la colada a sí misma');
@@ -79,15 +80,18 @@ select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos) and (sele
 select pruebas.ok((select (valor->'2026-10'->((select id::text from nucleo.centros where nombre = 'NAVE 1' and empresa_id = 'c7c7c7c7-0000-0000-0000-000000000001') || '|' ||
                           (select id::text from coladas.aleaciones where codigo = 'L-2630')))::jsonb = '{"ini": 14000, "fin": 13300.5}' from nucleo.ajustes where modulo = 'coladas' and clave = 'fab'), 'las cifras de la fábrica, con la nave y la aleación nuevas');
 select pruebas.ok((select valor->'2026-09'->>'a' = 'jefe@ejemplo.invalid' from nucleo.ajustes where modulo = 'coladas' and clave = 'cierres'), 'los cierres mandados');
+select pruebas.ok((select valor = '{"desde": "2026-10-01", "ajuste_kg": 500}' from nucleo.ajustes where modulo = 'coladas' and clave = 'aprobaciones'), 'qué pide visto bueno (sin la lista de personas)');
+select pruebas.ok((select estado = 'ok' and creado_por is null and origen like '%|Jefa Vieja' from coladas.aprobaciones), 'el visto bueno de la vieja, con quién lo dio');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
 update public.docs set data = jsonb_set(data, '{items}', (select jsonb_agg(x) from jsonb_array_elements(data->'items') x where x->>'i' <> 'm3')) where col = 'mov' and id = '2026-10';
 \ir ../../scripts/copia-semanal/coladas.sql
-select pruebas.ok((select count(*) = 5 from coladas.apuntes) and (select count(*) = 2 from coladas.coladas), 'repetida: sin duplicar y sin el ajuste quitado en la vieja');
+select pruebas.ok((select count(*) = 6 from coladas.apuntes) and (select count(*) = 2 from coladas.coladas), 'repetida: sin duplicar y sin el ajuste quitado en la vieja');
 select pruebas.ok((select count(*) = 2 from coladas.maquinas_eventos) and (select count(*) = 2 from coladas.paros), 'ni las máquinas ni los paros');
 select pruebas.ok((select cuantos = 0 from r_resumen where orden = 8), 'y sigue cuadrando');
 select pruebas.ok((select count(*) = 2 from coladas.recuentos) and (select count(*) = 3 from coladas.horneros) and (select count(*) = 3 from coladas.horneros_semana), 'ni los recuentos ni los horneros');
 select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos), 'ni los recuentos físicos');
+select pruebas.ok((select count(*) = 1 from coladas.aprobaciones), 'ni los vistos buenos');
 select pruebas.ok((select cardinality(personas) = 0 from coladas.horneros_semana where puesto = 'cuchara'), 'y lo cambiado en la nueva se queda');
 rollback;

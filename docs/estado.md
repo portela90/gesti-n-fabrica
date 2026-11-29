@@ -1006,6 +1006,15 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   en la app nueva. El Excel no lleva colores ni celdas unidas. Falta la valoración en euros (trozo 5) y la tanda 4b (registro de cambios,
   informe anual, aprobaciones, repaso de la semana, gráficos).
 
+- **Tanda 4b hecha (29/11; 0068 SIN APLICAR, falta su «sí»):** en **Informes**, mosaicos **Repaso de la semana** (relevos sin consumo, ajustes
+  sin motivo con «¿por qué no cuadraba?» (`poner_motivo`), pendientes de pesar, fardos sin etiqueta de más de una semana, desvío de cada
+  línea, coladas con kilos sueltos, sin albarán y báscula), **Registro de cambios** (`coladas.registro`, del historial del núcleo, con quién;
+  también en la ficha del mes; permiso `coladas.historial.ver`), **Informe del año** (Excel con 5 hojas: resumen, camiones, por proveedor,
+  ajustes y cierres), **Por aprobar** (los ajustes de más de X kg desde un día, ajuste «aprobaciones»; `coladas.aprobaciones` como en el
+  Almacén; permiso `coladas.aprobacion.dar`, de partida administrador y encargado) y **Aluminio por mes** (gráfico de barras propio, sin
+  librerías). La copia trae `cfg.aprob` y el visto bueno de cada ajuste. Pruebas: BD 107 (46), 111 (16); `coladas-informes.spec.ts` (9).
+  Falta: el aviso al móvil de lo que hay por aprobar, los camiones del Plan en el repaso y los precios del informe del año (trozo 5).
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

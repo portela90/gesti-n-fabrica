@@ -45,6 +45,8 @@ export interface DatosColadas {
   /** Cierre de mes: quién y cuándo cerró cada mes, los recuentos físicos, las cifras de la fábrica y los cierres mandados. */
   cerradoInfo: Record<string, { ts: string; por: string | null }>; recFis: RecFis[];
   fab: Record<string, Record<string, { ini?: number; ent?: number; con?: number; fin?: number }>>; cierres: Record<string, { enviado?: string; omitido?: string; a?: string }>;
+  /** Qué ajustes piden visto bueno: desde un día, de más de X kg. */
+  aprob: { desde?: string; ajuste_kg?: number };
 }
 /** Un recuento físico (cfg.recuentos de la vieja): n contadas de las que había (de) y los ajustes (dif). */
 export interface RecFis { f: string; nave: string; donde: 'nave' | 'externo'; n: number; de: number; dif: number }
@@ -139,6 +141,7 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     recFis: rf.map((x) => ({ f: x.fecha, nave: x.centro_id, donde: x.externo ? 'externo' : 'nave', n: x.contadas, de: x.de, dif: x.ajustes })),
     fab: (ajustes.get('fab') ?? {}) as DatosColadas['fab'],
     cierres: (ajustes.get('cierres') ?? {}) as DatosColadas['cierres'],
+    aprob: (ajustes.get('aprobaciones') ?? {}) as DatosColadas['aprob'],
   };
 }
 

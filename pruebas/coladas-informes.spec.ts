@@ -7,7 +7,7 @@ const U = 'eeeeeeee-0000-0000-0000-000000000001';
 const N1 = 'eeeeeeee-0000-0000-0000-0000000000c1', N2 = 'eeeeeeee-0000-0000-0000-0000000000c2';
 const A9 = 'eeeeeeee-0000-0000-0000-0000000000a9', A12 = 'eeeeeeee-0000-0000-0000-0000000000a2';
 const AHORA = new Date('2026-11-18T10:00:00');
-const PERM = ['coladas.stock.ver', 'coladas.apunte.apuntar', 'coladas.apunte.corregir', 'coladas.colada.editar', 'coladas.ajuste.editar', 'coladas.mes.cerrar'];
+const PERM = ['coladas.stock.ver', 'coladas.apunte.apuntar', 'coladas.apunte.corregir', 'coladas.colada.editar', 'coladas.ajuste.editar', 'coladas.mes.cerrar', 'coladas.historial.ver', 'coladas.aprobacion.dar'];
 const sesion = { usuario: { id: USUARIO.id, nombre: 'Jefa Prueba', superadmin: false, empresa_actual: null },
   empresas: [{ id: U, codigo: 'fab-e', nombre: 'Fábrica E', modulos: ['coladas'], permisos: PERM }] };
 const colada = (id: string, nombre: string, o: Record<string, unknown> = {}) => ({ id, empresa_id: U, nombre, aleacion_id: A9, centro_id: N1, externo: false, proveedor_id: null,
@@ -39,10 +39,15 @@ const tablas = () => {
     ],
     'coladas.meses_cerrados': [], 'coladas.maquinas_eventos': [] as Record<string, unknown>[], 'coladas.paros': [] as Record<string, unknown>[],
     'coladas.recuentos': [] as Record<string, unknown>[], 'coladas.horneros': [] as Record<string, unknown>[], 'coladas.horneros_semana': [] as Record<string, unknown>[],
-    'coladas.horneros_dia': [] as Record<string, unknown>[], 'coladas.recuentos_fisicos': [] as Record<string, unknown>[],
+    'coladas.horneros_dia': [] as Record<string, unknown>[], 'coladas.recuentos_fisicos': [] as Record<string, unknown>[], 'coladas.aprobaciones': [] as Record<string, unknown>[],
   };
 };
-const RPC = { guardar_ajuste: () => null, horneros_lista: () => [], cerrar_mes: () => null, reabrir_mes: () => null };
+const RPC = { guardar_ajuste: () => null, horneros_lista: () => [], cerrar_mes: () => null, reabrir_mes: () => null, poner_motivo: () => null,
+  aprobaciones_lista: (_: unknown, t: Record<string, Record<string, unknown>[]>) => (t['coladas.aprobaciones'] ?? []).map((a) => ({ ...a, por: 'Jefa Prueba', creado: '2026-11-18T09:00:00Z' })),
+  registro: () => [
+    { id: 2, en: '2026-11-17T10:15:00Z', tabla: 'apuntes', accion: 'cambiar', antes: { tipo: 'C', fecha: '2026-11-16', turno_id: 'M', colada_o: 'L1', fardos: 3 }, despues: { tipo: 'C', fecha: '2026-11-16', turno_id: 'M', colada_o: 'L1', fardos: 4 }, quien: 'Jefa Prueba' },
+    { id: 1, en: '2026-11-16T08:00:00Z', tabla: 'apuntes', accion: 'crear', antes: null, despues: { tipo: 'C', fecha: '2026-11-16', colada_o: 'L1', fardos: 3 }, quien: null },
+    { id: 3, en: '2026-11-15T08:00:00Z', tabla: 'ajustes', accion: 'cambiar', antes: { clave: 'minimos' }, despues: { clave: 'minimos', modulo: 'coladas' }, quien: 'Jefa Prueba' }] };
 const cuerpos = (sim: { metodo: string; ruta: string; cuerpo: unknown }[], metodo: string, ruta: string) => sim.filter((l) => l.metodo === metodo && l.ruta.includes(ruta)).map((l) => l.cuerpo as Record<string, unknown>);
 async function abrir(page: Page, ruta: string, t = tablas()) {
   page.on('dialog', (d) => d.accept());
@@ -126,4 +131,69 @@ test('a 320 px no se sale nada: cierre, movimientos y ficha del mes', async ({ p
   expect(await desbordes(page)).toEqual([]);
   await page.getByRole('tab', { name: 'Octubre de 2026' }).click();
   expect(await desbordes(page)).toEqual([]);
+});
+
+test('repaso de la semana: el ajuste sin motivo se arregla aquí', async ({ page }) => {
+  const t = tablas(); t['coladas.apuntes'].push(apunte('A', '2026-11-17', { colada_d: 'L1', fardos: 1, kg: 700 }) as never);
+  const sim = await abrir(page, './#/m/coladas/informes', t);
+  await page.getByRole('button', { name: 'Repaso de la semana' }).click();
+  const r = page.getByRole('region', { name: 'Repaso de la semana' });
+  await expect(r).toContainText('1 ajuste sin motivo');
+  await r.getByRole('button', { name: /COL-1 · 17\/11 · \+1 f/ }).click();
+  await page.getByLabel('Motivo').selectOption('colada');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Motivo guardado')).toBeVisible();
+  expect(cuerpos(sim, 'POST', '/rpc/poner_motivo')[0]).toMatchObject({ p_motivo: 'colada' });
+});
+
+test('registro de cambios, informe del año y aluminio por mes', async ({ page }) => {
+  const err = vigilar(page);
+  await abrir(page, './#/m/coladas/informes');
+  await page.getByRole('button', { name: 'Registro de cambios' }).click();
+  const r = page.getByRole('region', { name: 'Registro de cambios' });
+  await expect(r).toContainText('Cambiado: Consumo · COL-1 · Nave Uno · 16/11 mañana');
+  await expect(r).toContainText('fardos 3 → 4');
+  await expect(r).not.toContainText('Nuevo:');
+  await r.getByRole('button', { name: 'Todo' }).click();
+  await expect(r).toContainText('directo en la base de datos');
+  await r.getByRole('button', { name: 'Ajustes de la app' }).click();
+  await expect(r).toContainText('Ajustes de la app: Mínimos');
+  await page.getByRole('button', { name: '← Panel' }).first().click();
+  await page.getByRole('button', { name: 'Informe del año' }).click();
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar el año en Excel' }).click();
+  expect((await descarga).suggestedFilename()).toBe('colada-ano-2026.xlsx');
+  await page.getByRole('button', { name: '← Panel' }).first().click();
+  await page.getByRole('button', { name: 'Aluminio por mes' }).click();
+  await expect(page.getByRole('img', { name: 'Consumo de aluminio por mes' })).toBeVisible();
+  expect(err).toEqual([]);
+});
+
+test('por aprobar: los ajustes grandes piden el visto bueno', async ({ page }) => {
+  const t = tablas(); t.ajustes.push({ empresa_id: U, modulo: 'coladas', clave: 'aprobaciones', valor: { desde: '2026-10-01', ajuste_kg: 500 } } as never);
+  const sim = await abrir(page, './#/m/coladas/informes', t);
+  await page.getByRole('button', { name: 'Por aprobar' }).click();
+  const r = page.getByRole('region', { name: 'Por aprobar' });
+  await expect(r).toContainText('Ajuste de −700 kg (1 f) · colada COL-1');
+  await r.getByRole('button', { name: 'Rechazar' }).click();
+  await r.getByLabel('Por qué no').fill('Cuéntalo otra vez');
+  await r.getByRole('button', { name: 'Confirmar rechazo' }).click();
+  await expect(page.getByText('Rechazado: queda marcado para corregir')).toBeVisible();
+  expect(cuerpos(sim, 'POST', 'v1/aprobaciones')[0]).toMatchObject({ apunte_id: 'ap2', estado: 'no', motivo: 'Cuéntalo otra vez' });
+  await expect(r).toContainText('Rechazados: hay que corregir (1)');
+  await r.getByRole('button', { name: 'Ya está corregido' }).click();
+  await expect(page.getByText('Marcado como corregido')).toBeVisible();
+  expect(cuerpos(sim, 'POST', 'v1/aprobaciones')[1]).toMatchObject({ estado: 'corr' });
+});
+
+test('a 320 px no se sale nada: repaso, registro, por aprobar y gráficos', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const t = tablas(); t.ajustes.push({ empresa_id: U, modulo: 'coladas', clave: 'aprobaciones', valor: { ajuste_kg: 500 } } as never);
+  await abrir(page, './#/m/coladas/informes', t);
+  for (const n of ['Repaso de la semana', 'Registro de cambios', 'Por aprobar', 'Aluminio por mes']) {
+    await page.getByRole('button', { name: n }).click();
+    await expect(page.getByRole('region', { name: n })).toBeVisible();
+    expect(await desbordes(page), n).toEqual([]);
+    await page.getByRole('button', { name: '← Panel' }).first().click();
+  }
 });

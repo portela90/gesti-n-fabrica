@@ -258,6 +258,21 @@ begin
    where k ~ '^\d{4}-\d\d$' and jsonb_typeof(v) = 'object'
   on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
 
+  -- ---------- aprobaciones (trozo 4b): cfg.aprob {desde, ajuste_kg} y el visto bueno de cada ajuste (apuntes.extra.apr {est, por, uid, ts}) ----------
+  if jsonb_typeof(cfg->'aprob') = 'object' then
+    insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+    values (v_emp, null, 'coladas', 'aprobaciones', jsonb_strip_nulls(jsonb_build_object('desde', cfg->'aprob'->'desde', 'ajuste_kg', cfg->'aprob'->'ajuste_kg')))
+    on conflict (empresa_id, centro_id, modulo, clave) do update set valor = excluded.valor;
+  end if;
+  insert into coladas.aprobaciones (empresa_id, apunte_id, estado, motivo, origen, creado, creado_por)
+  select v_emp, a.id, a.extra->'apr'->>'est', left(a.extra->'apr'->>'mot', 300), 'apr-viejo:' || a.origen || '|' || coalesce(a.extra->'apr'->>'por', ''),
+         coalesce(to_timestamp((a.extra->'apr'->>'ts')::numeric / 1000), now()),
+         (select u.id from nucleo.usuarios u where u.id::text = a.extra->'apr'->>'uid')
+    from coladas.apuntes a
+   where a.empresa_id = v_emp and a.origen like 'apunte-viejo:%' and jsonb_typeof(a.extra->'apr') = 'object' and a.extra->'apr'->>'est' in ('ok', 'no', 'corr')
+  on conflict (origen) do nothing;
+  insert into r_resumen select 17, 'Vistos buenos de ajustes', count(*), null from coladas.aprobaciones where empresa_id = v_emp;
+
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen
   select 8, 'Coladas con fardos distintos vieja / nueva', count(*), string_agg(nombre, ', ')

@@ -357,7 +357,7 @@ function CardLinea({ D, S, o, R, d, cambia, relLbl, relSub, plan, estado }: {
   );
 }
 
-function DlgPend({ D, r, alCerrar, recargar }: { D: DatosColadas; r: Mov; alCerrar: () => void; recargar: () => void }) {
+export function DlgPend({ D, r, alCerrar, recargar }: { D: DatosColadas; r: Mov; alCerrar: () => void; recargar: () => void }) {
   const l = D.lotes.find((x) => x.id === r.o);
   const [kg, setKg] = useState('');
   const [yendo, setYendo] = useState(false);
