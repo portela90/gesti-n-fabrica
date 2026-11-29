@@ -956,7 +956,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   (`pruebas/datos/coladas-vieja-saldos.js`) con los mismos datos y comprueba que salen iguales. Pendiente para el trozo 2: máquinas, falta
   por apuntar, parte del día, previsión y el «contado» del recuento en el stock de un día. Las fotos de albaranes de la vieja no se traen.
   Pruebas: BD 106 (14) y 107 (18); `coladas.spec.ts` (11).
-- **Trozo 2a hecho (29/11; 0064 SIN APLICAR, falta su «sí»):** apartado **Consumo** con mosaicos: **Por relevo** (el total de cada línea
+- **Trozo 2a hecho (29/11; 0064 APLICADA el 29/11 y copia pegada otra vez: 136 cambios de máquinas, 26 «no hubo consumo», 0 coladas con fardos distintos):** apartado **Consumo** con mosaicos: **Por relevo** (el total de cada línea
   se reparte por FIFO; si se cambia la colada, «Fuera de FIFO» en la nota; pasa al relevo siguiente), **Por kilos** (los kilos de cada
   fardo, los raros, «sumar o sustituir»), **Apunte suelto** (avisa si hay una colada más antigua), **Falta por apuntar** (dos semanas hasta
   ayer, según los relevos de cada día y las máquinas en marcha; «No hubo consumo» y deshacer), **Consumo del mes** (frente al mes pasado,
