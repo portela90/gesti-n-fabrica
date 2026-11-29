@@ -800,7 +800,7 @@ Decidido por Cristian (22/11):
   en 30 días y cada lectura con «marca menos / mucho más», tocar para corregir). El aviso de «falta la lectura de hoy», solo entre semana
   (como la vieja). Migración **0048** (`contadores.pista`, `almacen.contador_para_foto`). Pruebas: BD 93 (13), 84 (61); `aceites.spec.ts` (8).
 
-- **Trozo 3c RONDA DE CONSUMOS hecho (29/11); 0049 y copia SIN APLICAR (esperan el «sí»):** apartado **Almacén → Ronda** (quien apunta):
+- **Trozo 3c RONDA DE CONSUMOS hecho; 0049 y copia APLICADAS por Claude con el «sí» de Cristian (29/11; los 10 pasos en el orden de la vieja, la granalla con su artículo y almacén, 6 marcas = vieja). Con esto el trozo 3 está hecho:** apartado **Almacén → Ronda** (quien apunta):
   «N de M · siguiente: …» con barra, cada paso plegado (se abre solo el siguiente): **contadores** (cada uno se guarda solo al salir de la
   casilla, con 📷 si tiene pista; si la lectura es rara avisa y «Está bien, guardar»), **pistones de una nave** (cambios desde la última vez
   que miraste, «＋ Apuntar cambio de pistón», «✓ Revisado, no falta ninguno»), **consumo de un artículo** (granalla: «＋ Apuntar sacos»
