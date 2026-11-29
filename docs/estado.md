@@ -792,7 +792,7 @@ Decidido por Cristian (22/11):
   `grg_niveles`, `depositos`, ajuste `aceites`); copia ampliada (los 11 contadores de la vieja —5 por nave y el agua— con su aceite,
   densidad y «empezar de nuevo», lecturas, GRG, depósito y el grupo de cada consumible). Pruebas: BD 84 (60) y 93 (11); `aceites.spec.ts` (6).
 
-- **Trozo 3b AGUA Y FOTO hecho (29/11); 0048 y función SIN APLICAR NI INSTALAR (esperan el «sí»):** decidido por Cristian: **función nueva**
+- **Trozo 3b AGUA Y FOTO hecho; 0048 APLICADA, pistas puestas en los 11 contadores y función «almacen-contador» INSTALADA por Claude con el «sí» de Cristian (29/11; sin sesión responde 401; la lectura de verdad la tiene que probar Cristian con una foto):** decidido por Cristian: **función nueva**
   `almacen-contador` (copia de «leer-contador» de la vieja con los permisos de la nueva; usa los secretos CF_ACCOUNT_ID y CF_AI_TOKEN que ya
   hay en colada-mapri; si lo leído no cuadra con la última lectura prueba otro modelo). Botón 📷 junto a cada contador que tenga **pista**
   (`almacen.contadores.pista`, en Ajustes: cómo es y qué número leer; la copia pone las de la vieja): el número se pone en la casilla para
