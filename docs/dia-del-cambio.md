@@ -48,7 +48,7 @@ almacén viejo, no del nuevo).
 - **Las copias semanales se acaban**: desde el día del cambio no se vuelven a pegar (la nueva manda). La app vieja del almacén queda
   para consultar; no se apunta en ella.
 - **Pendiente del Almacén para después del cambio**: la ficha del horno con su QR (y que los QR pegados abran la nueva), «toca vaciar»,
-  el gasto en € de cada horno, los planos de ejes y barras, descontar solo las juntas que falten si ya se cambiaron ese día en ese horno.
+  el gasto en € de cada horno, descontar solo las juntas que falten si ya se cambiaron ese día en ese horno.
 - Las **fotos** de los trabajos anteriores se quedan en la app vieja (en la nueva, cada trabajo dice cuántas tenía).
 - **Qué hacer con la app vieja** (dejarla para consultar, cerrarla…): lo decide Cristian más adelante. Claude no toca las apps viejas.
 - Los encargados con correo siguen entrando con su correo; si alguno quiere PIN, se le quitan los roles de su usuario con correo y se

@@ -13,6 +13,7 @@ import { confAceites, type Contador } from './aceites';
 import { pasosDe, TIPOS, type Paso, type TipoPaso } from './ronda';
 import { confAverias, type Causa } from './averias';
 import { confAprob } from './Aprobaciones';
+import { confPlanos } from './Planos';
 import { alm, fLarga, gestoresEn, hoy, lunes, nombreDe, RELEVOS, sumarDias, textoError, type Catalogo, type Relevos } from './datos';
 
 export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
@@ -30,6 +31,7 @@ export function Ajustes({ c, recargar }: { c: Catalogo; recargar: () => void }) 
       <AjustesAverias c={c} recargar={recargar} />
       <AjustesAprobaciones c={c} recargar={recargar} />
       <AjustesConsumos c={c} recargar={recargar} />
+      <AjustesPlanos c={c} recargar={recargar} />
     </>
   );
 }
@@ -594,6 +596,36 @@ function AjustesConsumos({ c, recargar }: { c: Catalogo; recargar: () => void })
           <button type="button" className="enlace" onClick={() => setRep((l) => l.filter((_, k) => k !== i))}>Quitar</button></div>)}
         <button type="button" className="boton sec peq" onClick={() => setRep((l) => [...l, { art: '', nave: '', alm: '' }])}>+ Punto</button></div>
       <button type="button" className="boton" onClick={guardar}>Guardar lo que gasta Limpieza</button>
+    </section>
+  );
+}
+
+/** Planos: lo que va en el cajetín y qué familias llevan plano (barras, tornillos…). */
+function AjustesPlanos({ c, recargar }: { c: Catalogo; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const ini = confPlanos(c);
+  const [emp, setEmp] = useState(ini.empresa);
+  const [mat, setMat] = useState(ini.material);
+  const [fam, setFam] = useState<Set<string>>(new Set(ini.familias));
+  async function guardar() {
+    const valor = { ...((c.ajustesCrudos.get('planos') ?? {}) as object), empresa: emp.trim(), material: mat.trim(), familias: [...fam] };
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'planos', p_valor: valor });
+    if (error) return aviso(textoError(error.message));
+    aviso('Ajustes de los planos guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Planos">
+      <h2 className="titulo-ir">Planos</h2>
+      <p className="nota">Lo que sale en el cajetín de los planos dibujados con las medidas, y qué familias tienen plano en su ficha.</p>
+      <div className="fila-campos">
+        <label className="campo"><span>Nombre en el cajetín</span><input value={emp} onChange={(e) => setEmp(e.target.value)} /></label>
+        <label className="campo"><span>Material de las barras</span><input value={mat} onChange={(e) => setMat(e.target.value)} /></label>
+      </div>
+      <fieldset className="maquinas-varias"><legend>Familias con plano</legend>
+        {c.familias.map((f) => <label key={f.id} className="check"><input type="checkbox" checked={fam.has(f.codigo)}
+          onChange={(e) => setFam((s) => { const n = new Set(s); if (e.target.checked) n.add(f.codigo); else n.delete(f.codigo); return n; })} />{f.nombre}</label>)}
+      </fieldset>
+      <button type="button" className="boton" onClick={guardar}>Guardar los ajustes de los planos</button>
     </section>
   );
 }

@@ -11,6 +11,7 @@ import {
 } from './datos';
 import { detallesMov, dondeMov, FormMovimiento, stockEnFecha, type Inicial } from './Movimientos';
 import { BotonInvestigar } from './Investigar';
+import { CajaPlano, llevaPlano, objBarra } from './Planos';
 
 const CHAPA: Record<Nivel, string> = { bad: 'chapa mal', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
 const ORDEN_NIVEL: Record<Nivel, number> = { bad: 0, warn: 1, ok: 2, na: 3 };
@@ -222,6 +223,7 @@ export function FichaArticulo({ c, a, alCerrar, alApuntar, alRecargar }: { c: Ca
           {dato('Pedido', f?.pedido_en ? `el ${fLarga(f.pedido_en)}${f.pedido_cantidad ? ` (${fmt(f.pedido_cantidad)} ${a.unidad})` : ''}` : null)}
           {dato('Notas', f?.notas)}
         </dl>
+        {llevaPlano(c, a) && <CajaPlano c={c} o={objBarra(c, a)} alCambiar={() => (alRecargar ? alRecargar() : alCerrar())} />}
         <h3 className="titulo-ir">Stock por almacén</h3>
         <ul className="lista-simple">{c.almacenes.filter((x) => stockDe(c, a.id, x.id) !== 0).map((x) => <li key={x.id}>{x.nombre}: <b>{fmt(stockDe(c, a.id, x.id))} {a.unidad}</b></li>)}
           {!porAlmacen(c, a) && <li>Sin existencias</li>}</ul>

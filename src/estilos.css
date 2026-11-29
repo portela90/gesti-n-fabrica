@@ -724,3 +724,10 @@ div.fila { cursor: default; }
 .barra-progreso i { display: block; height: 100%; background: var(--acento); }
 .barra-ronda { margin-bottom: 10px; }
 .texto-informe { width: 100%; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid var(--linea); border-radius: 10px; background: var(--sup); color: var(--tinta); resize: vertical; }
+/* planos de barras y ejes */
+.plano-fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.plano-mini { width: 200px; max-width: 100%; padding: 0; border: 1px solid var(--linea); border-radius: 8px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.plano-mini svg, .plano-mini img { display: block; width: 100%; height: auto; }
+.plano-grande { overflow: auto; background: #fff; border: 1px solid var(--linea); border-radius: 8px; margin-top: 8px; }
+.plano-grande svg { display: block; width: 100%; height: auto; }
+.plano-botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

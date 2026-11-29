@@ -11,6 +11,7 @@ import {
 } from './ejes';
 import { AlbaranTaller, AnalisisEjes, CostesEjes, RecuentoEjes, RevisarEjes } from './EjesRecuento';
 import { usePistones } from './Pistones';
+import { CajaPlano, objModelo, revTxt } from './Planos';
 
 export function useEjes(c: Catalogo | null) {
   const { empresa } = useSesion();
@@ -362,6 +363,7 @@ function NuevoEje({ D, alCerrar, alGuardar }: { D: DatosEjes; alCerrar: () => vo
 function Modelos({ c, D, alCambiar }: { c: Catalogo; D: DatosEjes; alCambiar: () => void }) {
   const { puede } = useSesion();
   const [editar, setEditar] = useState<Modelo | null>(null);
+  const [plano, setPlano] = useState<string | null>(null);
   const G = estadoGrupos(D).sort((a, b) => (a.planta - a.minimo) - (b.planta - b.minimo));
   return (
     <>
@@ -372,10 +374,16 @@ function Modelos({ c, D, alCambiar }: { c: Catalogo; D: DatosEjes; alCambiar: ()
           <div key={g.m.id} className="fila">
             <span className="fila-txt"><b>{nombreGrupo(D, g.m)}</b>
               <small>{g.planta} en planta de {total} · mínimo {g.minimo} · {g.maquinas} máquina{g.maquinas === 1 ? '' : 's'} · {g.taller} en el taller{g.pedidos ? ` (${g.pedidos} pedidos)` : ''}{g.llegados ? ` · ${g.llegados} por revisar` : ''}{cuarentenaDeGrupo(D, g.m).length ? ` · ${cuarentenaDeGrupo(D, g.m).length} en cuarentena` : ''}{g.pedir ? ` · PEDIR ${g.pedir}` : ''}</small>
-              {puede('almacen.dotacion.editar') && <span className="botones-fila">{grupo(D, g.m).map((m) => <button key={m.id} type="button" className="boton sec peq" onClick={() => setEditar(m)}>Cambiar {m.codigo}</button>)}</span>}</span>
+              <span className="plano-botones">{grupo(D, g.m).map((m) => {
+                const R = Array.isArray(m.revisiones) ? m.revisiones as { n: number }[] : [], n = R.reduce((t, r) => Math.max(t, Number(r?.n) || 0), 0);
+                return <button key={m.id} type="button" className="boton sec peq" onClick={() => setPlano(m.id)}>Plano {m.codigo}{n ? ` · ${revTxt(n)}` : ''}</button>;
+              })}
+              {puede('almacen.dotacion.editar') && grupo(D, g.m).map((m) => <button key={m.id} type="button" className="boton sec peq" onClick={() => setEditar(m)}>Cambiar {m.codigo}</button>)}</span></span>
             <span className={est[1]}>{est[0]}</span>
           </div>);
       })}</div>
+      {plano && (() => { const m = D.modelos.find((x) => x.id === plano); return m ? (
+        <Ventana titulo={`Plano del modelo ${m.codigo}`} alCerrar={() => setPlano(null)}><CajaPlano c={c} o={objModelo(c, D, m)} alCambiar={alCambiar} /></Ventana>) : null; })()}
       {editar && <EditarModelo c={c} m={editar} alCerrar={() => setEditar(null)} alGuardar={() => { setEditar(null); alCambiar(); }} />}
     </>
   );

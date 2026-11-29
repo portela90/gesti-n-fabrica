@@ -130,12 +130,19 @@ begin
   on conflict (articulo_id) do update set proveedor_id = excluded.proveedor_id, ref_proveedor = excluded.ref_proveedor, plazo_dias = excluded.plazo_dias,
     punto_pedido = excluded.punto_pedido, almacen_principal_id = excluded.almacen_principal_id, ubicacion = excluded.ubicacion, notas = excluded.notas,
     pedido_en = excluded.pedido_en, pedido_cantidad = excluded.pedido_cantidad, envase = excluded.envase, maquinas = excluded.maquinas,
-    por_maquina = excluded.por_maquina, atributos = excluded.atributos, sin_aviso = excluded.sin_aviso, actualizado = now()
+    por_maquina = excluded.por_maquina, sin_aviso = excluded.sin_aviso, actualizado = now(),
+    -- las revisiones de planos hechas en la nueva se conservan (y su geometría manda)
+    atributos = excluded.atributos || case when almacen.fichas.atributos->'revisiones' @> '[{"nueva": true}]'
+      then jsonb_build_object('revisiones', almacen._con_revisiones_nuevas(almacen.fichas.atributos->'revisiones', excluded.atributos->'revisiones'),
+                              'geometria', almacen.fichas.atributos->'geometria') else '{}' end
     where (almacen.fichas.sin_aviso, almacen.fichas.proveedor_id, almacen.fichas.ref_proveedor, almacen.fichas.plazo_dias, almacen.fichas.punto_pedido, almacen.fichas.almacen_principal_id,
            almacen.fichas.ubicacion, almacen.fichas.notas, almacen.fichas.pedido_en, almacen.fichas.pedido_cantidad, almacen.fichas.envase,
            almacen.fichas.maquinas, almacen.fichas.por_maquina, almacen.fichas.atributos)
        is distinct from (excluded.sin_aviso, excluded.proveedor_id, excluded.ref_proveedor, excluded.plazo_dias, excluded.punto_pedido, excluded.almacen_principal_id,
-           excluded.ubicacion, excluded.notas, excluded.pedido_en, excluded.pedido_cantidad, excluded.envase, excluded.maquinas, excluded.por_maquina, excluded.atributos);
+           excluded.ubicacion, excluded.notas, excluded.pedido_en, excluded.pedido_cantidad, excluded.envase, excluded.maquinas, excluded.por_maquina,
+           excluded.atributos || case when almacen.fichas.atributos->'revisiones' @> '[{"nueva": true}]'
+             then jsonb_build_object('revisiones', almacen._con_revisiones_nuevas(almacen.fichas.atributos->'revisiones', excluded.atributos->'revisiones'),
+                                     'geometria', almacen.fichas.atributos->'geometria') else '{}' end);
 
   insert into almacen.precios (articulo_id, empresa_id, precio, precio_recuperado, historial)
   select e.nueva, v_emp, nullif(r.a->>'precio', '')::numeric, nullif(r.a->>'precioRec', '')::numeric,
@@ -375,12 +382,14 @@ begin
     from r_mod r
   on conflict (origen) where origen is not null do update set codigo = excluded.codigo, referencia = excluded.referencia, largo = excluded.largo, rosca = excluded.rosca,
     diametro_piston = excluded.diametro_piston, inyectoras = excluded.inyectoras, minimo = excluded.minimo, precio_reparacion = excluded.precio_reparacion,
-    geometria = excluded.geometria, revisiones = excluded.revisiones, documentos = excluded.documentos, notas = excluded.notas, actualizado = now()
+    geometria = case when almacen.eje_modelos.revisiones @> '[{"nueva": true}]' then almacen.eje_modelos.geometria else excluded.geometria end,
+    revisiones = almacen._con_revisiones_nuevas(almacen.eje_modelos.revisiones, excluded.revisiones), documentos = excluded.documentos, notas = excluded.notas, actualizado = now()
     where (almacen.eje_modelos.codigo, almacen.eje_modelos.referencia, almacen.eje_modelos.largo, almacen.eje_modelos.rosca, almacen.eje_modelos.diametro_piston,
            almacen.eje_modelos.inyectoras, almacen.eje_modelos.minimo, almacen.eje_modelos.precio_reparacion, almacen.eje_modelos.geometria, almacen.eje_modelos.revisiones,
            almacen.eje_modelos.documentos, almacen.eje_modelos.notas)
       is distinct from (excluded.codigo, excluded.referencia, excluded.largo, excluded.rosca, excluded.diametro_piston, excluded.inyectoras, excluded.minimo,
-           excluded.precio_reparacion, excluded.geometria, excluded.revisiones, excluded.documentos, excluded.notas);
+           excluded.precio_reparacion, case when almacen.eje_modelos.revisiones @> '[{"nueva": true}]' then almacen.eje_modelos.geometria else excluded.geometria end,
+           almacen._con_revisiones_nuevas(almacen.eje_modelos.revisiones, excluded.revisiones), excluded.documentos, excluded.notas);
   get diagnostics n = row_count; insert into r_resumen values (30, 'Modelos de eje nuevos o cambiados', n, null);
 
   -- ejes

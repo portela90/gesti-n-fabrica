@@ -11,6 +11,7 @@ import {
   type ConfRecambios, type DatosFuera, type Fuera, type Seccion,
 } from './recambios';
 import { FichaArticulo } from './Stock';
+import { llevaPlano, ModificacionesPlanos } from './Planos';
 import { PreguntaAveria, preguntaPor } from './Averias';
 import { FormMovimiento, type Inicial } from './Movimientos';
 
@@ -107,6 +108,8 @@ export function Recambios({ c, recargar }: { c: Catalogo; recargar: () => void }
           <tbody>{ultimos.map((m) => <tr key={m.id}><td>{fCorta(m.fecha)}</td><td>{maquinaDe(m) ? codMaq(c, maquinaDe(m)!) : '—'}</td><td>{art(m.articulo_id)?.codigo || art(m.articulo_id)?.nombre || '?'}</td>
             <td className="num">{fmt(m.cantidad)}</td><td>{m.motivo ? cap(m.motivo) : m.nota ?? '—'}</td></tr>)}</tbody></table></div>
           : <p className="nota">Sin cambios en los últimos 60 días.</p>))}
+
+      {A.some((a) => llevaPlano(c, a)) && plegable('planos', 'Modificaciones de planos', () => <ModificacionesPlanos c={c} A={A.filter((a) => llevaPlano(c, a))} alAbrir={setFicha} />)}
 
       {ficha && <FichaArticulo c={c} a={ficha} alCerrar={() => setFicha(null)} alApuntar={() => setFicha(null)} alRecargar={recargar} />}
       {ventana?.que === 'cambio' && <FormCambioRecambio c={c} conf={conf} s={s} maq={ventana.maq} alCerrar={() => setVentana(null)} alGuardar={listo} />}
