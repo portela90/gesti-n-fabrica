@@ -768,7 +768,7 @@ Decidido por Cristian (22/11):
   vieja como ajuste —sus máquinas por número— y los 90 contenedores). Pruebas: BD 84 (53) y 91 (14); `contenedores.spec.ts` (6).
   **Con esto, el trozo 2 del Almacén está hecho** (salvo los planos, aplazados).
 
-- **Contenedores: pegatinas y ampliar en el taller (29/11, pedido por Cristian); 0046 SIN APLICAR (espera el «sí»):** pegatinas verde,
+- **Contenedores: pegatinas y ampliar en el taller (29/11, pedido por Cristian); 0046 APLICADA por Claude con el «sí» de Cristian, y la roja puesta en el ajuste (29/11):** pegatinas verde,
   naranja y **roja** (ajuste `contenedores.pegatinas` + `pegatina_retirar`, cambiables en Ajustes). Roja = se retira: al ponerla, la app
   pregunta si se puede ampliar a un Ø mayor (sí → «para mandar al taller»; no → de baja). Decidido por Cristian: **las rojas no cuentan como
   repuesto** en el panel y **al volver ampliado se le graba un código nuevo** (otro tipo del mismo largo con Ø mayor y el siguiente número
