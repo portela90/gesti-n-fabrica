@@ -915,7 +915,7 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   los trae de la vieja: 180 días en los 34). Ojo (29/11): en la vieja solo 7 hornos tienen un vaciado apuntado; para los demás se puede poner
   el último vaciado conocido. La copia de trabajos trae lo hecho en cada trabajo de horno (`accion`) y el motivo.
   Pruebas: BD 101 (18), 79 (18), 78 (15); `midia.spec.ts`.
-- **TERMINAR UN TRABAJO EN UN HORNO CON TODO LO HECHO (29/11, pedido por Cristian; 0058 SIN APLICAR, falta el «sí»).** En todos los hornos
+- **TERMINAR UN TRABAJO EN UN HORNO CON TODO LO HECHO (29/11, pedido por Cristian; 0058 APLICADA por Claude con su «sí», comprobada con la ficha del H-F15).** En todos los hornos
   salen todos los cambios (los grupos de piezas de todos los hornos; si ese horno no tiene piezas para ese cambio, avisa de que no
   descuenta nada, como los «hornos abiertos» de la vieja). Al **terminar** una OT de cambio salen marcadas sus piezas y se desmarca lo que
   no se cambió; al terminar **cualquier trabajo en un horno** (su limpieza) «¿Se ha cambiado algo?» → cambios, motivo y piezas, que se
