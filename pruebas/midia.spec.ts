@@ -228,11 +228,27 @@ test('horno: vaciado y cambio de cono con sus piezas (salen marcadas), motivo y 
     horno_motivos: [{ id: 'm1', empresa_id: UNIDAD, texto: 'Tolva atascada', codigo: 'ATASCO', orden: 1, baja: null }] };
   const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: t, rpc: { ...rpc([]),
     articulos_para_consumo: () => [{ id: 'a-cono', codigo: 'C', nombre: 'Cono inventado', unidad: 'ud' }, { id: 'a-junta', codigo: 'J', nombre: 'Junta inventada', unidad: 'ud' },
-      { id: 'a-tolva', codigo: 'T', nombre: 'Tolva inventada', unidad: 'ud' }], registrar_horno: () => 'nuevo' } });
+      { id: 'a-tolva', codigo: 'T', nombre: 'Tolva inventada', unidad: 'ud' }], registrar_horno: () => 'nuevo',
+    hornos_ultimo: () => [{ horno_id: 'h1', fin: '2026-11-20T10:00:00Z', que: 'Vaciado', quien: 'Ana Prueba' }],
+    horno_ficha: () => ({ horno: 'h1', codigo: 'H-F77', maquina: 'F77', historial: [
+      { id: 'r1', fin: '2026-11-20T10:00:00Z', titulo: 'Vaciado · H-F77', accion: 'Vaciado', motivo: null, nota: null, minutos: 15, quien: 'Ana Prueba', piezas: null },
+      { id: 'r2', fin: '2026-11-10T10:00:00Z', titulo: 'Cambio de cono · H-F77', accion: 'Cambio de cono', motivo: 'Tolva atascada', nota: null, minutos: 30, quien: 'Leo Prueba',
+        piezas: [{ nombre: 'Cono inventado', cantidad: 1 }, { nombre: 'Junta inventada', cantidad: 2 }] }] }) } });
   await page.goto('./#/m/limpieza');
   await page.getByRole('button', { name: 'Horno', exact: true }).click();
-  const v = page.getByRole('dialog', { name: 'Horno' });
-  await v.getByLabel('Qué horno').selectOption({ label: 'H-F77' });
+  const lista = page.getByRole('dialog', { name: 'Hornos' });
+  await expect(lista.getByRole('button', { name: /H-F77.*Último: Vaciado el 20\/11 \(Ana\)/ })).toBeVisible();
+  await lista.getByRole('button', { name: /H-F77/ }).click();
+  const f = page.getByRole('dialog', { name: 'Horno H-F77' });
+  const u = f.getByRole('region', { name: 'Lo último' });
+  await expect(u).toContainText('Vaciado20/11 · Ana Prueba');
+  await expect(u).toContainText('Cambio de cono10/11 · Leo Prueba · motivo: Tolva atascada');
+  await expect(u).toContainText('Cambio de tolvaNunca');
+  await expect(f.getByRole('region', { name: 'Historial' })).toContainText('Cono inventado, 2 × Junta inventada');
+  expect(await desbordes(page)).toEqual([]);
+  await f.getByRole('button', { name: 'Apuntar en este horno' }).click();
+  const v = page.getByRole('dialog', { name: 'Apuntar en H-F77' });
+  await expect(v.getByLabel('Qué horno')).toHaveValue('h1');
   await v.getByRole('group', { name: 'Qué se ha hecho' }).getByRole('button', { name: 'Vaciado' }).click();
   await v.getByRole('group', { name: 'Qué se ha hecho' }).getByRole('button', { name: 'Cambio de cono' }).click();
   await expect(v.getByLabel('Cono inventado', { exact: true })).toBeChecked();

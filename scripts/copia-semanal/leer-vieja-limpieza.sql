@@ -3,13 +3,13 @@
 select concat(
  'create temp table v_ots (id uuid, fecha date, titulo text, descripcion text, tipo text, origen text, equipo text, turno text, asignados uuid[], todo_equipo boolean, ',
  'estado text, tarea_id uuid, habitual_id uuid, checklist jsonb, resultado text, nota text, motivo text, inicio timestamptz, fin timestamptz, pausado_min int, ',
- 'minutos_est int, tiempo_auto boolean, hecho_por uuid, lugar text, nave text, elemento_codigo text, fotos int, creado timestamptz);', E'\n',
- 'insert into v_ots values ', string_agg(format('(%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%s,%L)',
+ 'minutos_est int, tiempo_auto boolean, hecho_por uuid, lugar text, nave text, elemento_codigo text, fotos int, creado timestamptz, accion_horno text);', E'\n',
+ 'insert into v_ots values ', string_agg(format('(%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%s,%L,%L)',
    o.id, o.fecha, o.titulo, o.descripcion, o.tipo, o.origen, o.equipo, o.turno, o.asignados, o.todo_equipo, o.estado, o.tarea_id, o.habitual_id,
    case when jsonb_typeof(o.checklist) = 'object' then o.checklist end, o.resultado, o.nota, o.motivo, o.inicio, o.fin, o.pausado_min, o.minutos_est,
-   o.tiempo_auto, o.hecho_por, o.lugar, o.nave, e.codigo, coalesce(f.n, 0), o.creado), E',\n' order by o.fecha, o.id), ';', E'\n',
+   o.tiempo_auto, o.hecho_por, o.lugar, o.nave, e.codigo, coalesce(f.n, 0), o.creado, o.accion_horno), E',\n' order by o.fecha, o.id), ';', E'\n',
 $receta$-- Copia semanal de Limpieza · lo hecho cada día (parte 8, decidido por Cristian el 22/11): trabajos de la app vieja (`ots`) a la
--- nueva (`limpieza.trabajos`). ESTE ARCHIVO NO LLEVA DATOS: el archivo de cada semana empieza llenando `v_ots` (LEEME.md).
+-- nueva (`limpieza.trabajos`). Los de horno traen también lo que se hizo (accion) y el motivo del cambio (29/11). ESTE ARCHIVO NO LLEVA DATOS: el archivo de cada semana empieza llenando `v_ots` (LEEME.md).
 -- Reglas:
 --  · Todo desde el 5/10. Mismo id que en la vieja; origen «limpieza-cie:ots:<id>». Sin fotos (en la nota: «N fotos en la app vieja»).
 --  · En las fechas que se copian, las fijas que la nueva sacó sola y nadie tocó se quitan (las sustituyen las de la vieja).
@@ -95,6 +95,17 @@ begin
   insert into r_resumen select 2, case when nuevo then 'Trabajos nuevos' else 'Trabajos cambiados' end, count(*),
          count(*) filter (where estado = 'hecho') || ' hechos, ' || count(*) filter (where estado <> 'hecho') || ' sin hacer'
     from q group by nuevo;
+
+  -- hornos (29/11): lo que se hizo en cada trabajo de horno (para su ficha) y, si fue un cambio, su motivo
+  update limpieza.trabajos t set accion = x.accion, motivo = x.motivo
+    from (select r.id, case r.accion_horno when 'vaciado' then 'Vaciado' when 'limpieza' then 'Limpieza' when 'cambio_tolva' then 'Cambio de tolva'
+                   when 'cambio_cono' then 'Cambio de cono' when 'cambio_tolva_cono' then 'Cambio de tolva + Cambio de cono'
+                   when 'cambio_dosificador' then 'Cambio de dosificador' when 'cambio_resistencia' then 'Cambio de resistencia'
+                   when 'cambio_centrador' then 'Cambio de centrador' when 'cambio_con_estrella' then 'Cambio de conexión estrella'
+                   when 'cambio_con_fase' then 'Cambio de conexión fase' when 'cambio_juntas' then 'Cambio de juntas' when 'cambio_otra' then 'Cambio de otras piezas' end accion,
+                 case when r.accion_horno like 'cambio%' then left(nullif(trim(r.motivo), ''), 80) end motivo
+            from r_t r where r.accion_horno is not null) x
+   where t.id = x.id and t.origen like 'limpieza-cie:ots:%' and (t.accion, t.motivo) is distinct from (x.accion, x.motivo);
 
   with q as (
     delete from limpieza.trabajos t where t.empresa_id = v_emp and t.origen like 'limpieza-cie:ots:%'

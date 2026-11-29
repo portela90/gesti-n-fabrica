@@ -902,6 +902,10 @@ Limpieza nueva no lo hacía), luego los hornos y luego la lista del día del cam
   Otras piezas) y los 9 motivos (la primera vez). Comprobado (29/11): los 43 artículos de las piezas de la vieja están en la nueva.
   No hecho de la vieja: descontar solo las juntas que falten si ya se cambiaron ese día en ese horno. Pruebas: BD 101 (11), 79 (17);
   `midia.spec.ts` (+1), `limpieza.spec.ts` (+1).
+- **Ficha de cada horno (29/11, sin QR; EN REVISIÓN: Cristian iba a mandar fotos de lo que quiere; 0057 SIN APLICAR y sin publicar en dev).**
+  Mi día → «Horno» abre la lista de hornos (lo último hecho en cada uno, `limpieza.hornos_ultimo`); al tocar uno, su ficha
+  (`limpieza.horno_ficha`: lo último de limpieza, vaciado y cada «Cambio de <grupo>», e historial con piezas) y «Apuntar en este horno».
+  La copia de trabajos trae de la vieja lo que se hizo en cada trabajo de horno (`accion_horno` → `accion`) y el motivo. Pruebas: BD 101 (13), 78 (15); `midia.spec.ts`.
 - **Parte 3, LISTA del día del cambio del Almacén hecha (29/11)**, dentro de `docs/dia-del-cambio.md` (una sola lista): cuándo (antes del
   turno), la última copia del Almacén, comprobarlo con `scripts/dia-del-cambio/comprobar-almacen.sql` (solo mira: stock pareja a pareja de
   lo copiado, movimientos vieja/nueva, lo apuntado a mano en la nueva, si ya descuenta lo de Limpieza y consumos/salidas; probado el 29/11

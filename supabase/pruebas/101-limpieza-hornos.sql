@@ -51,6 +51,11 @@ select limpieza.registrar_horno('f6f6f6f6-0000-0000-0000-0000000000b9', 'f6f6f6f
   '[{"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d1", "cantidad": 1, "grupo": "Cono"}, {"articulo_id": "f5f5f5f5-0000-0000-0000-0000000000d2", "cantidad": 2, "grupo": "Cono"}]');
 select limpieza.registrar_horno('f6f6f6f6-0000-0000-0000-0000000000b9', 'f6f6f6f6-0000-0000-0000-000000000001', 'f6f6f6f6-0000-0000-0000-0000000000a9', 'Cambio de cono', null, 'Tolva atascada', null, 20, '[]');  -- repetido sin red
 select limpieza.registrar_horno('f6f6f6f6-0000-0000-0000-0000000000b8', 'f6f6f6f6-0000-0000-0000-000000000001', 'f6f6f6f6-0000-0000-0000-0000000000a9', 'Vaciado', null, null, null, 15, '[]');
+select pruebas.ok((select count(*) = 1 and bool_and(que in ('Vaciado', 'Cambio de cono') and quien = 'Leo Prueba') from limpieza.hornos_ultimo('f6f6f6f6-0000-0000-0000-000000000001')),
+  'la lista de hornos dice lo último hecho en cada uno');
+select pruebas.ok((select jsonb_array_length(f->'historial') = 2 and f->>'codigo' = 'M7'
+                     and exists (select 1 from jsonb_array_elements(f->'historial') x where x->>'motivo' = 'Tolva atascada' and jsonb_array_length(x->'piezas') = 2)
+                   from limpieza.horno_ficha('f6f6f6f6-0000-0000-0000-0000000000a9') f), 'la ficha del horno: su historial con el motivo y las piezas');
 reset role;
 select pruebas.ok((select count(*) = 2 from limpieza.trabajos where activo_id = 'f6f6f6f6-0000-0000-0000-0000000000e1' and estado = 'hecho' and clase = 'suelto'),
   'el cambio y el vaciado quedan como trabajos hechos (el repetido no se apunta dos veces)');

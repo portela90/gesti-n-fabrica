@@ -11,11 +11,11 @@ receta() { printf '%s' "\$receta\$"; cat "$D/$1"; printf '%s' "\$receta\$"; }
 select concat(
  'create temp table v_ots (id uuid, fecha date, titulo text, descripcion text, tipo text, origen text, equipo text, turno text, asignados uuid[], todo_equipo boolean, ',
  'estado text, tarea_id uuid, habitual_id uuid, checklist jsonb, resultado text, nota text, motivo text, inicio timestamptz, fin timestamptz, pausado_min int, ',
- 'minutos_est int, tiempo_auto boolean, hecho_por uuid, lugar text, nave text, elemento_codigo text, fotos int, creado timestamptz);', E'\n',
- 'insert into v_ots values ', string_agg(format('(%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%s,%L)',
+ 'minutos_est int, tiempo_auto boolean, hecho_por uuid, lugar text, nave text, elemento_codigo text, fotos int, creado timestamptz, accion_horno text);', E'\n',
+ 'insert into v_ots values ', string_agg(format('(%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%s,%L,%L)',
    o.id, o.fecha, o.titulo, o.descripcion, o.tipo, o.origen, o.equipo, o.turno, o.asignados, o.todo_equipo, o.estado, o.tarea_id, o.habitual_id,
    case when jsonb_typeof(o.checklist) = 'object' then o.checklist end, o.resultado, o.nota, o.motivo, o.inicio, o.fin, o.pausado_min, o.minutos_est,
-   o.tiempo_auto, o.hecho_por, o.lugar, o.nave, e.codigo, coalesce(f.n, 0), o.creado), E',\n' order by o.fecha, o.id), ';', E'\n',
+   o.tiempo_auto, o.hecho_por, o.lugar, o.nave, e.codigo, coalesce(f.n, 0), o.creado, o.accion_horno), E',\n' order by o.fecha, o.id), ';', E'\n',
 EOF
   receta limpieza-trabajos.sql
   cat <<'EOF'

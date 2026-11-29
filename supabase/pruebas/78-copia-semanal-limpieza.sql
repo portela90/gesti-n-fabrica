@@ -29,7 +29,7 @@ insert into limpieza.trabajos (id, empresa_id, fecha, clase, titulo, estado, asi
 -- lo que hay en la vieja
 create temp table v_ots (id uuid, fecha date, titulo text, descripcion text, tipo text, origen text, equipo text, turno text, asignados uuid[], todo_equipo boolean,
   estado text, tarea_id uuid, habitual_id uuid, checklist jsonb, resultado text, nota text, motivo text, inicio timestamptz, fin timestamptz, pausado_min int,
-  minutos_est int, tiempo_auto boolean, hecho_por uuid, lugar text, nave text, elemento_codigo text, fotos int, creado timestamptz);
+  minutos_est int, tiempo_auto boolean, hecho_por uuid, lugar text, nave text, elemento_codigo text, fotos int, creado timestamptz, accion_horno text);
 insert into v_ots values
   ('c1c1c1c1-0000-0000-0000-000000000201', '2026-11-02', 'Pasillos', null, null, 'fija', 'Semana', 'Tarde', '{c1c1c1c1-0000-0000-0000-0000000000f1}', false,
    'hecha', 'c1c1c1c1-0000-0000-0000-0000000001c1', null, '{"Suelo limpio": "OK", "Papeleras": "NO-OK", "Cristales": "N/A"}', null, null, null,
@@ -38,6 +38,9 @@ insert into v_ots values
    'hecha', null, null, null, null, null, null, null, '2026-11-03 10:00+01', 0, null, false, null, 'Nave 2', null, 'f54', 0, null),
   ('c1c1c1c1-0000-0000-0000-000000000203', '2026-11-04', 'Pasillos', null, null, 'fija', 'Semana', null, '{}', false,
    'no_hecha', 'c1c1c1c1-0000-0000-0000-0000000001c1', null, null, null, null, 'Faltó gente', null, null, 0, 60, false, null, null, null, 'ZZ9', 0, null);
+insert into v_ots values
+  ('c1c1c1c1-0000-0000-0000-000000000204', '2026-11-03', 'Cambio de cono · Horno F54', null, 'Mantenimiento horno', 'rapida', null, null, '{}', false,
+   'hecha', null, null, null, null, null, 'Tolva atascada', null, '2026-11-03 11:00+01', 0, null, false, null, null, null, 'f54', 0, null, 'cambio_cono');
 create temp table n_antes as select count(*) n from nucleo.notificaciones;
 \ir ../../scripts/copia-semanal/limpieza-trabajos.sql
 
@@ -60,4 +63,6 @@ select pruebas.ok((select count(*) = 0 from limpieza.incidencias), 'ni ninguna i
 select pruebas.ok((select bool_and(tgenabled <> 'D') from pg_trigger where tgrelid = 'limpieza.trabajos'::regclass and not tgisinternal), 'los disparadores quedan encendidos');
 select pruebas.ok((select cuantos = 1 from r_resumen where orden = 11), 'avisa de la máquina que no está (ZZ9)');
 select pruebas.ok((select cuantos = 1 from r_resumen where orden = 1), 'cuenta las fijas cambiadas');
+select pruebas.ok((select accion = 'Cambio de cono' and motivo = 'Tolva atascada' from limpieza.trabajos where id = 'c1c1c1c1-0000-0000-0000-000000000204'),
+  'un trabajo de horno trae lo que se hizo y el motivo del cambio');
 rollback;
