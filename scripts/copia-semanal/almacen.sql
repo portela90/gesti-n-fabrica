@@ -727,6 +727,15 @@ begin
   end if;
   update almacen.ejes e set baja_en = (e.extra->>'baja')::date
    where e.empresa_id = v_emp and e.origen like 'colada-mapri:eje:%' and e.estado = 'baja' and e.extra->>'baja' ~ '^\d{4}-\d\d-\d\d' and e.baja_en is distinct from (e.extra->>'baja')::date;
+  -- =====================================================================================
+  -- LEER ALBARANES (29/11): lo aprendido en la vieja (albMap: texto de la línea → artículo). La pista y las reglas de cada
+  -- proveedor ya vienen en su contacto (albaran_pista, albaran_lee).
+  -- =====================================================================================
+  insert into almacen.albaran_textos (empresa_id, texto, articulo_id, creado_por)
+  select v_emp, left(lower(m.key), 200), e.nueva, null
+    from jsonb_each_text(coalesce(c->'albMap', '{}')) m join almacen.equivalencias e on e.empresa_id = v_emp and e.clase = 'articulo' and e.vieja = m.value
+   where length(trim(m.key)) > 0
+  on conflict (empresa_id, texto) do update set articulo_id = excluded.articulo_id where almacen.albaran_textos.articulo_id is distinct from excluded.articulo_id;
 end $$;
 
 select que as "Qué", cuantos as "Cuántos", coalesce(detalle, '') as "Detalle" from r_resumen where cuantos > 0 order by orden;

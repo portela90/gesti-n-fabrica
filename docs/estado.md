@@ -842,6 +842,16 @@ Decidido por Cristian (22/11):
   **Hoy** (pendientes a quien aprueba; rechazados a todos) y **Ajustes → Aprobaciones**. La copia trae el ajuste de la vieja (`aprob`) y la
   baja de los ejes. Pruebas: BD 97 (9), 84 (68); `aprobaciones.spec.ts` (4).
 
+- **LEER EL ALBARÁN CON FOTO hecho (29/11; 0053, copia y función `almacen-albaran` SIN APLICAR, falta el «sí» de Cristian).** Botón
+  **«📷 Leer albarán»** en **Almacén → Apuntar** (decidido por Cristian). Solo gratis: la IA de Cloudflare (función nueva `almacen-albaran`,
+  mismos secretos que los contadores; modelo con `CF_MODELO_ALBARAN`) y, si falla o se gasta el cupo, el lector del móvil (Tesseract)
+  con las reglas de cada proveedor (`contacto.albaran_lee`; proveedor por su CIF o su nombre). La app manda el catálogo con ids cortos y la
+  pista de cada proveedor (`contacto.albaran_pista`). Revisión: proveedor, nº, fecha, almacén y cada línea (marcar, artículo, cantidad;
+  pistones nuevos o recuperados); avisa si el albarán ya está y de cantidades raras (hay que confirmarlas). Lo confirmado se aprende en
+  `almacen.albaran_textos` (texto normalizado → artículo). **Recuperación de pistones** (decidido: también aquí): entran como recuperados con
+  su Ø nuevo y, si cuadra con lo que hay en el taller, se apunta la llegada en Pistones usados (`apuntar_usados` «recep»). La copia trae lo
+  aprendido en la vieja (`albMap`). Pruebas: BD 98 (11), 84 (69); `albaran.spec.ts` (4). La IA y el lector de verdad hay que probarlos con el móvil.
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

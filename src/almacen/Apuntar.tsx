@@ -8,6 +8,7 @@ import { alm, almCorto, codMaq, fmt, hoy, nombreDe, nomAlmacen, plano, signo, st
 import { faltan, leer, type Propuesta } from './lector';
 import { ElegirArticulo, FormMovimiento, stockEnFecha, type Inicial } from './Movimientos';
 import { FichaArticulo } from './Stock';
+import { BotonLeerAlbaran } from './LeerAlbaran';
 
 interface Nota { id: string; texto: string; creado: string }
 
@@ -112,6 +113,7 @@ export function Apuntar({ c, recargar }: { c: Catalogo; recargar: () => void }) 
         <button type="button" className="boton sec peq" onClick={() => setForm({ tipo: 'traslado' })}>Traslado</button>
         <button type="button" className="boton sec peq" onClick={() => setForm({ tipo: 'ajuste' })}>Recuento</button>
         <button type="button" className="boton sec peq" onClick={() => setEscaner(true)}>Escanear</button>
+        <BotonLeerAlbaran c={c} recargar={recargar} />
       </div>
 
       {props && (
