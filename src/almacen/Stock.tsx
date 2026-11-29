@@ -10,6 +10,7 @@ import {
   signo, stockDe, sumarDias, textoError, TIPOS, type Articulo, type Catalogo, type Nivel,
 } from './datos';
 import { detallesMov, dondeMov, FormMovimiento, stockEnFecha, type Inicial } from './Movimientos';
+import { BotonInvestigar } from './Investigar';
 
 const CHAPA: Record<Nivel, string> = { bad: 'chapa mal', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
 const ORDEN_NIVEL: Record<Nivel, number> = { bad: 0, warn: 1, ok: 2, na: 3 };
@@ -198,6 +199,8 @@ export function FichaArticulo({ c, a, alCerrar, alApuntar, alRecargar }: { c: Ca
         const { error } = await alm().rpc('poner_aviso', { p_articulo: a.id, p_avisar: !avisa(c, a.id) });
         if (error) aviso(textoError(error.message)); else { aviso(avisa(c, a.id) ? 'Ya no avisa' : 'Volverá a avisar'); alCerrar(); alRecargar?.(); }
       }}>{avisa(c, a.id) ? 'No avisar' : 'Avisar'}</button></p>}
+      <p><BotonInvestigar c={c} F={{ t: a.nombre, arts: [a.id], d0: sumarDias(hoy(), -89), d1: hoy(), per: 'los últimos 90 días' }}
+        intro={`Hay ${fmt(st)} ${a.unidad}${a.minimo ? ` (mínimo ${fmt(a.minimo)})` : ''}. Se gastan unos ${fmt(Math.round(cd * 300) / 10)} al mes${cd > 0 ? ` (da para ${Math.floor(st / cd)} días)` : ''}; el proveedor tarda ${pl} días${f?.pedido_en ? `. Pedido el ${fCorta(f.pedido_en)}` : '. No hay pedido en marcha'}.`} /></p>
       <p><span className={CHAPA[n]}>{n === 'bad' ? 'Bajo mínimo' : n === 'warn' ? 'Para pedir' : n === 'ok' ? 'Correcto' : 'Sin mínimo'}</span> <span className="suave">{nombreDe(c.familias, a.familia_id)}</span></p>
       <dl className="cifras-ficha">
         <div><dt>Stock</dt><dd>{fmt(st)} {a.unidad}</dd></div>

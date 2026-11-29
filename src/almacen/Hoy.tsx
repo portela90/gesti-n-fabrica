@@ -14,6 +14,7 @@ import { TarjetaRonda } from './Ronda';
 import { useAverias } from './Averias';
 import { limpiezaPorRevisar } from './averias';
 import { useAprobaciones } from './Aprobaciones';
+import { porComprobar, useAcciones } from './Investigar';
 import { cargarContenedores, confContenedores, paraTaller, puestosRetirar, sinRepuesto, type DatosCont } from './contenedores';
 import { estadoUsados, pendientesSap, urgeRecuperar } from './pistones';
 
@@ -35,6 +36,7 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
   const { D: DA } = useAceites(c);
   const { A: AV } = useAverias(c);
   const { L: AP } = useAprobaciones(c, true);
+  const { L: AC } = useAcciones(c);
   const [DC, setDC] = useState<DatosCont | null>(null);
   useEffect(() => { cargarContenedores(empresa!.id).then(setDC).catch(() => setDC(null)); }, [empresa, c]);
   useEffect(() => {
@@ -106,6 +108,9 @@ export function Hoy({ c, recargar, ir }: { c: Catalogo; recargar: () => void; ir
     if (np && puede('almacen.aprobacion.dar')) avisos.push({ clave: 'aprob-pend', nivel: 'warn', texto: `${np} apunte${np > 1 ? 's' : ''} por aprobar`, boton: 'Por aprobar', accion: ir_ });
     if (nr) avisos.push({ clave: 'aprob-no', nivel: 'bad', texto: `${nr} apunte${nr > 1 ? 's' : ''} rechazado${nr > 1 ? 's' : ''}: hay que corregir`, boton: 'Por aprobar', accion: ir_ });
   }
+  // acciones apuntadas al investigar: las que ya toca comprobar si han funcionado
+  if (AC) { const n = porComprobar(AC, h).length;
+    if (n) avisos.push({ clave: 'acc-comprobar', nivel: 'warn', texto: `${n} ${n === 1 ? 'acción' : 'acciones'} para comprobar si ha${n === 1 ? '' : 'n'} funcionado`, boton: 'Investigar', accion: () => ir('/m/almacen/investigar') }); }
   const orden = { bad: 0, warn: 1, info: 2 };
   const visibles = avisos.filter((a) => !(a.nivel === 'info' && ocultos[a.clave])).sort((a, b) => orden[a.nivel] - orden[b.nivel]);
   const nOcultos = avisos.length - visibles.length;

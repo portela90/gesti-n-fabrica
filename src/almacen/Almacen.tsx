@@ -16,17 +16,18 @@ import { BarraRonda, Ronda } from './Ronda';
 import { Averias } from './Averias';
 import { Informes } from './Informes';
 import { Aprobaciones } from './Aprobaciones';
+import { Investigar } from './Investigar';
 import { rondaActiva } from './ronda';
 import { hoy } from './datos';
 import { Ajustes } from './Ajustes';
 import { Reponer } from './Reponer';
 
-type Pestana = 'hoy' | 'stock' | 'apuntar' | 'pistones' | 'ejes' | 'recambios' | 'contenedores' | 'aceites' | 'ronda' | 'averias' | 'informes' | 'aprobaciones' | 'reponer' | 'dotacion' | 'prevision' | 'faltasobra' | 'movimientos' | 'ajustes';
+type Pestana = 'hoy' | 'stock' | 'apuntar' | 'pistones' | 'ejes' | 'recambios' | 'contenedores' | 'aceites' | 'ronda' | 'averias' | 'informes' | 'aprobaciones' | 'investigar' | 'reponer' | 'dotacion' | 'prevision' | 'faltasobra' | 'movimientos' | 'ajustes';
 
 export function apartadosAlmacen(puede: (p: string) => boolean): [Pestana, string][] {
   const ve = puede('almacen.stock.ver');
   // Reponer, Dotación, Previsión y Falta y sobra, cada uno en el menú (repaso con Cristian del 22/11)
-  return ([['hoy', 'Hoy', ve], ['apuntar', 'Apuntar', ve && puede('almacen.movimiento.apuntar')], ['stock', 'Stock', ve], ['pistones', 'Pistones', ve], ['ejes', 'Ejes', ve], ['recambios', 'Barras y horno', ve], ['contenedores', 'Contenedores', ve], ['aceites', 'Aceites', ve], ['ronda', 'Ronda', ve && puede('almacen.movimiento.apuntar')], ['averias', 'Averías', ve], ['informes', 'Informes', ve], ['aprobaciones', 'Por aprobar', ve], ['reponer', 'Reponer', ve],
+  return ([['hoy', 'Hoy', ve], ['apuntar', 'Apuntar', ve && puede('almacen.movimiento.apuntar')], ['stock', 'Stock', ve], ['pistones', 'Pistones', ve], ['ejes', 'Ejes', ve], ['recambios', 'Barras y horno', ve], ['contenedores', 'Contenedores', ve], ['aceites', 'Aceites', ve], ['ronda', 'Ronda', ve && puede('almacen.movimiento.apuntar')], ['averias', 'Averías', ve], ['informes', 'Informes', ve], ['aprobaciones', 'Por aprobar', ve], ['investigar', 'Investigar', ve], ['reponer', 'Reponer', ve],
     ['dotacion', 'Dotación', ve], ['prevision', 'Previsión', ve], ['faltasobra', 'Falta y sobra', ve], ['movimientos', 'Movimientos', ve],
     ['ajustes', 'Ajustes', ve && puede('almacen.dotacion.editar')]] as [Pestana, string, boolean][])
     .filter((p) => p[2]).map(([c, n]) => [c, n]);
@@ -58,6 +59,7 @@ export function Almacen({ ruta, ir }: { ruta: string; ir: (r: string) => void })
           {actual === 'averias' && <Averias c={cat} recargar={cargar} />}
           {actual === 'informes' && <Informes c={cat} recargar={cargar} />}
           {actual === 'aprobaciones' && <Aprobaciones c={cat} recargar={cargar} />}
+          {actual === 'investigar' && <Investigar c={cat} recargar={cargar} />}
           {(actual === 'reponer' || actual === 'dotacion' || actual === 'prevision' || actual === 'faltasobra') && <Reponer c={cat} recargar={cargar} parte={actual === 'reponer' ? 'hoy' : actual} />}
           {actual === 'apuntar' && <Apuntar c={cat} recargar={cargar} />}
           {actual === 'movimientos' && <Movimientos c={cat} recargar={cargar} />}

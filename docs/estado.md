@@ -859,6 +859,20 @@ Decidido por Cristian (22/11):
   una avería?» (Ajustes → Averías; nada escrito en el código). Pruebas: `averias.spec.ts` (6). Sigue sin hacer de la vieja: «Investigar» y
   «Apuntar acción» (conclusiones que se comprueban a las N semanas), que es un apartado aparte.
 
+- **INVESTIGAR Y APUNTAR ACCIÓN hechos (29/11; 0054 SIN APLICAR, falta el «sí» de Cristian; en la vieja no había ninguna acción: nada que copiar).**
+  Decidido por Cristian: **apartado + fichas** y **completar tocando el apunte**. Apartado **Almacén → Investigar** (máquina, artículo, nave o
+  familia → panel de los últimos 90 días; debajo, acciones en marcha y cerradas), botón «🔎 Investigar» en la ficha de cada **avería** (máquina,
+  desde 2 meses antes; con «Apuntar acción» unida a la avería) y en la del **artículo**. El panel (`src/almacen/investigar.ts`, como datosInv de
+  la vieja): cambios de pistón, salidas (sin las de los cambios de pistón) y ejes al taller; mide en unidades, € o apuntes; periodo y «comparar
+  con» lo normal (12 semanas antes), el periodo anterior o el año pasado; lo que llama la atención (cuánto más o menos, motivo disparado, una
+  máquina con la mitad, artículo que antes no se gastaba, casi todo de una persona, apuntes de averías), lo que falta (motivo —pistones y
+  familias de Barras y horno—, responsable, máquina, precio), cuándo (14 semanas o 12 meses), repartos que se tocan para bajar («‹ Atrás») y
+  cada apunte (quien corrige completa el motivo y quién). **Apuntar acción**: causa (propuesta), acción, quién y comprobar en 2, 4 u 8
+  semanas; guarda el gasto al día de entonces. En **Hoy**, «N acciones para comprobar»; la ficha compara el gasto al día desde entonces
+  (±20 %) y se cierra con «Ha funcionado», «No ha funcionado» o «4 semanas más». No hecho de la vieja: el cambio de molde como pista (la app
+  nueva aún no tiene moldes), las desviaciones del cierre y «Investigar esto» desde Consultas. Tabla `almacen.acciones` (0054).
+  Pruebas: BD 99 (9); `investigar-almacen.spec.ts` (6).
+
 ## Avisos
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

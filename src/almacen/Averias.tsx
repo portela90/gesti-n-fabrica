@@ -4,10 +4,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
-import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, textoError, type Catalogo } from './datos';
+import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, sumarDias, textoError, type Catalogo } from './datos';
 import { candidatos, cargarAverias, confAverias, coste, datos, limpiezaPorRevisar, lineas, pistas, type Averia, type DatosAverias } from './averias';
 import { useEjes } from './Ejes';
 import { usePistones } from './Pistones';
+import { BotonAccion, BotonInvestigar } from './Investigar';
 
 const eur = (n: number) => `${fmt(Math.round(n * 100) / 100)} €`;
 const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00`) - Date.parse(`${a}T12:00`)) / 864e5);
@@ -232,6 +233,11 @@ function FichaAveria({ c, A, a, E, P, apunta, borra, verPrecios, alCerrar, alCam
           aviso('Añadido'); setAnadir(false); alCambiar();
         }}><span className="fila-txt"><b>{fCorta(x.fecha)} · {x.texto}</b></span><span className="fila-flecha" aria-hidden="true">＋</span></button>))}</div>
         : <p className="nota">No hay cambios sueltos de esa máquina desde 15 días antes de la avería.</p>}</div>}
+      <div className="acciones-cal">
+        <BotonInvestigar c={c} texto="🔎 Investigar" F={{ t: `${codMaq(c, a.maquina_id)} · avería`, maq: a.maquina_id, d0: sumarDias(a.fecha, -60), d1: a.cerrada ?? h, per: 'desde 2 meses antes de la avería' }}
+          averia={a.id} sugerida={`${causa.trim() || 'Avería'} · ${a.que}`} />
+        {apunta && <BotonAccion c={c} F={{ t: `${codMaq(c, a.maquina_id)} · avería`, maq: a.maquina_id, d0: sumarDias(a.fecha, -60), d1: a.cerrada ?? h, per: 'desde 2 meses antes de la avería' }}
+          averia={a.id} sugerida={`${causa.trim() || 'Avería'} · ${a.que}`} />}</div>
       {borra && <button type="button" className="boton-texto" onClick={borrar}>Borrar la avería</button>}
       <p className="nota">{a.fecha !== a.creado.slice(0, 10) ? `Apuntada el ${fLarga(a.creado.slice(0, 10))}.` : ''}</p>
     </Ventana>
