@@ -83,7 +83,10 @@ select pruebas.ok((select count(*) = 2 from limpieza.casos where problema_id is 
 set role authenticated;
 select pruebas.falla($q$select * from limpieza.casos$q$, 'los casos no se leen desde la app');
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000001a0e2', true);
-select pruebas.falla($q$select limpieza.problemas_lista('a1a1a1a1-0000-0000-0000-000000000001')$q$, 'la encargada no ve los problemas repetidos');
+-- desde el cotejo (0078): la encargada los ve, como en la vieja, pero no los gestiona
+select pruebas.ok((select not (x->>'gestiona')::boolean from jsonb_array_elements(limpieza.problemas_lista('a1a1a1a1-0000-0000-0000-000000000001')) x limit 1), 'la encargada ve los problemas repetidos, sin gestionarlos');
+select pruebas.falla($q$select limpieza.problema_estado((select id from limpieza.problemas), 'en_marcha', 'yo')$q$, 'la encargada no cambia su estado');
+select pruebas.falla($q$select limpieza.problema_quitar((select id from limpieza.problemas), (select caso from limpieza.casos limit 1), 'no')$q$, 'ni quita casos');
 
 -- ---------- gestionar una incidencia ----------
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000001a0f1', true);

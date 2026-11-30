@@ -75,7 +75,7 @@ export function Incidencias() {
             {i.urgente && ver === 'abiertas' && <span className="chapa sin-cuadrar">Urgente</span>}
             <span className={'chapa ' + ESTADO[i.estado][1]}>{ESTADO[i.estado][0]}</span>
           </button>))}</div>)}
-      {admin && ver === 'abiertas' && <Problemas />}
+      {ver === 'abiertas' && <Problemas />}
       {admin && <Temas />}
       {abierta && <DetalleIncidencia i={abierta} admin={admin} quien={abierta.persona_id ? personas[abierta.persona_id] : undefined}
         alCerrar={() => setAbierta(null)} alCambiar={() => { setAbierta(null); cargar(); }} />}
@@ -201,7 +201,9 @@ function NuevaIncidencia({ alCerrar, alCrear }: { alCerrar: () => void; alCrear:
 // =====================================================================================
 interface Problema { id: string; tema: string; lugar: string | null; lugar_clave: string; estado: 'pendiente' | 'en_marcha' | 'solucionado' | 'descartado';
   primera: string | null; ultima: string | null; reabierto: number;
-  casos: { caso: string; fecha: string; titulo: string | null; quien: string | null }[]; notas: { texto: string | null; estado: string | null; creado: string; quien: string | null }[] }
+  casos: { caso: string; fecha: string; titulo: string | null; quien: string | null; fotos?: string[] }[]; notas: { texto: string | null; estado: string | null; creado: string; quien: string | null }[];
+  /** Si quien mira lo gestiona (el jefe) o solo lo ve (el encargado). */
+  gestiona?: boolean }
 const EST_P: Record<Problema['estado'], [string, string]> = {
   pendiente: ['Pendiente', 'sin-cuadrar'], en_marcha: ['En marcha', 'pendiente'], solucionado: ['Solucionado', 'firmado'], descartado: ['Descartado', 'sin'],
 };
@@ -211,17 +213,23 @@ function Problemas() {
   const ordenador = useOrdenador();
   const [lista, setLista] = useState<Problema[] | null>(null);
   const [abierto, setAbierto] = useState<Problema | null>(null);
+  const [cerrados, setCerrados] = useState(false);
+  const [puede, setPuede] = useState(false);
   const cargar = useCallback(async () => {
-    const { data, error } = await limp().rpc('problemas_lista', { p_empresa: empresa!.id, p_cerrados: false });
-    if (error) { setLista([]); return; }
+    const { data, error } = await limp().rpc('problemas_lista', { p_empresa: empresa!.id, p_cerrados: cerrados });
+    if (error) { setLista([]); setPuede(false); return; }
+    setPuede(true);
     setLista((data ?? []) as Problema[]);
-  }, [empresa]);
+  }, [empresa, cerrados]);
   useEffect(() => { cargar(); }, [cargar]);
-  if (!lista?.length) return null;
+  if (!puede || (!lista?.length && !cerrados)) return null;
+  if (!lista) return null;
   const fecha = (f: string | null) => (f ? new Date(f + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'numeric' }) : '');
   return (
     <section style={{ marginTop: 18 }}>
-      <h2 className="subtitulo">Problemas que se repiten</h2>
+      <div className="col-hd"><h2 className="subtitulo" style={{ margin: 0 }}>Problemas que se repiten</h2>
+        <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={cerrados} onChange={(e) => setCerrados(e.target.checked)} /> Ver también los cerrados</label></div>
+      {!lista.length && <p className="nota">No hay ninguno.</p>}
       {ordenador ? (
         <Tabla filas={lista} clave={(p) => p.id} alAbrir={(p) => setAbierto(p)} sinBuscador
           columnas={[
@@ -245,6 +253,8 @@ function Problemas() {
 function DetalleProblema({ p, alCerrar, alCambiar }: { p: Problema; alCerrar: () => void; alCambiar: () => void }) {
   const [nota, setNota] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [noEs, setNoEs] = useState<string | null>(null);
+  const gestiona = p.gestiona !== false, cerrado = p.estado === 'solucionado' || p.estado === 'descartado';
   async function estado(e: Problema['estado']) {
     setError(null);
     if (!nota.trim()) return setError('Escribe una nota: qué se ha hecho o por qué.');
@@ -253,29 +263,38 @@ function DetalleProblema({ p, alCerrar, alCambiar }: { p: Problema; alCerrar: ()
     aviso(`Ahora: ${EST_P[e][0].toLowerCase()}`); alCambiar();
   }
   async function quitar(caso: string) {
-    const { error: x } = await limp().rpc('problema_quitar', { p_id: p.id, p_caso: caso, p_nota: nota.trim() || null });
+    setError(null);
+    if (!nota.trim()) return setError('Escribe por qué no es lo mismo.');
+    const { error: x } = await limp().rpc('problema_quitar', { p_id: p.id, p_caso: caso, p_nota: nota.trim() });
     if (x) return setError(textoError(x.message));
     aviso('Quitado'); alCambiar();
   }
   return (
     <Ventana titulo={`${p.tema} en ${p.lugar ?? p.lugar_clave}`} alCerrar={alCerrar}>
-      <p className="nota" style={{ marginTop: 0 }}>Ha pasado {p.casos.length} veces. Si alguna no es lo mismo, quítala.</p>
+      <p className="nota" style={{ marginTop: 0 }}>Ha pasado {p.casos.length} veces.{gestiona && !cerrado ? ' Si alguna no es lo mismo, quítala (di por qué).' : ''}</p>
       <div className="lista compacta">{p.casos.map((c) => (
-        <div key={c.caso} className="fila fila-finde">
-          <span className="fila-txt"><b>{c.titulo ?? '—'}</b><small>{[new Date(c.fecha + 'T12:00').toLocaleDateString('es-ES'), c.quien].filter(Boolean).join(' · ')}</small></span>
-          <button type="button" className="boton sec peq" onClick={() => quitar(c.caso)}>No es lo mismo</button>
+        <div key={c.caso} className="fila fila-finde fila-caso">
+          <span className="fila-txt"><b>{c.titulo ?? '—'}</b><small>{[new Date(c.fecha + 'T12:00').toLocaleDateString('es-ES'), c.quien].filter(Boolean).join(' · ')}</small>
+            {!!c.fotos?.length && <span className="fotos-mini">{c.fotos.map((f) => <Foto key={f} ruta={f} />)}</span>}</span>
+          {gestiona && !cerrado && (noEs === c.caso
+            ? <button type="button" className="boton peq" onClick={() => quitar(c.caso)}>Quitar (con la nota de abajo)</button>
+            : <button type="button" className="boton sec peq" onClick={() => { setNoEs(c.caso); setError(null); }}>No es lo mismo</button>)}
         </div>))}</div>
       {p.notas.length > 0 && <>
         <h3 className="subtitulo">Seguimiento</h3>
         <ol className="seguimiento">{p.notas.map((n, i) => (
           <li key={i}><small>{cuando(n.creado)}{n.quien ? ` · ${n.quien}` : ''}{n.estado ? ` · ${EST_P[n.estado as Problema['estado']]?.[0] ?? n.estado}` : ''}</small>
             {n.texto && <span className="texto-largo">{n.texto}</span>}</li>))}</ol></>}
-      <label className="campo"><span>Nota</span><textarea rows={3} maxLength={1000} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Avisado a mantenimiento para cambiar el latiguillo" /></label>
-      <div className="acciones-cal">
-        {p.estado !== 'en_marcha' && <button type="button" className="boton sec" onClick={() => estado('en_marcha')}>En marcha</button>}
-        <button type="button" className="boton" onClick={() => estado('solucionado')}>Solucionado</button>
-        <button type="button" className="boton sec" onClick={() => estado('descartado')}>Descartar</button>
-      </div>
+      {gestiona && <>
+        <label className="campo"><span>{noEs ? 'Por qué no es lo mismo' : 'Nota'}</span><textarea rows={3} maxLength={1000} value={nota} onChange={(e) => setNota(e.target.value)}
+          placeholder={noEs ? 'Era agua, no aceite' : 'Avisado a mantenimiento para cambiar el latiguillo'} /></label>
+        <div className="acciones-cal">
+          {cerrado ? <button type="button" className="boton" onClick={() => estado('pendiente')}>Reabrir</button> : <>
+            {p.estado !== 'en_marcha' && <button type="button" className="boton sec" onClick={() => estado('en_marcha')}>En marcha</button>}
+            <button type="button" className="boton" onClick={() => estado('solucionado')}>Solucionado</button>
+            <button type="button" className="boton sec" onClick={() => estado('descartado')}>Descartar</button></>}
+        </div></>}
+      {!gestiona && <p className="nota">Los gestiona el administrador.</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </Ventana>
   );

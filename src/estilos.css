@@ -1058,3 +1058,7 @@ button.col-bq-it { cursor: pointer; }
 .aceites-lineas li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid var(--linea); overflow-wrap: anywhere; }
 .aceites-lineas small { opacity: .8; }
 .aceites-resumen td:first-child, .aceites-resumen td:nth-child(2) { white-space: normal; }
+/* Limpieza, parte 8: problemas que se repiten */
+a.problemas-repetidos { display: block; text-decoration: none; color: inherit; margin-bottom: 10px; overflow-wrap: anywhere; }
+.fila-caso { flex-wrap: wrap; }
+.fila-caso .fotos-mini { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }

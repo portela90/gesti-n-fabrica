@@ -193,7 +193,10 @@ export function MiDia() {
         alPedir={(sug) => { setPidiendo({ t: jornada.t, sug }); setJornada(null); }} />}
       {pidiendo && <PedirQuedarse t={pidiendo.t} sugerido={pidiendo.sug} alCerrar={() => setPidiendo(null)} alPedido={() => { setPidiendo(null); void q.recargar(); void cargar(); }} />}
       <RespuestaQuedarse pets={q.pets} />
-      {nuevo && <NuevoTrabajo alCerrar={() => setNuevo(false)} alCrear={(id, hecho) => { setNuevo(false); cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
+      {nuevo && <NuevoTrabajo alCerrar={() => setNuevo(false)} alCrear={(id, hecho, prov) => {
+        setNuevo(false);
+        if (prov) { setLista((l) => { const n = [...(l ?? []), prov]; guardar(clave, { fecha: hoy(), lista: n }); return n; }); setTerminarYa(!!hecho); setAbierto(id); return; }
+        cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
     </>
   );
 }
@@ -568,7 +571,7 @@ function CorregirTiempo({ t, alVolver, alGuardar }: { t: Trabajo; alVolver: () =
 }
 
 // ---------- crear un trabajo: de la lista o a mano ----------
-export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraInicial }: { alCerrar: () => void; alCrear: (id: string, hecho?: boolean) => void;
+export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraInicial }: { alCerrar: () => void; alCrear: (id: string, hecho?: boolean, sinRed?: Trabajo) => void;
   personas?: { id: string; nombre: string; baja?: string | null }[]; fechaInicial?: string; paraInicial?: string }) {
   const { empresa } = useSesion();
   const [lista, setLista] = useState<Habitual[] | null>(null);
@@ -588,18 +591,22 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraIn
   const [fecha, setFecha] = useState(fechaInicial ?? hoy());
   const [hecho, setHecho] = useState(false);
   const [fotos, setFotos] = useState<File[]>([]);
+  // las listas se guardan en el móvil: sin red se abre el trabajo igual (como la vieja)
+  const k = (x: string) => `limpieza.nuevo.${x}.${empresa!.id}`;
   useEffect(() => {
-    nucleo().from('activos').select('id, codigo, nombre').eq('empresa_id', empresa!.id).is('baja', null).then(({ data }) =>
-      setMaquinas(((data ?? []) as { id: string; codigo: string; nombre: string | null }[]).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))));
-    nucleo().from('ubicaciones').select('id, nombre').eq('empresa_id', empresa!.id).is('baja', null).then(({ data }) =>
-      setZonas(((data ?? []) as Opcion[]).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))));
-  }, [empresa]);
+    nucleo().from('activos').select('id, codigo, nombre').eq('empresa_id', empresa!.id).is('baja', null).then(({ data, error: e }) => {
+      const L = e ? leer(k('maquinas')) ?? [] : ((data ?? []) as { id: string; codigo: string; nombre: string | null }[]).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+      setMaquinas(L); if (!e) guardar(k('maquinas'), L); });
+    nucleo().from('ubicaciones').select('id, nombre').eq('empresa_id', empresa!.id).is('baja', null).then(({ data, error: e }) => {
+      const L = e ? leer(k('zonas')) ?? [] : ((data ?? []) as Opcion[]).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+      setZonas(L); if (!e) guardar(k('zonas'), L); });
+  }, [empresa]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     limp().rpc('habituales_para_mi', { p_empresa: empresa!.id }).then(({ data, error: e }) => {
-      if (e) { setError(textoError(e.message)); setLista([]); return; }
-      setLista(data as Habitual[]);
+      if (e) { const c = leer(k('habituales')); if (c) { setLista(c); return; } setError(textoError(e.message)); setLista([]); return; }
+      setLista(data as Habitual[]); guardar(k('habituales'), data);
     });
-  }, [empresa]);
+  }, [empresa]); // eslint-disable-line react-hooks/exhaustive-deps
   const quien = para === '*varios' ? varios : para ? [para] : null;
   const puedeHecho = !quien && fecha === hoy();
   async function crear(tarea: string | null) {
@@ -607,11 +614,19 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraIn
     if (!tarea && !titulo.trim()) return setError('Escribe qué has hecho o elige uno de la lista.');
     if (para === '*varios' && !varios.length) return setError('Elige para quién es.');
     setOcupado(true);
-    const { data, error: e } = await limp().rpc('crear_trabajo', { p_empresa: empresa!.id, p_fecha: fecha, p_tarea: tarea, p_titulo: tarea ? null : titulo.trim(),
+    // el id lo pone el móvil: sin red se guarda en la cola y se manda solo al volver la red (si llega dos veces, no se repite)
+    let id: string = crypto.randomUUID();
+    const args = { p_empresa: empresa!.id, p_fecha: fecha, p_tarea: tarea, p_titulo: tarea ? null : titulo.trim(),
       ...(maquina ? { p_activo: maquina } : {}), ...(quien ? { p_para: quien } : {}),
-      ...(lugar.trim() ? { p_lugar: lugar.trim() } : {}), ...(zona ? { p_ubicacion: zona } : {}), ...(desc.trim() ? { p_descripcion: desc.trim() } : {}), ...(urgente ? { p_urgente: true } : {}) });
-    if (e) { setOcupado(false); return setError(textoError(e.message)); }
-    const id = data as string;
+      ...(lugar.trim() ? { p_lugar: lugar.trim() } : {}), ...(zona ? { p_ubicacion: zona } : {}), ...(desc.trim() ? { p_descripcion: desc.trim() } : {}), ...(urgente ? { p_urgente: true } : {}), p_id: id };
+    let sinRed = !navigator.onLine;
+    if (!sinRed) {
+      const { data, error: e } = await limp().rpc('crear_trabajo', args);
+      if (e) { if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) sinRed = true; else { setOcupado(false); return setError(textoError(e.message)); } }
+      else if (data) id = data as string;   // el que dice la base de datos
+    }
+    const h = tarea ? (lista ?? []).find((x) => x.id === tarea) : null;
+    if (sinRed) await encolar({ tipo: 'rpc', fn: 'crear_trabajo', args, trabajo: id, texto: `Trabajo nuevo «${h?.titulo ?? titulo.trim()}»` });
     for (const [i, f] of fotos.entries()) {
       try {
         const blob = await fotoAJpeg(f); const ruta = `${empresa!.id}/trabajos/${id}/${Date.now()}-foto-${i + 1}.jpg`;
@@ -619,6 +634,15 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraIn
       } catch (er) { aviso((er as Error).message); }
     }
     setOcupado(false);
+    if (sinRed) {
+      aviso('Sin conexión: el trabajo se guarda en el móvil y se manda solo cuando haya red.');
+      const m = maquinas.find((x) => x.id === maquina);
+      alCrear(id, puedeHecho && hecho, { id, empresa_id: empresa!.id, fecha, clase: tarea ? 'habitual' : 'suelto', titulo: h?.titulo ?? titulo.trim(), descripcion: desc.trim() || h?.descripcion || null,
+        lugar: lugar.trim() || h?.lugar || null, minutos_est: h?.minutos_est ?? null, estado: 'pendiente', inicio: null, pausa_desde: null, pausado_min: 0, fin: null, minutos: null,
+        nota: null, problema: null, fotos: [], atrasado: false, nombres: [], maquina: m?.codigo ?? h?.maquina ?? null, zona: zonas.find((z) => z.id === zona)?.nombre ?? null, turno: null,
+        mio: !quien, puedo: true, hecho_por_nombre: null, checklist: null, asignados: quien ?? [], todo_equipo: false, equipo_id: null, urgente, tarea_id: tarea });
+      return;
+    }
     alCrear(id, puedeHecho && hecho);
   }
   const vistas = (lista ?? []).filter((h) => !buscar.trim() || h.titulo.toLowerCase().includes(buscar.trim().toLowerCase()));

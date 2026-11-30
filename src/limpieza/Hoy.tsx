@@ -83,6 +83,7 @@ export function Hoy() {
         <label className="campo"><span>Día</span><input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} /></label>
       </div>
       <PidenQuedarse fecha={fecha} />
+      <ProblemasRepetidos />
       {lista && total > 0 && <dl className="cifras-ficha">
         <div><dt>Total</dt><dd>{total}</dd></div>
         <div><dt>Por hacer</dt><dd>{(lista ?? []).filter((x) => x.estado === 'pendiente').length}</dd></div>
@@ -149,6 +150,25 @@ export function Hoy() {
       <AceitesDia fecha={fecha} version={lista} />
       <Actividad />
     </>
+  );
+}
+
+/** Arriba del día, para el jefe y el encargado: «Problemas que se repiten (N)» (como la vieja), que lleva a Incidencias. */
+function ProblemasRepetidos() {
+  const { empresa } = useSesion();
+  const [n, setN] = useState<{ t: number; urg: string[] } | null>(null);
+  useEffect(() => { let vivo = true;
+    void limp().rpc('problemas_lista', { p_empresa: empresa!.id, p_cerrados: false }).then(({ data, error }) => {
+      if (!vivo || error) return;
+      const L = ((data ?? []) as { tema: string; lugar: string | null; lugar_clave: string; estado: string }[]).filter((p) => p.estado === 'pendiente' || p.estado === 'en_marcha');
+      setN({ t: L.length, urg: L.slice(0, 3).map((p) => `${p.tema} en ${p.lugar ?? p.lugar_clave}`) });
+    });
+    return () => { vivo = false; }; }, [empresa]);
+  if (!n?.t) return null;
+  return (
+    <a className="aviso-linea mal problemas-repetidos" href="#/m/limpieza/incidencias">
+      <b>Problemas que se repiten ({n.t})</b> · {n.urg.join(' · ')}{n.t > 3 ? '…' : ''} <span aria-hidden="true">›</span>
+    </a>
   );
 }
 

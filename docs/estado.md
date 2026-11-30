@@ -1156,6 +1156,13 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   guarda en «Qué lleva cada uno») y **«PDF»**. WhatsApp va en `src/componentes/whatsapp.ts`, común a los módulos. Migración **0077**
   (`consumos_dia`; `corregir_hecho` deja poner solo la nave a lo de cantidad fija); pruebas: BD 120 (8); `limpieza-aceites.spec.ts` (3),
   `informes.spec.ts` (+2).
+- **PROBLEMAS QUE SE REPITEN Y ABRIR SIN CONEXIÓN (30/11, parte 8 del cotejo; 0078 SIN APLICAR).** Como la vieja. Los **problemas que se
+  repiten** los ve también el **encargado** (solo verlos: «Los gestiona el administrador»), con las **fotos de cada vez**; **«Ver también los
+  cerrados»** y **«Reabrir»** uno solucionado o descartado (con nota). **«No es lo mismo»** pide decir por qué (va al seguimiento). En **Hoy del
+  equipo**, arriba, **«Problemas que se repiten (N)»** lleva a Incidencias. En **Mi día**, **«+ Trabajo» funciona sin red**: las listas se
+  guardan en el móvil, el móvil pone el id del trabajo, sale al momento en la lista y se manda solo al volver la red (si llega dos veces,
+  no se repite). Migración **0078** (`crear_trabajo` con `p_id`, `problema_quitar` con motivo obligatorio, `problemas_lista` para el
+  encargado con fotos y `gestiona`); pruebas: BD 121 (14), 70 ajustada; `limpieza-problemas.spec.ts` (6), `incidencias.spec.ts` ajustada.
 
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera
