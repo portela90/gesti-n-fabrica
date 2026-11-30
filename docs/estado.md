@@ -1025,7 +1025,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   La copia trae precios (prov → AlSi9, provAz → AlSi12, azul → general AlSi12), pedidos y la lista. Pruebas: BD 107 (52), 112 (12);
   `coladas-precios.spec.ts` (4). Falta la tanda 5b (plan del mes, camiones, calendario de camiones, días de trabajo, proyección, pedido propuesto).
 
-- **Tanda 5b hecha (29/11; 0070 SIN APLICAR, falta su «sí»):** pestaña **Plan**, como la vieja: el mes y mosaicos **Calendario de camiones** (cada día
+- **Tanda 5b hecha (29/11; 0070 APLICADA el 30/11; pasado el plan: 13 líneas de contratados con 58 camiones = vieja, 42 camiones en el calendario, 41 recibidos (5 sin entrada unida, igual que en la vieja), la nave de GRUPAL ART, 4 colores y las reglas de descarga):** pestaña **Plan**, como la vieja: el mes y mosaicos **Calendario de camiones** (cada día
   los fardos que habrá de cada línea al empezar, en rojo o amarillo, y los camiones del color de su proveedor; tocar para mover de día, nave
   o proveedor, arrastrar en el ordenador, tocar un hueco para añadir, «pincel» de proveedor, aviso de nave no permitida), **Días de trabajo**
   (tocar un día cambia sus relevos), **Valor del stock**, **Camiones contratados** (con la nave en la que descarga cada proveedor), **Calendario
