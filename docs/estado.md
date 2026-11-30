@@ -1067,7 +1067,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   reglas (con la nave y la aleación de la base de datos) y los informes especiales de la vieja (hoy ninguno de los dos). Pruebas: BD 107
   (68), 115 (11); `coladas-reglas.spec.ts` (6). Falta del trozo 6: el buscador (6c).
 
-- **Tanda 6c hecha (30/11; 0073 SIN APLICAR):** el **buscador** de la vieja (11, 11b, 11c y las consultas de horneros de 03d), arriba en
+- **Tanda 6c hecha (30/11; 0073 APLICADA el 30/11; pasadas las 6 palabras enseñadas y las 108 preguntas = vieja):** el **buscador** de la vieja (11, 11b, 11c y las consultas de horneros de 03d), arriba en
   **Informes** («Pregunta lo que necesites»; al escribir se esconde el panel). Entiende las preguntas con las palabras de siempre y contesta
   con una frase, un reparto que se toca (por nave, relevo, aleación, proveedor, mes, día, colada) y la lista: consumo, entradas, ajustes,
   granalla, «el último…», «qué relevo consume más», para cuántos días hay, lo planificado, precios, lo que hay que revisar, negativos, huecos,
@@ -1077,9 +1077,10 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   resumen y la ficha de cada uno). Naves, aleaciones (con sus palabras: «blancas», «azules»), relevos, máquinas, proveedores y horneros
   salen de los datos. **Aprende** como la vieja: guarda cada pregunta y si sirvió (👍 / 👎), saca las habituales y se le enseñan palabras
   que no entiende. Tablas `coladas.preguntas` y `coladas.sinonimos`. La copia trae las 6 palabras enseñadas y las 108 preguntas de la
-  vieja. Pruebas: BD 107 (70), 116 (14); `coladas-buscador.spec.ts` (5). **Pendiente de decidir con Cristian:** las preguntas que en la
-  vieja cruzaban con el Almacén (pistones y gasto por tonelada, tolvas y pistones por hornero, la parte de Almacén del resumen) no se
-  contestan en Coladas, porque un módulo no lee las tablas de otro; se podrían hacer desde el Almacén con lo que Coladas deja en el núcleo.
+  vieja. Pruebas: BD 107 (70), 116 (14); `coladas-buscador.spec.ts` (5). **Decidido por Cristian (30/11):** las preguntas que en la vieja
+  cruzaban con el Almacén (pistones y gasto por tonelada, tolvas y pistones por hornero, la parte de Almacén del resumen) se llevan al
+  **Almacén**, que leerá del núcleo los kilos que deja Coladas (`nucleo.produccion`); para las de horneros, Coladas dejará también en el
+  núcleo quién estaba en cada relevo. PENDIENTE. En Coladas contestan «esto se pregunta en el Almacén».
   Con esto el **trozo 6 está completo** (era lo último de la lista de Coladas).
 
 ## Avisos
