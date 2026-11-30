@@ -7,6 +7,7 @@ import { durTxt, FilaTrabajo, hoy, limp, NuevoTrabajo, textoError, TrabajoAbiert
 import { useListas, type Opcion } from './listas';
 import { WhatsAppDia, WhatsAppTrabajo } from './WhatsApp';
 import { Actividad } from './Actividad';
+import { AceitesDia } from './AceitesDia';
 import { QuienTrabaja, Sustitutos } from './Reparto';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import { PidenQuedarse } from './Quedarse';
@@ -145,6 +146,7 @@ export function Hoy() {
       {sustitutos && <Sustitutos personas={listas.personas} alCerrar={() => { setSustitutos(false); cargar(); }} />}
       {nuevo && <NuevoTrabajo personas={gente} fechaInicial={fecha >= hoy() ? fecha : hoy()} alCerrar={() => setNuevo(false)}
         alCrear={(id, hecho) => { setNuevo(false); cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
+      <AceitesDia fecha={fecha} version={lista} />
       <Actividad />
     </>
   );

@@ -3,14 +3,9 @@
 import { Ventana } from '../componentes/basicos';
 import { hoy, type Trabajo } from './MiDia';
 import type { Opcion } from './listas';
+import { waLink } from '../componentes/whatsapp';
+export { telWA, waLink } from '../componentes/whatsapp';
 
-/** El teléfono para wa.me: solo números, con el 34 si es de 9 cifras. */
-export function telWA(t?: string | null) {
-  let d = String(t ?? '').replace(/[^0-9+]/g, ''); if (!d) return '';
-  if (d.startsWith('+')) d = d.slice(1); else if (d.startsWith('00')) d = d.slice(2); else if (d.length === 9) d = `34${d}`;
-  return d;
-}
-export const waLink = (tel: string | null | undefined, txt: string) => `https://wa.me/${telWA(tel)}?text=${encodeURIComponent(txt)}`;
 const urlApp = () => `${location.origin}${location.pathname}#/m/limpieza`;
 const fLarga = (f: string) => new Date(`${f}T12:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 const linea = (t: Trabajo) => `• ${t.titulo}${[t.maquina, t.zona, t.lugar].filter(Boolean).length ? ` (${[t.maquina, t.zona, t.lugar].filter(Boolean).join(' · ')})` : ''}${t.turno ? ` · ${t.turno}` : ''}${t.urgente ? ' URGENTE' : ''}`;

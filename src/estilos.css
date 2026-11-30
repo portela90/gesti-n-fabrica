@@ -1053,3 +1053,8 @@ button.col-bq-it { cursor: pointer; }
 .act-tx { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .act-tx small { opacity: .75; }
 .act-it.baja .act-tx > span { color: var(--mal); }
+/* Limpieza, parte 7: aceites y taladrinas del día */
+.aceites-lineas { list-style: none; margin: 8px 0 0; padding: 0; }
+.aceites-lineas li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid var(--linea); overflow-wrap: anywhere; }
+.aceites-lineas small { opacity: .8; }
+.aceites-resumen td:first-child, .aceites-resumen td:nth-child(2) { white-space: normal; }

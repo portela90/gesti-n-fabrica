@@ -60,6 +60,33 @@ test('qué lleva cada uno: marcar un producto y poner el correo', async ({ page 
   expect(llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_valor: { personas: [{ codigo: 'pa', articulos: [AC, GU], email: 'persona.a@ejemplo.invalid' }] } });
 });
 
+test('el informe: retocar el texto, WhatsApp con el teléfono guardado y PDF', async ({ page }) => {
+  const t0 = tablas();
+  (t0.ajustes[0].valor as { personas: Record<string, unknown>[] }).personas[0].telefono = '612 00 00 00';
+  await simular(page, { dentro: true, sesion, tablas: t0, rpc: { guardar_ajuste: () => null } });
+  await page.goto('./#/m/almacen/informes');
+  await page.getByRole('button', { name: /Informe para Persona A/ }).click();
+  const v = page.getByRole('dialog', { name: 'Informe para Persona A' });
+  const t = v.getByLabel('Texto del informe');
+  await t.fill('Solo esto, retocado');
+  const wa = v.getByRole('link', { name: 'WhatsApp' });
+  await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/34612000000\?text=/);
+  expect(decodeURIComponent((await wa.getAttribute('href'))!.split('?text=')[1])).toMatch(/^Hola Persona A, te paso el consumo de .*\n\nSolo esto, retocado$/);
+  const descarga = page.waitForEvent('download');
+  await v.getByRole('button', { name: 'PDF' }).click();
+  expect((await descarga).suggestedFilename()).toMatch(/^consumo-persona-a-\d{4}-\d\d-\d\d(-a-\d{4}-\d\d-\d\d)?\.pdf$/);
+});
+
+test('qué lleva cada uno: el teléfono para el WhatsApp', async ({ page }) => {
+  const ll = await abrir(page);
+  await page.getByRole('button', { name: 'Qué lleva cada uno' }).click();
+  const v = page.getByRole('dialog', { name: 'Qué lleva cada uno' });
+  await v.getByLabel('Teléfono (opcional)').fill(' 612 00 00 00 ');
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste').length).toBe(1);
+  expect(llamadas(ll, 'POST', '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_valor: { personas: [{ codigo: 'pa', telefono: '612 00 00 00' }] } });
+});
+
 test('Informes en el móvil más estrecho: nada se aplasta ni se sale', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await abrir(page);
