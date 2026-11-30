@@ -183,3 +183,16 @@ export function kgGrg(movs: Mov[], g: Grupo) {
   const q = movs.filter((m) => m.tipo === 'salida' && m.articulo_id === g.articulo_id && m.cantidad >= 100).map((m) => m.cantidad);
   return mediana(q) ?? Math.round(g.capacidad * g.densidad);
 }
+
+/** Lo que ya está puesto en el punto de consumo y aún no se ha gastado: el aceite de los GRG de la instalación (lo que había al último
+ *  cambio o nivel, arriba y abajo, menos lo que han marcado los contadores desde entonces), en kg por artículo. Cuenta para saber si hay
+ *  que pedir, no como stock del almacén (como la vieja, 26/11). */
+export function puestosAceite(D: DatosAceites, movs: Mov[]): Record<string, number> {
+  const P: Record<string, number> = {};
+  gruposGrg(D).filter((g) => g.articulo_id).forEach((g) => {
+    const R = cotejo(D, movs, g), u = R.iv[R.iv.length - 1];
+    const kg = u && !u.hasta && u.cub ? Math.max(0, u.l + (u.ab ?? 0) - u.cont) * g.densidad : 0;
+    if (kg > 0) P[g.articulo_id!] = (P[g.articulo_id!] ?? 0) + kg;
+  });
+  return P;
+}

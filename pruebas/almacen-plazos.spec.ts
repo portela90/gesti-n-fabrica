@@ -14,3 +14,14 @@ test('plazo aprendido: sin plazo puesto, la mediana de lo que tardaron los pedid
   expect(plazoAprendido(c, 'C')).toBeNull();
   expect(plazoDe(c, 'C')).toBe(0);
 });
+
+test('lo puesto en el punto de consumo (los GRG) cuenta para saber si hay que pedir (cotejo, 30/11; como la vieja)', async () => {
+  const { nivel, disponible } = await import('../src/almacen/datos');
+  const a = { id: 'X', minimo: 1000, unidad: 'kg' };
+  const base = { fichas: new Map([['X', { punto_pedido: 1000 }]]), proveedores: [], movs: [], stock: new Map([['X', new Map([['G', 600]])]]) };
+  const sin = base as unknown as Catalogo, con = { ...base, puestos: { X: 800 } } as unknown as Catalogo;
+  expect(disponible(sin, 'X')).toBe(600);
+  expect(nivel(sin, a as never)).toBe('bad');
+  expect(disponible(con, 'X')).toBe(1400);
+  expect(nivel(con, a as never)).toBe('ok');
+});

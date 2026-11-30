@@ -203,3 +203,17 @@ test('Pistones en el móvil más estrecho: nada se aplasta ni se sale', async ({
   await page.getByRole('button', { name: 'Registrar cambio' }).click();
   expect(await desbordes(page), 'cambio').toEqual([]);
 });
+
+test('por inyectora: cambios en 3 meses con «Alto» o «Vigilar» frente a la media y el consumo de cada máquina (cotejo, 30/11)', async ({ page }) => {
+  const { porInyectora } = await import('../src/almacen/pistones');
+  const ch = (m: string, f: string) => ({ activo_id: m, fecha: f, cantidad: 1, diametro: 'Ø 80' });
+  const P = { cambios: [...[1, 5, 9, 13, 20, 30].map((d) => ch('A', antes(d))), ch('B', antes(3)), ch('C', antes(4))] } as never;
+  const { F, media } = porInyectora(P, hoy());
+  expect(Math.round(media * 100) / 100).toBe(2.67);
+  expect(F[0]).toMatchObject({ maq: 'A', c3: 6, al: 'bad', dd: 1 });
+  expect(F.find((x) => x.maq === 'B')!.al).toBe('');
+  await abrir(page);
+  await page.getByText(/^Por inyectora/).click();
+  await expect(page.locator('.fila', { hasText: 'F27' }).first()).toContainText('2 en 3 meses');
+  await expect(page.getByRole('region', { name: 'Consumo por máquina' }).or(page.locator('[aria-label="Consumo por máquina"]'))).toContainText('F27');
+});

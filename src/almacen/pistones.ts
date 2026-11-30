@@ -1,6 +1,7 @@
 // Pistones (trozo 2a): datos y cuentas, las de la app vieja (puEstado, puCambiosZona, puUrge, valor de la chatarra…).
 // Diámetros, motivos, destinos, rebajes y taller vienen del ajuste «pistones» (Almacén → Ajustes), nunca del código.
 import { alm, dias, hoy, nivel, plazoDe, stockDe, sumarDias, todas, type Articulo, type Catalogo } from './datos';
+import { laborables } from './ejes';
 
 export interface Destino { codigo: string; nombre: string; zona?: boolean; en_eje?: boolean }
 export interface ConfPistones {
@@ -194,4 +195,22 @@ export function pendientesSap(c: Catalogo, P: DatosPistones) {
   const cambios = P.cambios.filter((x) => !conMarca.has(x.id));
   const perdidas = c.movs.filter((m) => m.perdida && m.tipo === 'salida' && esPiston(c, P.conf, m.articulo_id) && !conMarca.has(m.id));
   return { cambios, perdidas, total: cambios.reduce((s, x) => s + x.cantidad, 0) + perdidas.reduce((s, m) => s + m.cantidad, 0) };
+}
+
+// ---------- por inyectora (como la vieja, 07-movimientos.js) ----------
+export interface FilaIny { maq: string; n: number; c3: number; al: '' | 'warn' | 'bad'; ult: Cambio; dd: number; hh: number; media: number | null }
+/** Cambios de cada máquina: en los últimos 3 meses (aviso «Alto» con 1,5 veces la media de la planta, «Vigilar» con 1,2; con 4 o más),
+ *  el último, los días desde entonces (y las horas: laborables × 24) y la media de días entre cambios. */
+export function porInyectora(P: DatosPistones, h: string) {
+  const d3 = sumarDias(h, -91), cnt = new Map<string, number>();
+  P.cambios.filter((x) => x.fecha >= d3).forEach((x) => cnt.set(x.activo_id, (cnt.get(x.activo_id) ?? 0) + (x.cantidad || 1)));
+  const media = cnt.size ? [...cnt.values()].reduce((s, v) => s + v, 0) / cnt.size : 0;
+  const porMaq = new Map<string, Cambio[]>();
+  [...P.cambios].sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((x) => porMaq.set(x.activo_id, [...(porMaq.get(x.activo_id) ?? []), x]));
+  const F: FilaIny[] = [...porMaq].map(([maq, ps]) => {
+    const u = ps[ps.length - 1]; let tot = 0; for (let i = 1; i < ps.length; i++) tot += dias(ps[i - 1].fecha, ps[i].fecha);
+    const c3 = cnt.get(maq) ?? 0, al: FilaIny['al'] = c3 >= 4 && media > 0 ? (c3 >= media * 1.5 ? 'bad' : c3 >= media * 1.2 ? 'warn' : '') : '';
+    return { maq, n: ps.length, c3, al, ult: u, dd: dias(u.fecha, h), hh: laborables(u.fecha, h) * 24, media: ps.length > 1 ? tot / (ps.length - 1) : null };
+  }).sort((a, b) => Number(b.al === 'bad') - Number(a.al === 'bad') || Number(b.al === 'warn') - Number(a.al === 'warn') || b.c3 - a.c3 || a.dd - b.dd);
+  return { F, media };
 }

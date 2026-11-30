@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
+import { cargarAceites, puestosAceite } from './aceites';
 import { alVaciarse, conPendientes, esDeRed, guardarCopia, leerCopia, marcarSinRed, pendientes } from './cola';
 
 export const alm = () => supabase.schema('almacen');
@@ -53,6 +54,8 @@ export interface Catalogo {
   ajustes: { origen: string | null; prevision: { nivel: 90 | 95 | 99; plazo: number; cobertura: number }; gestores: Relevos };
   /** Todos los ajustes del almacén tal cual (clave → valor), para las partes que tienen los suyos (pistones…). */
   ajustesCrudos: Map<string, unknown>;
+  /** Lo puesto en el punto de consumo (el aceite de los GRG) por artículo, en su unidad: cuenta para saber si hay que pedir. */
+  puestos?: Record<string, number>;
   /** Precios (solo los ve quien tiene permiso de precios; si no, vacío). */
   precios: Map<string, { precio: number | null; recuperado: number | null }>;
   /** Movimientos de los últimos 13 meses (para consumos, «lo que sueles apuntar» y la ficha). */
@@ -126,7 +129,10 @@ export function useCatalogo() {
   const cargar = useCallback(async () => {
     const emp = empresa!.id;
     try {
-      const c = await cargarCatalogo(emp); void guardarCopia(emp, c); marcarSinRed(false);
+      const c = await cargarCatalogo(emp);
+      // lo puesto en los GRG de la instalación (de los contadores): cuenta para saber si hay que pedir
+      try { const A = await cargarAceites(emp); c.puestos = puestosAceite(A, c.movs); } catch { /* sin contadores: no pasa nada */ }
+      void guardarCopia(emp, c); marcarSinRed(false);
       setCat(conPendientes(c, await pendientes())); setError(null);
     } catch (e) {
       // sin red: con lo último leído (la copia del móvil) y lo que está por enviar (como la vieja)
@@ -188,15 +194,17 @@ export const puntoPedido = (c: Catalogo, a: Articulo) => Math.max(Number(c.ficha
 
 export type Nivel = 'bad' | 'warn' | 'ok' | 'na';
 export const NIVEL: Record<Nivel, string> = { bad: 'Crítico', warn: 'Pedir', ok: 'Bien', na: 'Sin mínimo' };
+/** Lo que hay para gastar: el stock del almacén más lo ya puesto en el punto de consumo (como la vieja). */
+export const disponible = (c: Catalogo, art: string) => stockDe(c, art) + (c.puestos?.[art] ?? 0);
 export function nivel(c: Catalogo, a: Articulo): Nivel {
-  const st = stockDe(c, a.id), mn = a.minimo ?? 0, pp = puntoPedido(c, a);
+  const st = disponible(c, a.id), mn = a.minimo ?? 0, pp = puntoPedido(c, a);
   if (!(pp > 0) && !(mn > 0)) return 'na';
   if (st < mn) return 'bad';
   if (st <= pp) return 'warn';
   return 'ok';
 }
 /** Cuánto pedir: hasta el mínimo más lo que se gasta mientras llega. */
-export const cantPedir = (c: Catalogo, a: Articulo) => enEnvases(c, a, Math.max(0, Math.ceil((a.minimo ?? 0) + consumoDia(c, a.id) * plazoDe(c, a.id) - stockDe(c, a.id)))).cantidad;
+export const cantPedir = (c: Catalogo, a: Articulo) => enEnvases(c, a, Math.max(0, Math.ceil((a.minimo ?? 0) + consumoDia(c, a.id) * plazoDe(c, a.id) - disponible(c, a.id)))).cantidad;
 
 /** El envase del artículo (GRG, bidón, saco…) y cuánto trae cada uno, si los tiene. */
 export function envaseDe(c: Catalogo, art: string) {

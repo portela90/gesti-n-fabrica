@@ -1147,7 +1147,17 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   `coladas.spec.ts` (+1, y la del albarán), `coladas-informes.spec.ts` (ajustada).
 - **LO MENOR DEL COTEJO, TANDA 2: LIMPIEZA (30/11; sin migración, PUBLICADO).** En «Faltas y sustitutos», cada sustitución lleva **nota** y se
   puede **editar** (antes solo quitar). Pruebas: `reparto.spec.ts` (ajustada). Mirado en la vieja: la frecuencia de limpieza de las máquinas
-  solo la tenía 1 de 64, y «Mis trabajos» tiene 2 tareas (las de Cristian): se le pregunta si hacen falta.
+  solo la tenía 1 de 64, y «Mis trabajos» tiene 2 tareas (las de Cristian): **decidido por Cristian (30/11): sí, las dos**, y también «¿Es la misma?» al abrir y la lupa de Coladas.
+- **LO MENOR DEL COTEJO, TANDA 3: ALMACÉN (30/11; sin migración, PUBLICADO; elegido por Cristian).**
+  - **Lo puesto en el punto de consumo** (el aceite que queda en los GRG de la instalación, de los contadores) cuenta ya para saber si hay
+    que pedir en todo el Almacén (Hoy, Stock, Reponer…), no como stock (como la vieja). `puestosAceite` en `aceites.ts`; `disponible` en
+    `datos.ts`.
+  - **Aceites:** «Esta semana toca pedir: …» y el **gasto previsto al mes** en la previsión; **«Lecturas que no cuadran»** (30 días, 3
+    meses o un año: marca menos que la anterior o se dispara frente a lo normal, con qué ha podido pasar) y se toca para corregir.
+  - **Pistones → Por inyectora:** cambios en 3 meses con «Alto» (1,5× la media) o «Vigilar» (1,2×, con 4 o más), último cambio, días y
+    horas desde entonces y media de días entre cambios; y el **consumo de cada máquina** en 30 días, 3 meses o un año (pistones, salidas
+    de material, € y las 3 piezas que más).
+  Pruebas: `aceites.spec.ts` (ajustada), `almacen-plazos.spec.ts` (+1), `pistones.spec.ts` (+1).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

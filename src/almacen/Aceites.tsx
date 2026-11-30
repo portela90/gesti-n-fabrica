@@ -8,7 +8,7 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { alm, fCorta, fLarga, fmt, hoy, nivel, NIVEL, plazoDe, stockDe, textoError, type Articulo, type Catalogo } from './datos';
 import {
   avisoLectura, cargarAceites, confAceites, cotejo, cotejoDeposito, faltaHoy, gasto, gruposGrg, kgGrg, lecturasDe, litrosMes, raros, sitios, sumarDias, tramos, vivos,
-  type Contador, type DatosAceites, type Grupo,
+  type Contador, type DatosAceites, type Grupo, type Tramo,
 } from './aceites';
 import { FichaArticulo } from './Stock';
 import { supabase } from '../nucleo/supabase';
@@ -152,11 +152,17 @@ export function Aceites({ c, recargar }: { c: Catalogo; recargar: () => void }) 
           }))}</tbody></table></div>))}
       {vivos(D).filter((k) => k.dias === 'todos').map((k) => plegable(`todos-${k.id}`, `Contador ${k.nombre === 'Agua' ? 'del agua' : k.nombre}`, () => (
         <AguaVista D={D} k={k} alCorregir={apunta ? (f) => setVentana({ que: 'lecturas', sitio: k.centro_id ?? k.id, fecha: f }) : undefined} />)))}
+      {S.length > 0 && plegable('raras', `Lecturas que no cuadran${R30.length ? ` (${R30.length} en 30 días)` : ''}`, () => <Raras D={D} h={h}
+        alCorregir={apunta ? (t) => setVentana({ que: 'lecturas', sitio: t.k.centro_id ?? t.k.id, fecha: t.f }) : undefined} />)}
       {S.length > 0 && plegable('dias', 'Consumo por día y por mes', () => <PorDia c={c} D={D} />)}
       {gruposGrg(D).length > 0 && plegable('cotejo', 'Cotejo con los GRG', () => <Cotejo c={c} D={D} />)}
       {conf.deposito && plegable('deposito', 'Glicol · depósito', () => <DepositoVista D={D} grupo={conf.deposito!} alApuntar={apunta ? () => setVentana({ que: 'deposito' }) : undefined} />)}
       {P.length > 0 && plegable('prevision', 'Previsión y pedido de aceites', () => (<>
         {P.some((x) => !x.pedido && x.dPed != null && x.dPed <= 0) && <p className="cuadre cuadre-mal">Hay que pedir ya: {P.filter((x) => !x.pedido && x.dPed != null && x.dPed <= 0).map((x) => x.g.nombre).join(', ')}.</p>}
+        {/* como la vieja: lo que toca pedir en los próximos 7 días y el gasto previsto al mes */}
+        {P.some((x) => !x.pedido && x.dPed != null && x.dPed > 0 && x.dPed <= 7) && <p className="cuadre cuadre-ojo">Esta semana toca pedir: {P.filter((x) => !x.pedido && x.dPed != null && x.dPed > 0 && x.dPed <= 7)
+          .map((x) => `${x.g.nombre} (el ${fCorta(sumarDias(h, x.dPed!))})`).join(', ')}.</p>}
+        {P.some((x) => x.kd > 0) && <p className="nota">Gasto previsto al mes: {P.filter((x) => x.kd > 0).map((x) => `${x.g.nombre} ${fmt(Math.round(x.ld * 30))} l ≈ ${fmt(Math.round(x.kd * 30))} kg (${n1((x.kd * 30) / x.grg)} GRG)`).join(' · ')}.</p>}
         <div className="lista">{P.map((x) => (
           <button key={x.g.grupo} type="button" className="fila" onClick={() => setFicha(x.a)}>
             <span className="fila-txt"><b>{x.g.nombre}</b>
@@ -436,4 +442,24 @@ function AguaVista({ D, k, alCorregir }: { D: DatosAceites; k: Contador; alCorre
       : <p className="nota">Todavía no hay dos lecturas seguidas para calcular el consumo.</p>}
     <p className="nota">El contador marca el total que ha pasado, como el cuentakilómetros de un coche (1 m³ son 1000 litros). «Marca menos» casi siempre es un número mal apuntado: tócalo y corrígelo. «Mucho más» puede ser una fuga o un llenado.</p>
   </>);
+}
+
+/** Las lecturas que no cuadran (marca menos que la anterior o se dispara frente a lo normal) de 30 días, 3 meses o un año, con qué ha
+ *  pasado; se toca una para corregirla (como la vieja). */
+function Raras({ D, h, alCorregir }: { D: DatosAceites; h: string; alCorregir?: (t: Tramo) => void }) {
+  const [dias, setDias] = useState(30);
+  const L = raros(D, sumarDias(h, -dias)).sort((a, b) => b.f.localeCompare(a.f));
+  const n1 = (x: number) => (Math.round(x * 10) / 10).toLocaleString('es-ES');
+  return <>
+    <div className="chips" role="group" aria-label="Periodo">{[[30, '30 días'], [90, '3 meses'], [365, '1 año']].map(([d, t]) =>
+      <button key={d} type="button" className="chip" aria-pressed={dias === d} onClick={() => setDias(d as number)}>{t}</button>)}</div>
+    {!L.length ? <p className="nota">Ninguna lectura rara en ese tiempo.</p> : <div className="lista">{L.map((t) => {
+      const que = t.raro === 'baja' ? `marca ${n1(-t.dif)} ${t.k.unidad} menos que la anterior (¿lectura mal o cambio de contador?)`
+        : `${n1(t.lpd)} ${t.k.unidad}/día, lo normal es ${n1(t.normal ?? 0)} (¿fuga, lectura mal o se gastó de verdad?)`;
+      const cuerpo = <><span className="fila-txt"><b>{t.k.nombre} · {fCorta(t.f)}</b><small>{que}</small></span>
+        <span className={'chapa ' + (t.raro === 'baja' ? 'mal' : 'pendiente')}>{t.raro === 'baja' ? 'Baja' : 'Alta'}</span></>;
+      return alCorregir ? <button key={t.k.id + t.f} type="button" className="fila" onClick={() => alCorregir(t)}>{cuerpo}</button>
+        : <div key={t.k.id + t.f} className="fila">{cuerpo}</div>; })}</div>}
+    {alCorregir && L.length > 0 && <p className="nota">Toca una para ver y corregir las lecturas de ese día.</p>}
+  </>;
 }

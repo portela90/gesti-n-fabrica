@@ -117,6 +117,14 @@ test('contadores, consumo por día, previsión y productos del grupo', async ({ 
   await page.getByText(/^Previsión y pedido de aceites/).click();
   await expect(page.getByText(/Engrase 220/).first()).toBeVisible();
   await expect(page.getByText(/almacén 1\.?780 kg/)).toBeVisible();
+  await page.locator('summary', { hasText: 'Lecturas que no cuadran' }).click();
+  const rara = page.getByRole('button', { name: /^Agua · .* marca 16 m³ menos que la anterior/ });
+  await expect(rara).toBeVisible();
+  await page.getByRole('group', { name: 'Periodo' }).getByRole('button', { name: '1 año' }).click();
+  await rara.click();   // se abre para corregir las lecturas de ese día
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByText(/^Aceites \(1\)/).click();
   await expect(page.getByRole('button', { name: /Aceite engrase 220/ }).last()).toBeVisible();
 });

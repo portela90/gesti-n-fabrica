@@ -11,7 +11,7 @@ import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, NIVEL, relevoAhora, relevoDeGestor, RELEVOS, stockDe, sumarDias, textoError, type Catalogo } from './datos';
 import {
   articuloDe, cambiosZona, cargarPistones, estadoUsados, eurKg, faltasAnio, filasDiametro, naveDe, pendientesSap, rebajeAlEnviar, rebajeAlRecibir, rebajes,
-  esPiston, ultimoDiametro, urgeRecuperar, valorPiston, type Cambio, type DatosPistones, type EstadoUsados, type TipoUsado,
+  esPiston, porInyectora, ultimoDiametro, urgeRecuperar, valorPiston, type Cambio, type DatosPistones, type EstadoUsados, type TipoUsado,
 } from './pistones';
 
 export function usePistones(c: Catalogo | null) {
@@ -35,7 +35,7 @@ export function Pistones({ c, recargar, ir }: { c: Catalogo; recargar: () => voi
   const [form, setForm] = useState(false);
   const [mas, setMas] = useState(false);
   const [informe, setInforme] = useState(false);
-  const [abierto, setAbierto] = useState<'usados' | 'cambios' | 'sap' | null>(null);
+  const [abierto, setAbierto] = useState<'usados' | 'cambios' | 'sap' | 'iny' | null>(null);
   const apunta = puede('almacen.movimiento.apuntar'), sap = puede('almacen.sap.apuntar');
   const listo = () => { cargar(); recargar(); };
   if (!P) return <p className="cargando" aria-busy="true">Cargando…</p>;
@@ -70,6 +70,10 @@ export function Pistones({ c, recargar, ir }: { c: Catalogo; recargar: () => voi
       <details className="plegable" open={abierto === 'cambios'} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open !== (abierto === 'cambios')) toggle('cambios'); }}>
         <summary>Cambios de pistón</summary>
         {abierto === 'cambios' && <Cambios c={c} P={P} alCambiar={listo} />}
+      </details>
+      <details className="plegable" open={abierto === 'iny'} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open !== (abierto === 'iny')) toggle('iny'); }}>
+        <summary>Por inyectora{(() => { const a = porInyectora(P, hoy()).F.filter((x) => x.al).length; return a ? ` (${a} con aviso)` : ''; })()}</summary>
+        {abierto === 'iny' && <PorInyectora c={c} P={P} />}
       </details>
       <details className="plegable" open={abierto === 'sap'} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open !== (abierto === 'sap')) toggle('sap'); }}>
         <summary>SAP{pend.total ? ` (${pend.total} pendientes)` : ''}</summary>
@@ -613,5 +617,43 @@ function InformeDiario({ c, P, alCerrar, alGuardar }: { c: Catalogo; P: DatosPis
       <label className="check"><input type="checkbox" checked={detalle} onChange={(e) => setDetalle(e.target.checked)} />Con el detalle de cada cambio</label>
       <pre className="texto-pedido">{texto}</pre>
     </Ventana>
+  );
+}
+
+// =====================================================================================
+// Por inyectora (como la vieja): cambios en 3 meses con aviso frente a la media, último cambio y días entre cambios;
+// y el consumo de todas las máquinas en 30 días, 3 meses o un año (pistones, material sacado y las 3 piezas que más).
+// =====================================================================================
+function PorInyectora({ c, P }: { c: Catalogo; P: DatosPistones }) {
+  const ordenador = useOrdenador();
+  const h = hoy(), { F, media } = porInyectora(P, h);
+  const [per, setPer] = useState(91);
+  const desde = sumarDias(h, -per);
+  const R = new Map<string, { pis: number; sal: number; eur: number; piezas: Map<string, number> }>();
+  const de = (m: string) => { if (!R.has(m)) R.set(m, { pis: 0, sal: 0, eur: 0, piezas: new Map() }); return R.get(m)!; };
+  P.cambios.filter((x) => x.fecha >= desde).forEach((x) => { de(x.activo_id).pis += x.cantidad || 1; });
+  c.movs.filter((m) => m.tipo === 'salida' && !m.perdida && m.fecha >= desde && m.activos?.length).forEach((m) => {
+    const parte = m.cantidad / m.activos.length, a = c.articulos.find((x) => x.id === m.articulo_id), pr = c.precios.get(m.articulo_id)?.precio ?? 0;
+    m.activos.forEach((id) => { const r = de(id); r.sal += 1 / m.activos.length; r.eur += parte * pr; if (a) r.piezas.set(a.nombre, (r.piezas.get(a.nombre) ?? 0) + parte); });
+  });
+  const rk = [...R].sort((a, b) => b[1].pis - a[1].pis || b[1].eur - a[1].eur || b[1].sal - a[1].sal);
+  const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => `${n} (${fmt(Math.round(v * 10) / 10)})`).join(', ');
+  const chapa = (al: string) => (al ? <span className={'chapa ' + (al === 'bad' ? 'mal' : 'pendiente')}>{al === 'bad' ? 'Alto' : 'Vigilar'}</span> : null);
+  return (
+    <div className="dentro-plegable">
+      <p className="nota" style={{ marginTop: 0 }}>Media de la planta en 3 meses: {fmt(Math.round(media * 10) / 10)} cambios. «Alto»: 1,5 veces la media; «Vigilar»: 1,2 veces (con 4 cambios o más). Horas: días laborables × 24 h.</p>
+      {!F.length ? <p className="nota">Aún no hay cambios registrados.</p> : !ordenador
+        ? <div className="lista">{F.map((x) => <div key={x.maq} className="fila"><span className="fila-txt"><b>{codMaq(c, x.maq)} {chapa(x.al)}</b>
+            <small>{x.c3} en 3 meses · último el {fCorta(x.ult.fecha)} ({x.ult.diametro}), hace {x.dd} d · {fmt(x.hh)} h{x.media != null ? ` · media ${fmt(Math.round(x.media))} d entre cambios` : ''}</small></span></div>)}</div>
+        : <div className="tabla-scroll"><table className="tabla-inventario" aria-label="Pistones por inyectora">
+            <thead><tr><th>Inyectora</th><th className="num">3 meses</th><th>Aviso</th><th>Último</th><th>Ø</th><th className="num">Días</th><th className="num">Horas est.</th><th className="num">Media días</th></tr></thead>
+            <tbody>{F.map((x) => <tr key={x.maq}><td><b>{codMaq(c, x.maq)}</b></td><td className="num">{x.c3}</td><td>{chapa(x.al)}</td><td>{fCorta(x.ult.fecha)}</td><td>{x.ult.diametro}</td>
+              <td className="num">{x.dd}</td><td className="num">{fmt(x.hh)}</td><td className="num">{x.media != null ? fmt(Math.round(x.media)) : '—'}</td></tr>)}</tbody></table></div>}
+      <h3 className="titulo-ir">Consumo de cada máquina</h3>
+      <div className="botones-eleccion" role="group" aria-label="Periodo del consumo">{[[30, '30 días'], [91, '3 meses'], [365, '1 año']].map(([d, t]) =>
+        <button key={d} type="button" className={'boton peq' + (per === d ? '' : ' sec')} aria-pressed={per === d} onClick={() => setPer(d as number)}>{t}</button>)}</div>
+      {!rk.length ? <p className="nota">Nada en ese tiempo.</p> : <div className="lista" aria-label="Consumo por máquina">{rk.map(([m, r]) => <div key={m} className="fila">
+        <span className="fila-txt"><b>{codMaq(c, m)}</b><small>{[`${r.pis} pistones`, `${fmt(Math.round(r.sal))} salidas de material`, r.eur ? `${fmt(Math.round(r.eur))} €` : null, top(r.piezas)].filter(Boolean).join(' · ')}</small></span></div>)}</div>}
+    </div>
   );
 }
