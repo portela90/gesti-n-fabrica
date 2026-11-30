@@ -221,8 +221,8 @@ export function FilaTrabajo({ t, abrir, grande, extra }: { t: Trabajo; abrir: ()
 // =====================================================================================
 // Trabajo abierto
 // =====================================================================================
-export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, alQuedarse, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
-  alRepartir?: () => void; alRecargar?: () => void; alQuedarse?: () => void; inicial?: 'terminar' }) {
+export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, alQuedarse, alWhatsApp, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
+  alRepartir?: () => void; alRecargar?: () => void; alQuedarse?: () => void; alWhatsApp?: () => void; inicial?: 'terminar' }) {
   const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema' | 'corregir' | 'tiempo' | 'hecho'>(inicial ?? 'ver');
   useAhora(30000);
   const [ocupado, setOcupado] = useState(false);
@@ -302,7 +302,9 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
         {paso === 'ver' && <button type="button" className="boton sec peq" onClick={() => setPaso('problema')}>Hay un problema</button>}
         {paso === 'ver' && alQuedarse && t.mio && !hecho && t.fecha <= hoy() && <button type="button" className="boton sec peq" onClick={alQuedarse}>Necesito quedarme</button>}
       </div>}
-      {alRepartir && !hecho && <div className="acciones-cal"><button type="button" className="boton sec peq" onClick={alRepartir}>Cambiar a quién le toca</button></div>}
+      {(alRepartir || alWhatsApp) && !hecho && <div className="acciones-cal">
+        {alRepartir && <button type="button" className="boton sec peq" onClick={alRepartir}>Cambiar a quién le toca</button>}
+        {alWhatsApp && <button type="button" className="boton sec peq" onClick={alWhatsApp}>WhatsApp</button>}</div>}
       {pm && (pm.corregir || pm.quitar || pm.reabrir || pm.tiempo || (hecho && pm.hecho)) && paso === 'ver' && <div className="acciones-cal">
         {hecho && pm.hecho && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('hecho')}>Corregir lo hecho</button>}
         {pm.corregir && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('corregir')}>{pm.todo ? 'Editar' : 'Corregir'}</button>}

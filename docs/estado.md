@@ -1139,6 +1139,15 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   y **«Anular registro»** (es quitarlo: lo descontado se devuelve). Migración **0075** (`corregir_hecho`, `quitar_foto`, `_puedo` con
   «hecho», «fotos» y «cuando», `maquina_ficha` con lo que se puede hacer en cada registro); pruebas: BD 118 (18);
   `limpieza-corregir-hecho.spec.ts` (5).
+- **WHATSAPP Y ACTIVIDAD RECIENTE (30/11, parte 6 del cotejo; 0076 SIN APLICAR).** Como la vieja. En **Hoy del equipo**, quien reparte
+  tiene **«WhatsApp»**: un botón por persona con sus trabajos pendientes de ese día ya escritos (cuenta lo de «todo el equipo» y a quien
+  cubre, porque ya va en los asignados) que abre su chat (o eliges el chat si no tiene teléfono en su ficha) y **«Enviar la lista entera a
+  un grupo»**; y en cada trabajo, **«WhatsApp»** a quien lo tiene. Gratis: se abre WhatsApp con el texto y solo hay que pulsar enviar (las
+  personas se leen ya con su teléfono). Abajo, **«Actividad reciente»** (el jefe y el encargado; los demás no la ven): lo último de 30 días
+  en los trabajos (nuevo, empezado, terminado, reabierto, cambiado de persona o de día, corregido, fotos, avisos, quitado) y las
+  incidencias, con iniciales, quién (o «La app») y «hace N min»; las fotos seguidas van juntas («3 fotos en …»); 12 y «Ver más». Las tareas
+  fijas que salen solas cada día no cuentan. Migración **0076** (`actividad`, `_que_paso` y `historial_trabajo` reescrito con él);
+  pruebas: BD 119 (9); `limpieza-whatsapp.spec.ts` (5).
 
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

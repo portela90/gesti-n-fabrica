@@ -5,6 +5,8 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { alVaciarse } from './cola';
 import { durTxt, FilaTrabajo, hoy, limp, NuevoTrabajo, textoError, TrabajoAbierto, type Trabajo } from './MiDia';
 import { useListas, type Opcion } from './listas';
+import { WhatsAppDia, WhatsAppTrabajo } from './WhatsApp';
+import { Actividad } from './Actividad';
 import { QuienTrabaja, Sustitutos } from './Reparto';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import { PidenQuedarse } from './Quedarse';
@@ -31,6 +33,8 @@ export function Hoy() {
   const [nuevo, setNuevo] = useState(false);
   const [terminarYa, setTerminarYa] = useState(false);
   const [sustitutos, setSustitutos] = useState(false);
+  const [wa, setWa] = useState(false);
+  const [waT, setWaT] = useState<Trabajo | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const cargar = useCallback(async () => {
     const { data, error } = await limp().rpc('mi_dia', { p_empresa: empresa!.id, p_fecha: fecha });
@@ -100,6 +104,7 @@ export function Hoy() {
           {sinAsignar > 0 && (fecha === hoy() || fecha === manana) &&
             <button type="button" className="boton" disabled={ocupado} onClick={repartirQueda}>Repartir lo que queda ({sinAsignar})</button>}
           <button type="button" className="boton sec" onClick={() => setSustitutos(true)}>Faltas y sustitutos</button>
+          {lista && lista.some((x) => x.estado !== 'hecho') && <button type="button" className="boton sec" onClick={() => setWa(true)}>WhatsApp</button>}
         </div>)}
       {lista === null ? <p className="nota">Cargando…</p> : !total ? <div className="vacio"><p>No hay trabajos este día.</p></div>
         : !vista.length ? <p className="nota">Ningún trabajo con esos filtros.</p>
@@ -132,12 +137,15 @@ export function Hoy() {
       {reparte && fecha >= hoy() && <div className="acciones-cal" style={{ marginTop: 14 }}><button type="button" className="boton" onClick={() => setNuevo(true)}>+ Trabajo</button></div>}
       {t && !repartiendo && <TrabajoAbierto key={t.id + (terminarYa ? '-t' : '')} t={t} inicial={terminarYa ? 'terminar' : undefined} cambiar={(c) => cambiar(t.id, c)}
         alCerrar={() => { setAbierto(null); setTerminarYa(false); }} alRecargar={() => { setAbierto(null); setTerminarYa(false); void cargar(); }}
-        alRepartir={reparte ? () => setRepartiendo(t) : undefined} />}
+        alRepartir={reparte ? () => setRepartiendo(t) : undefined} alWhatsApp={reparte && t.estado !== 'hecho' ? () => setWaT(t) : undefined} />}
+      {wa && lista && <WhatsAppDia fecha={fecha} lista={lista} personas={listas.personas} alCerrar={() => setWa(false)} />}
+      {waT && <WhatsAppTrabajo t={waT} personas={listas.personas} alCerrar={() => setWaT(null)} />}
       {repartiendo && <Repartir t={repartiendo} personas={gente} equipos={listas.equipos} sinEquipo={conEquipo}
         alCerrar={() => setRepartiendo(null)} alGuardar={() => { setRepartiendo(null); cargar(); }} />}
       {sustitutos && <Sustitutos personas={listas.personas} alCerrar={() => { setSustitutos(false); cargar(); }} />}
       {nuevo && <NuevoTrabajo personas={gente} fechaInicial={fecha >= hoy() ? fecha : hoy()} alCerrar={() => setNuevo(false)}
         alCrear={(id, hecho) => { setNuevo(false); cargar().then(() => { setTerminarYa(!!hecho); setAbierto(id); }); }} />}
+      <Actividad />
     </>
   );
 }

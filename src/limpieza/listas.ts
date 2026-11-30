@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { nucleo } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 
-export interface Opcion { id: string; nombre: string; baja?: string | null; equipo_id?: string | null }
+export interface Opcion { id: string; nombre: string; baja?: string | null; equipo_id?: string | null; telefono?: string | null }
 export interface Maquina { id: string; codigo: string; nombre: string | null; baja: string | null }
 export interface Listas { equipos: Opcion[]; turnos: Opcion[]; personas: Opcion[]; zonas: Opcion[]; maquinas: Maquina[] }
 
@@ -16,7 +16,7 @@ export function useListas() {
     Promise.all([
       nucleo().from('equipos').select('id, nombre, baja').eq('empresa_id', e).order('nombre'),
       nucleo().from('turnos').select('id, nombre, baja').eq('empresa_id', e).order('orden').order('nombre'),
-      puede('nucleo.persona.ver') ? nucleo().from('personas').select('id, nombre, baja, equipo_id').eq('empresa_id', e).order('nombre') : Promise.resolve({ data: [] }),
+      puede('nucleo.persona.ver') ? nucleo().from('personas').select('id, nombre, baja, equipo_id, telefono').eq('empresa_id', e).order('nombre') : Promise.resolve({ data: [] }),
       nucleo().from('ubicaciones').select('id, nombre, baja').eq('empresa_id', e).order('nombre'),
       nucleo().from('activos').select('id, codigo, nombre, baja').eq('empresa_id', e).order('codigo'),
     ]).then(([q, t, p, z, a]) => setL({

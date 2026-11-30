@@ -1043,3 +1043,13 @@ button.col-bq-it { cursor: pointer; }
 /* Limpieza, parte 5: corregir lo hecho */
 .campo-grupo { border: 1px solid var(--linea); border-radius: 10px; padding: 6px 10px 10px; margin: 0 0 10px; min-width: 0; }
 .fila-pieza { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; flex-wrap: wrap; }
+/* Limpieza, parte 6: WhatsApp y actividad reciente */
+.fila-wa { cursor: default; align-items: center; }
+.fila-wa .boton { flex: none; }
+.act-l { list-style: none; margin: 0; padding: 0; }
+.act-it { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--linea); }
+.act-it:first-child { border-top: 0; }
+.act-av { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--linea); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.act-tx { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.act-tx small { opacity: .75; }
+.act-it.baja .act-tx > span { color: var(--mal); }
