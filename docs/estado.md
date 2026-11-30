@@ -1180,7 +1180,11 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   - **Faltas «Formación» y «Compensa horas de la bolsa»** en Personal (la vieja ya las tenía: sin ellas la copia semanal fallaba con los 2
     días de formación de la vieja) y también en las ausencias del núcleo (migración **0082**). **El permiso y la formación no restan de la
     bolsa** (decidido por Cristian); «compensa» sí.
-  - Falta: el **informe mensual para el jefe** (PDF y Excel) de la vieja.
+  - **Informe mensual para el jefe** (Resumen → Informes, quien ve las horas; sin migración, PUBLICADO): PDF con las cifras del mes, «Lo más
+    importante» (quién cubrió a quién, ausencias, fuera de presupuesto y extra), el resumen por persona, las ausencias con su nota y quién
+    cubrió, «Cómo leer este informe» y una página por persona con sus frases y su mes día a día (azul cubre, naranja ausencia, gris libra);
+    Excel con Resumen, Ausencias y quién cubrió, y Día a día (con «Quién cubre» en una sola columna). Mismas cuentas que las horas del
+    Resumen y que el Excel mensual de Personal (la bolsa). `src/limpieza/informeMes.ts`; prueba: `resumen.spec.ts` (+1, y otra ajustada).
   Pruebas: BD 124 (5); `midia.spec.ts` (+1), `horas.spec.ts` (+1), `personas.spec.ts` (ajustada).
   **Copias del 30/11 (pegadas por Claude con el «sí» de Cristian):** Almacén (9 movimientos, 4 marcas de SAP y 11 lecturas nuevas; después,
   **0 parejas distintas y 696 / 696**) y Coladas (58 coladas, 732 apuntes, 0 fardos distintos). Las de Limpieza, Personal y Prevención las

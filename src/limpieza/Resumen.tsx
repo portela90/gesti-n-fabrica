@@ -155,7 +155,58 @@ function EnPantalla() {
 // Informes
 // =====================================================================================
 function Informes({ lunes }: { lunes: string | null }) {
-  return (<><InformeSemanal lunesInicial={lunes} /><InformeOperario /></>);
+  const conHoras = useHoras();
+  return (<><InformeSemanal lunesInicial={lunes} />{conHoras && <InformeMesJefe />}<InformeOperario /></>);
+}
+
+/** Informe mensual para el jefe (como la vieja, 30/11): horas y ausencias de cada persona, quién cubrió a quién y su mes día a día. */
+function InformeMesJefe() {
+  const { empresa, estado } = useSesion();
+  const actual = hoy().slice(0, 7);
+  const ant = (m: string, k: number) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 15); return d.toLocaleDateString('sv-SE').slice(0, 7); };
+  const [mes, setMes] = useState(hoy().slice(8, 10) <= '07' ? ant(actual, -1) : actual);
+  const { hacer, ventanas, error, ocupado } = useHacer();
+  const quien = estado.fase === 'dentro' ? estado.sesion.usuario?.nombre ?? '' : '';
+  async function sacar(que: Que) {
+    const M = await import('./informeMes');
+    let I: Awaited<ReturnType<typeof preparar>> | null = null;
+    async function preparar() {
+      const e = empresa!.id, ini = `${mes}-01`, fin = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv-SE');
+      const b = await nucleo().from('ajustes').select('valor').eq('empresa_id', e).eq('modulo', 'personal').eq('clave', 'bolsa_inicio').is('centro_id', null).maybeSingle();
+      const bi = typeof (b.data as { valor: unknown } | null)?.valor === 'string' ? (b.data as { valor: string }).valor : null;
+      const desdeB = bi && bi < ini ? bi : ini;
+      const [d, s, inf] = await Promise.all([
+        supabase.schema('personal').rpc('horas_dias', { p_empresa: e, p_desde: desdeB, p_hasta: fin }),
+        limp().from('sustituciones').select('ausente, sustituto, desde, hasta, nota').eq('empresa_id', e).lte('desde', fin).gte('hasta', ini),
+        leerInforme(e, ini, fin),
+      ]);
+      if (d.error) throw new Error(textoError(d.error.message));
+      const todos = (d.data ?? []) as DiaH[];
+      return { I: M.datosInformeMes(mes, todos.filter((x) => x.fecha >= ini), (s.data ?? []) as Sust[], inf.trabajos, hoy(), bi, todos as never), unidad: inf.unidad };
+    }
+    try { I = await preparar(); } catch (e) { void hacer(que, '', () => Promise.reject(e), () => Promise.reject(e)); return; }
+    await hacer(que, `informe-mensual-limpieza-${mes}`, (pr) => M.pdfMes(I!.I, quien, I!.unidad, pr), () => M.excelMes(I!.I));
+  }
+  const nomMes = (m: string) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 15).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return (
+    <section className="res-tarjeta" aria-label="Informe mensual para el jefe">
+      <h3>Informe mensual para el jefe</h3>
+      <div className="res-mes">
+        <button type="button" className="boton sec peq" aria-label="Mes anterior" onClick={() => setMes(ant(mes, -1))}>◀</button>
+        <b>{nomMes(mes)}{mes === actual ? ' (en curso)' : ''}</b>
+        <button type="button" className="boton sec peq" aria-label="Mes siguiente" disabled={mes >= actual} onClick={() => setMes(ant(mes, 1))}>▶</button>
+      </div>
+      <p className="nota">Por cada persona: días y horas (de su jornada, por sustitución, extra y fuera de presupuesto), sus ausencias con la nota, a quién cubrió y quién le cubrió, la bolsa al cierre y su mes día a día. El Excel lleva el detalle.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="acciones-cal">
+        {puedeCompartir() && <button type="button" className="boton" disabled={ocupado} onClick={() => sacar('compartir')}>Enviar PDF + Excel</button>}
+        <button type="button" className={puedeCompartir() ? 'boton sec' : 'boton'} disabled={ocupado} onClick={() => sacar('ambos')}>Descargar PDF + Excel</button>
+        <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => sacar('pdf')}>Solo PDF</button>
+        <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => sacar('excel')}>Solo Excel</button>
+      </div>
+      {ventanas}
+    </section>
+  );
 }
 
 /** Guardar o compartir un archivo: en el móvil, el menú de compartir («Guardar en Archivos»); si no, se descarga. */

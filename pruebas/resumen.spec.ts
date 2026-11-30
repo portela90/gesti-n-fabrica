@@ -99,7 +99,7 @@ test('informe semanal del administrador: PDF con horas, incidencias y repetidos;
   const sim = await simular(page, { dentro: true, sesion: sesion(ADMIN), tablas: tablas(), rpc: rpc() });
   await page.goto(`./#/m/limpieza/resumen/informes/${dia(LUNES, 3)}`);   // como el aviso del lunes (cualquier día lleva a su semana)
   await expect(page.locator('.res-semana b')).toContainText(`${LUNES.slice(8, 10)}/${LUNES.slice(5, 7)} al`);
-  await page.getByRole('button', { name: 'Descargar PDF + Excel' }).click();
+  await page.getByRole('button', { name: 'Descargar PDF + Excel' }).first().click();   // el del informe semanal (el mensual va debajo)
   const f = await descargas(page);
   const nombres = [...f.keys()].sort();
   expect(nombres).toHaveLength(2);
@@ -207,4 +207,33 @@ test('nada se sale a 320 px', async ({ page }) => {
   await expect(page.locator('.res-marcas')).toBeVisible();
   await page.getByRole('button', { name: 'Entre fechas' }).click();
   expect(await desbordes(page)).toEqual([]);
+});
+
+test('informe mensual para el jefe: horas, ausencias con quién cubrió y el día a día (como la vieja, 30/11)', async ({ page }) => {
+  const errores = vigilar(page);
+  await simular(page, { dentro: true, sesion: sesion([...ADMIN, 'personal.horas.editar']), tablas: tablas(), rpc: rpc() });
+  await page.goto('./#/m/limpieza/resumen/informes');
+  const t = page.getByRole('region', { name: 'Informe mensual para el jefe' });
+  const ym = dia(LUNES, 4).slice(0, 7), nombre = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 15).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  for (let i = 0; i < 3 && !(await t.locator('.res-mes b').innerText()).startsWith(nombre); i++) await t.getByRole('button', { name: 'Mes anterior' }).click();
+  await expect(t.locator('.res-mes b')).toContainText(nombre);
+  await t.getByRole('button', { name: 'Solo Excel' }).click();
+  const f = await descargas(page);
+  const [nom] = [...f.keys()];
+  expect(nom).toBe(`informe-mensual-limpieza-${ym}.xlsx`);
+  const hojas = await readXlsxFile(f.get(nom)!);
+  expect(hojas.map((h) => h.sheet)).toEqual(['Resumen', 'Ausencias y quién cubrió', 'Día a día']);
+  const aus = hojas[1].data.find((r) => r[0] === 'Marta Prueba' && r[1] === 'Baja')!;
+  expect(aus[7]).toBe('Leo Prueba');
+  const dd = hojas[2].data.find((r) => r[0] === 'Marta Prueba' && r[10] === 'Baja')!;
+  expect(dd[12]).toBe('Le cubre Leo Prueba');
+  const cab = hojas[0].data[2], leo = hojas[0].data.find((r) => r[0] === 'Leo Prueba')!;
+  expect(leo[cab.indexOf('Días trabajados')]).toBeGreaterThan(0);
+  await page.getByRole('dialog', { name: 'Informe listo' }).getByRole('button', { name: 'Cerrar' }).first().click();
+  await t.getByRole('button', { name: 'Solo PDF' }).click();
+  const p = await descargas(page);
+  const pdf = textoPDF([...p.values()][0]);
+  expect(pdf.startsWith('%PDF')).toBe(true);
+  expect(pdf).toContain('Informe mensual de limpieza');
+  expect(errores).toEqual([]);
 });

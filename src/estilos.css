@@ -446,8 +446,8 @@ label.boton { display: inline-flex; align-items: center; justify-content: center
 .res-tarjeta { padding: 14px; margin: 0 0 16px; background: var(--sup); border: 1px solid var(--linea); border-radius: var(--radio); min-width: 0; }
 .res-tarjeta h3 { margin: 0 0 8px; font-size: 17px; }
 .res-tarjeta .acciones-cal { margin-top: 14px; }
-.res-semana { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-.res-semana b { flex: 1; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.res-semana, .res-mes { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.res-semana b, .res-mes b { flex: 1; min-width: 0; text-align: center; overflow-wrap: anywhere; }
 .res-titulo-campo { margin: 16px 0 6px; font-weight: 600; color: var(--tinta2); }
 .res-marcas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 12px; margin: 10px 0 0; }
 .res-marca { display: flex; align-items: center; gap: 8px; min-height: 40px; min-width: 0; overflow-wrap: anywhere; }
