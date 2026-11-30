@@ -1148,7 +1148,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   incidencias, con iniciales, quién (o «La app») y «hace N min»; las fotos seguidas van juntas («3 fotos en …»); 12 y «Ver más». Las tareas
   fijas que salen solas cada día no cuentan. Migración **0076** (`actividad`, `_que_paso` y `historial_trabajo` reescrito con él);
   pruebas: BD 119 (9); `limpieza-whatsapp.spec.ts` (5).
-- **ACEITES Y TALADRINAS DEL DÍA (30/11, parte 7 del cotejo; 0077 SIN APLICAR).** Como la vieja. En **Hoy del equipo**, la tarjeta
+- **ACEITES Y TALADRINAS DEL DÍA (30/11, parte 7 del cotejo; 0077 APLICADA por Claude con su «sí» el 30/11, comprobada).** Como la vieja. En **Hoy del equipo**, la tarjeta
   **«Aceites y taladrinas»** (si ese día se gastó algo del almacén): arriba lo total por unidad y cuántos están **sin nave**; una tabla **por
   nave y producto** (total y cambios) y cada cambio con la hora, el trabajo, la máquina, la cantidad, la nave y quién. A lo que se quedó
   **sin nave** (cantidad fija y sin máquina) se le pone desde ahí con **«¿Qué nave?»** y lo descontado va a esa nave. En el **Almacén →
