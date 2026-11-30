@@ -1054,7 +1054,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   estaban en las coladas. Pruebas: BD 107 (64), 114 (17); `coladas-incidencias.spec.ts` (10). Falta del trozo 6: la campana de avisos con
   las reglas automáticas y el generador de informes (6b), y el buscador (6c).
 
-- **Tanda 6b hecha (30/11; 0072 SIN APLICAR):** como la vieja (06h-reglas.js, comun/reglas.js, comun/campana.js y el generador de
+- **Tanda 6b hecha (30/11; 0072 APLICADA el 30/11; la vieja no tiene reglas ni informes especiales que pasar):** como la vieja (06h-reglas.js, comun/reglas.js, comun/campana.js y el generador de
   informes, 10-…). **Campana de avisos** arriba en Coladas, con un número (lo urgente y lo que hay que hacer): material para pocos días,
   relevos sin consumo apuntado, entradas sin albarán, el mes pasado sin candado, incidencias abiertas, ajustes por aprobar (a quien da el
   visto bueno), recuento diario sin hacer hoy y lo que salte de las reglas; cada aviso lleva a su pestaña y ventana. **Informes → Reglas
