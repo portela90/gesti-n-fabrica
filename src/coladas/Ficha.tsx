@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { FotoAlbaran } from './Entrada';
+import { subirFoto } from './fotos';
+import { AjustarLote } from './Lotes';
 import {
-  aFila, candado, col, colorAl, dmy, fmt, hoy, kgAp, kgVis, nombreAl, nombreNave, nombreTurno, numES, saldos, type DatosColadas, type Mov,
+  aFila, candado, col, colorAl, dmy, fmt, hoy, kgAp, kgVis, nombreAl, nombreNave, nombreTurno, numES, saldos, type DatosColadas, type Saldo, type Mov,
 } from './datos';
 import { CertColada, IncidColada, NoCuadra } from './Incidencias';
 
@@ -16,6 +18,7 @@ export function FichaColada({ D, id, alCerrar, recargar, abrir }: { D: DatosCola
   const { puede } = useSesion();
   const [editar, setEditar] = useState<Mov | null>(null);
   const [alb, setAlb] = useState<string | null>(null);
+  const [ajustar, setAjustar] = useState(false);
   const l = D.lotes.find((x) => x.id === id);
   if (!l) return <Ventana titulo="Colada" alCerrar={alCerrar}><p className="nota">Esta colada ya no existe (se borró su entrada).</p></Ventana>;
   const S = saldos(D), b = S[l.id] ?? { fa: 0, kg: 0, ratio: 0 }, ext = l.donde === 'externo';
@@ -70,6 +73,8 @@ export function FichaColada({ D, id, alCerrar, recargar, abrir }: { D: DatosCola
               <td className="num">{x.k ? `${r.h ? '' : s}${fmt(Math.abs(x.k))}` : '—'}</td>
               <td className={'num' + (x.fa < 0 ? ' error' : '')}>{r.h ? '' : fmt(x.fa)}</td></tr>; })}
         </tbody></table></div>
+      {puede('coladas.apunte.apuntar') && !agot && <p><button type="button" className="boton sec peq" onClick={() => setAjustar(true)}>Ajustar fardos (recuento)</button></p>}
+      {ajustar && <AjustarLote D={D} l={l} b={b as Saldo} alCerrar={() => setAjustar(false)} recargar={() => { setAjustar(false); recargar(); }} />}
       <CertColada D={D} l={l} recargar={recargar} />
       <IncidColada D={D} l={l} recargar={recargar} />
       <div className="col-nc-pie"><NoCuadra titulo={`Colada ${l.nombre}`} datos={{ lote: l.id, nave: nombreNave(D, l.nave), material: nombreAl(D, l.material) }}
@@ -107,6 +112,9 @@ export function FichaAlbaran({ D, alb, alCerrar, abrir }: { D: DatosColadas; alb
           <div><dt>Quedan</dt><dd>{fmt(qFa)} f <small>{fmt(qKg)} kg</small></dd></div>
           <div><dt>Consumido</dt><dd>{fmt(Math.max(0, tFa - qFa))} f <small>{tKg ? `${Math.round((Math.max(0, tKg - qKg) / tKg) * 100)} % del albarán` : ''}</small></dd></div>
         </dl>
+        {/* la foto del albarán (como la vieja) */}
+        {(() => { const ft = D.movs.find((r) => r.t === 'E' && r.ft && lotes.some((l) => l.id === r.d))?.ft;
+          return ft ? <FotoAlbaran ft={ft} nombre={`el albarán ${alb}`} /> : <p className="nota">Este albarán no tiene foto.</p>; })()}
         <div className="tabla-scroll"><table className="tabla-inventario col-hist" aria-label="Coladas del albarán">
           <thead><tr><th>Colada</th><th className="num">Entró</th><th className="num">Quedan</th></tr></thead>
           <tbody>{filas.map(({ l, b, eFa, eKg }) => <tr key={l.id}>
@@ -122,6 +130,8 @@ export function FichaAlbaran({ D, alb, alCerrar, abrir }: { D: DatosColadas; alb
 /** Editar un apunte en su sitio (mismo apunte): fecha, relevo, colada, fardos, kilos, albarán…; o borrarlo. */
 export function EditarApunte({ D, r, alCerrar, alGuardar }: { D: DatosColadas; r: Mov; alCerrar: () => void; alGuardar: () => void }) {
   const S = saldos(D), l = D.lotes.find((x) => x.id === (r.o || r.d));
+  const [foto, setFoto] = useState<string | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
   const [v, setV] = useState({ f: r.f || hoy(), u: r.u || D.turnos[0]?.id || '', lote: r.o || r.d || '', fa: typeof r.fa === 'number' ? String(Math.abs(r.fa)) : '',
     kg: typeof r.kg === 'number' ? String(Math.abs(r.kg)).replace('.', ',') : '', a: r.a || (l && r.t === 'E' ? l.albaran : '') || '', nv: r.nv || D.naves[0]?.id || '',
     kb: typeof r.kb === 'number' ? String(r.kb).replace('.', ',') : '' });
@@ -149,7 +159,7 @@ export function EditarApunte({ D, r, alCerrar, alGuardar }: { D: DatosColadas; r
     }
     if (r.t === 'G') { n.kg = (r.kg ?? 0) < 0 ? -kg : kg; if (!r.aj) { n.u = v.u; if ((r.kg ?? 0) < 0) n.nv = v.nv; } }
     if (r.t === 'E') {
-      n.fa = fa; n.kg = kg;
+      n.fa = fa; n.kg = kg; if (foto) n.ft = foto;
       if (kb > 0) { n.kb = kb; const { pb: _a, np: _b, ...resto } = n.extra ?? {}; void _a; void _b; n.extra = resto; } else n.kb = null;
       if (v.a.trim()) { n.a = v.a.trim(); n.sa = false; } else n.a = null;
       const { ke: _k, ...resto } = n.extra ?? {}; void _k; n.extra = resto;
@@ -201,7 +211,11 @@ export function EditarApunte({ D, r, alCerrar, alGuardar }: { D: DatosColadas; r
       {(r.t === 'E' || r.t === 'G') && <label className="campo"><span>Kilos</span><input className="num" inputMode="decimal" value={v.kg} onChange={(e) => pon('kg', e.target.value)} /></label>}
       {r.t === 'E' && <label className="campo"><span>Kilos de báscula (si se ha pesado)</span><input className="num" inputMode="decimal" placeholder="opcional" value={v.kb} onChange={(e) => pon('kb', e.target.value)} /></label>}
       {r.t === 'E' && <label className="campo"><span>Nº albarán</span><input value={v.a} onChange={(e) => pon('a', e.target.value)} /></label>}
-      {r.t === 'E' && r.ft && <FotoAlbaran ft={r.ft} nombre="esta entrada" />}
+      {r.t === 'E' && (foto ?? r.ft) && <FotoAlbaran ft={(foto ?? r.ft)!} nombre="esta entrada" />}
+      {r.t === 'E' && <label className="campo"><span>{(foto ?? r.ft) ? 'Cambiar la foto del albarán' : 'Hacer la foto del albarán'}</span>
+        <input type="file" accept="image/*" capture="environment" disabled={subiendo} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return;
+          setSubiendo(true); try { setFoto(await subirFoto(D.emp, f)); } catch (x) { setError((x as Error).message); } setSubiendo(false); }} />
+        {subiendo && <small className="nota">Subiendo…</small>}</label>}
       {error && <p className="error" role="alert">{error}</p>}
     </Ventana>
   );

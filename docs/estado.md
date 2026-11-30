@@ -1140,6 +1140,11 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   stock y los movimientos** de la pantalla, y se manda solo al volver la red (si llega dos veces, no se repite); arriba sale «N cosas por
   enviar». **Aún no van sin red:** el cambio de pistón, los ejes y corregir o borrar un movimiento (necesitan red). Para abrir la app entera
   sin red hace falta que la sesión del móvil siga abierta. Archivo `src/almacen/cola.ts`; pruebas: `almacen.spec.ts` (+2).
+- **LO MENOR DEL COTEJO, TANDA 1: COLADAS (30/11; sin migración, PUBLICADO).** Como la vieja: el aviso «El cierre de … está listo» sale
+  también en **Stock** (lleva al cierre); la **ficha del albarán** enseña su foto o «Este albarán no tiene foto»; al **editar una entrada** se
+  puede hacer o cambiar la foto del albarán; la **ficha de la colada** tiene «Ajustar fardos (recuento)»; en **Movimientos** se toca la colada
+  para abrir su ficha y los traslados se pueden borrar; la frase del cierre dice bien hasta qué día se quitan las entradas. Pruebas:
+  `coladas.spec.ts` (+1, y la del albarán), `coladas-informes.spec.ts` (ajustada).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

@@ -78,7 +78,7 @@ export function Lotes({ D, recargar }: { D: DatosColadas; recargar: () => void }
 }
 
 /** Ajuste por recuento físico de una colada: se pone lo que hay de verdad y la diferencia es un ajuste (no cuenta como consumo). */
-function AjustarLote({ D, l, b, alCerrar, recargar }: { D: DatosColadas; l: Lote; b: Saldo; alCerrar: () => void; recargar: () => void }) {
+export function AjustarLote({ D, l, b, alCerrar, recargar }: { D: DatosColadas; l: Lote; b: Saldo; alCerrar: () => void; recargar: () => void }) {
   const [v, setV] = useState(String(b.fa));
   async function siguiente() {
     const n = parseInt(v.trim(), 10);

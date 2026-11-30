@@ -114,6 +114,15 @@ test('stock de una línea: su tarjeta, las coladas (la más antigua primero) y l
   await expect(h.locator('tbody tr')).toHaveText([/Inventario de arranque.*\+10\+7\.?003 ?10$/, /Consumo.*Mañana.*−3−2\.?101 ?7$/, /Consumo.*Tarde.*−2−1\.?400 ?5$/]);
   await f.getByRole('button', { name: 'ALB-1' }).click();
   await expect(page.getByRole('dialog', { name: 'Albarán ALB-1' })).toContainText('Aluminios Inventados');
+  await expect(page.getByRole('dialog', { name: 'Albarán ALB-1' })).toContainText('Este albarán no tiene foto.');   // cotejo, 30/11
+});
+
+test('ficha de la colada: «Ajustar fardos» desde la ficha (cotejo, 30/11)', async ({ page }) => {
+  await abrir(page);
+  await page.getByRole('button', { name: 'Nave Uno · AlSiNueve' }).click();
+  await page.getByRole('table', { name: 'Coladas con existencias' }).getByRole('button', { name: 'COL-1' }).click();
+  await page.getByRole('dialog', { name: 'COL-1' }).getByRole('button', { name: 'Ajustar fardos (recuento)' }).click();
+  await expect(page.getByRole('dialog', { name: 'Ajustar colada' })).toBeVisible();
 });
 
 test('editar un consumo: cambiar los fardos; y borrarlo', async ({ page }) => {

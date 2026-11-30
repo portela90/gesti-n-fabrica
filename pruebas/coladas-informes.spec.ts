@@ -115,6 +115,10 @@ test('movimientos: filtros, consumo por nave y relevo, y la ficha del mes', asyn
   await m.getByLabel('Tipo').selectOption('C');
   await expect(page.getByRole('region', { name: 'Detalle' })).toContainText('3 apuntes');
   await expect(page.getByRole('region', { name: 'Consumo por nave y relevo' })).toContainText('Mañana');
+  // tocar la colada abre su ficha (cotejo, 30/11)
+  await page.getByRole('region', { name: 'Detalle' }).getByRole('button', { name: 'COL-1' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'COL-1' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'COL-1' }).getByRole('button', { name: 'Cerrar' }).first().click();
   // la ficha del mes
   await page.getByRole('tab', { name: 'Octubre de 2026' }).click();
   await expect(page.getByRole('region', { name: 'Resumen de octubre de 2026' })).toContainText('✓ cuadra');

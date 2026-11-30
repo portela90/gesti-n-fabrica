@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso } from '../componentes/basicos';
 import { bajarArchivo, cab, libro, neg, type Celda } from '../componentes/informes';
-import { col, colorAl, dmy, dmyA, dondeEn, fmt, hoy, key, kgAp, mesDe, nombreAl, nombreNave, nombreTurno, nomMes, type DatosColadas, type Lote, type Mov } from './datos';
+import { col, colorAl, dmy, dmyA, dondeEn, fmt, hoy, key, kgAp, mesDe, nombreAl, nombreNave, nombreTurno, nomMes, sumarDias, type DatosColadas, type Lote, type Mov } from './datos';
 import { diaSem, finDeMes, huecos } from './dia';
 import { Panel, type Tile } from './Consumo';
 import { EditarApunte, FichaColada } from './Ficha';
@@ -120,7 +120,7 @@ function BarraMeses({ D, sel, ir }: { D: DatosColadas; sel: string; ir: (m: stri
 }
 
 /** A partir del día 1: el cierre del mes anterior está listo y no se ha mandado. */
-function AvisoCierre({ D, recargar, revisar }: { D: DatosColadas; recargar: () => void; revisar: (m: string) => void }) {
+export function AvisoCierre({ D, recargar, revisar }: { D: DatosColadas; recargar: () => void; revisar: (m: string) => void }) {
   const { puede } = useSesion();
   const ant = finDeMes(mesPrevDe(mesDe(hoy()))).slice(0, 7);
   if (!puede('coladas.mes.cerrar') || !D.movs.some((r) => !r.h && r.f && r.f.startsWith(ant)) || D.cierres[ant]) return null;
@@ -168,7 +168,7 @@ function Cierre({ D, I, ms, setMes, recargar }: { D: DatosColadas; I: InformeMes
       <TablaCierre D={D} I={I} />
       <Arrastre D={D} I={I} />
       <Fabrica D={D} I={I} recargar={recargar} />
-      {I.completo ? <div><p className="nota">Cómo sale el stock a {dmy(I.d1)}: inventario del {dmy(I.arranque)}, menos lo que entró del {dmy(I.d1)} al {dmy(I.arranque!)} (albaranes), más lo que se gastó esos días.</p>
+      {I.completo ? <div><p className="nota">Cómo sale el stock a {dmy(I.d1)}: inventario del {dmy(I.arranque)}, menos lo que entró del {dmy(I.d1)} al {dmy(sumarDias(I.arranque!, -1))} (albaranes), más lo que se gastó esos días.</p>
         <TablaSimple D={D} cab={[`Inventario ${dmy(I.arranque)}`, '− Entradas', '+ Consumo', `= Stock ${dmy(I.d1)}`]} I={I} vals={(x) => [x.inv!, x.entPrev, x.conPrev, x.ini]} /></div>
         : prevKg > 0 ? <div><p className="nota">Consumo del mes completo: lo apuntado antes del arranque ya estaba descontado en el inventario, por eso va aparte y no entra en el cuadre.</p>
           <TablaSimple D={D} cab={['Antes del arranque', 'Con la app', 'Total del mes']} I={I} vals={(x) => [x.conPrev, x.con, x.conTot]} /></div> : null}
@@ -440,6 +440,7 @@ export async function excelCierre(D: DatosColadas, I: InformeMes) {
 function Movimientos({ D, f, setF, recargar }: { D: DatosColadas; f: Filtro; setF: (f: Filtro) => void; recargar: () => void }) {
   const rows = filtrados(D, f);
   const [apunte, setApunte] = useState<Mov | null>(null);
+  const [ficha, setFicha] = useState<string | null>(null);
   const cons = rows.filter((x) => x.r.t === 'C' || (x.r.t === 'G' && !x.r.aj && x.kg < 0));
   const tKg = rows.reduce((a, x) => a + (x.r.t === 'C' || x.kg < 0 ? -Math.abs(x.kg) : Math.abs(x.kg)), 0);
   const cKg = cons.reduce((a, x) => a + Math.abs(x.kg), 0), cFa = cons.reduce((a, x) => a + x.fa, 0);
@@ -484,14 +485,15 @@ function Movimientos({ D, f, setF, recargar }: { D: DatosColadas; f: Filtro; set
           <thead><tr><th>Fecha</th><th>Tipo</th><th>Colada</th><th>Relevo</th><th className="num">Kg</th><th className="num">Fardos</th></tr></thead>
           <tbody>{rows.slice(0, 300).map(({ r, i, kg, fa }) => <tr key={r.i}>
             <td className="num">{dmy(r.f)}</td>
-            <td>{tipoTxt(r)}{r.h ? <div className="nota" style={{ margin: 0 }}>histórico</div> : r.t !== 'T' && <div><button type="button" className="boton-texto" onClick={() => setApunte(r)}>Editar</button></div>}</td>
-            <td><span className="col-dot" style={{ background: i.mat ? colorAl(D, i.mat) : GRANALLA }} /> {i.colada || '—'}<div className="nota" style={{ margin: 0 }}>{[nombreNave(D, i.nave), r.a || ''].filter(Boolean).join(' · ')}</div>
+            <td>{tipoTxt(r)}{r.h ? <div className="nota" style={{ margin: 0 }}>histórico</div> : <div><button type="button" className="boton-texto" onClick={() => setApunte(r)}>{r.t === 'T' ? 'Borrar…' : 'Editar'}</button></div>}</td>
+            <td><span className="col-dot" style={{ background: i.mat ? colorAl(D, i.mat) : GRANALLA }} /> {(r.o || r.d) && i.colada ? <button type="button" className="enlace" onClick={() => setFicha((r.o || r.d)!)}>{i.colada}</button> : i.colada || '—'}<div className="nota" style={{ margin: 0 }}>{[nombreNave(D, i.nave), r.a || ''].filter(Boolean).join(' · ')}</div>
               {r.ft && <FotoAlbaran ft={r.ft} nombre={i.colada} />}</td>
             <td className="nota">{nombreTurno(D, r.u) || '—'}</td>
             <td className="num">{r.t === 'T' ? '' : r.t === 'C' || kg < 0 ? '−' : '+'}{fmt(Math.abs(kg))}</td>
             <td className="num">{fa ? fmt(fa) : '—'}</td></tr>)}</tbody></table></div> : <p className="vacio">Ningún apunte con esos filtros.</p>}
       </section>
       {apunte && <EditarApunte D={D} r={apunte} alCerrar={() => setApunte(null)} alGuardar={() => { setApunte(null); recargar(); }} />}
+      {ficha && <FichaColada D={D} id={ficha} alCerrar={() => setFicha(null)} recargar={recargar} abrir={setFicha} />}
     </>
   );
 }

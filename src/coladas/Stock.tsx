@@ -2,6 +2,8 @@
 // al entrar, un mosaico por cosa (cada nave y aleación, granalla, stock de un día, mínimos) con su dato clave y su color; al tocar uno,
 // su ventana (en el ordenador los mosaicos quedan en una columna a la izquierda). También máquinas, falta por apuntar, parte del día
 // (Parte.tsx) y previsión.
+import { AvisoCierre } from './Informes';
+import { irA } from './avisos';
 import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
@@ -65,6 +67,8 @@ export function Stock({ D, recargar }: { D: DatosColadas; recargar: () => void }
   const abrirFicha = (id: string) => setFicha(id);
   return (
     <>
+      {/* el aviso del cierre del mes, también aquí (la primera pantalla), como la vieja */}
+      {!vista && <AvisoCierre D={D} recargar={recargar} revisar={() => irA('informes', 'cierre')} />}
       {!vista ? <>{bannerAlerta}<div className="col-grid">{tiles.map((x) => tile(x, false))}</div></> : (
         <div className="col-pan">
           <aside className="col-side" aria-label="Ventanas"><button type="button" className="boton sec peq" onClick={() => setVista('')}>← Panel</button>{tiles.map((x) => tile(x, true))}</aside>
