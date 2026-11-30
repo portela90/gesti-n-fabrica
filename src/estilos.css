@@ -962,3 +962,18 @@ input.mal { border-color: #b91c1c; }
   .col-plan-ent td { display: block; border: 0; padding: 0; } .col-plan-ent td:nth-child(n+4) { grid-column: 1 / -1; } .col-plan-ent td.num { text-align: left; }
   .col-pedido th:nth-child(4), .col-pedido td:nth-child(4) { display: none; } .col-pedido td.num .nota { white-space: nowrap; }
 }
+
+/* Coladas: incidencias, certificado, proveedores del año, «¿No cuadra?» */
+.col-incid { flex-wrap: wrap; }
+.col-incid > .botones-eleccion { margin-left: auto; align-items: center; }
+.col-cert { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.col-cert .col-thumb { width: 96px; height: 96px; }
+.col-nc-pie { display: flex; justify-content: flex-end; margin: 16px 0 4px; }
+.col-prov-ano td:first-child { white-space: normal; }
+@media (max-width: 640px) {
+  .col-prov-ano thead { display: none; }
+  .col-prov-ano tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+  .col-prov-ano td { display: block; border: 0; padding: 0; text-align: left; }
+  .col-prov-ano td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .col-prov-ano td[data-t]::before { content: attr(data-t) ': '; color: var(--texto-suave, #6b7280); font-size: .85em; }
+}

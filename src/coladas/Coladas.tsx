@@ -14,6 +14,8 @@ import { Lotes } from './Lotes';
 import { Informes } from './Informes';
 import { Precios, ProveedoresAlu } from './Precios';
 import { Plan, ReglasPlan } from './Plan';
+import { NoCuadra } from './Incidencias';
+import { usePublicarProduccion } from './produccion';
 
 type Pestana = 'stock' | 'consumo' | 'entrada' | 'lotes' | 'informes' | 'precios' | 'plan' | 'ajustes';
 export function apartadosColadas(puede: (p: string) => boolean): [Pestana, string][] {
@@ -28,6 +30,7 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
   const pedida = (ruta.split('/')[3] ?? '') as Pestana;
   const actual = pestanas.find((p) => p[0] === pedida)?.[0] ?? pestanas[0]?.[0];
   const { D, error, cargar } = useColadas();
+  usePublicarProduccion(D, puede('coladas.apunte.apuntar'));
   return (
     <main className="contenido" style={{ ['--area' as string]: '#3b6e99' }}>
       <Tablon compacto />
@@ -44,6 +47,7 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
           {actual === 'precios' && <Precios D={D} recargar={cargar} />}
           {actual === 'plan' && <Plan D={D} recargar={cargar} />}
           {actual === 'ajustes' && <AjustesColadas D={D} recargar={cargar} />}
+          <NoCuadra pie titulo={pestanas.find((p) => p[0] === actual)?.[1] ?? 'Coladas'} datos={{ pant: actual }} dentro={() => document.querySelector('main.contenido')} />
         </>}
     </main>
   );
@@ -67,6 +71,7 @@ function AjustesColadas({ D, recargar }: { D: DatosColadas; recargar: () => void
       <ReglasPlan D={D} recargar={recargar} />
       <RelevosSemana D={D} recargar={recargar} />
       <RotacionHorneros D={D} recargar={recargar} />
+      <TiposIncid D={D} recargar={recargar} />
     </>
   );
 }
@@ -110,6 +115,29 @@ function NuevaAleacion({ D, recargar }: { D: DatosColadas; recargar: () => void 
 
 const NDIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 /** Cuántos relevos se trabajan cada día de la semana (en la vieja estaba escrito en el programa: de lunes a jueves 3, viernes 2). */
+/** Qué se puede elegir al apuntar una incidencia con el material (en la vieja estaba escrito en el programa). */
+function TiposIncid({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
+  const { puede } = useSesion();
+  const edita = puede('coladas.ajuste.editar');
+  const [v, setV] = useState(D.tiposIncid.join('\n'));
+  async function guardar() {
+    const L = [...new Set(v.split('\n').map((x) => x.trim()).filter(Boolean))];
+    if (!L.length) return aviso('Pon al menos un tipo');
+    if (L.some((x) => x.length > 120)) return aviso('Cada tipo, como mucho 120 letras');
+    const { error } = await col().rpc('guardar_ajuste', { p_empresa: D.emp, p_clave: 'tipos_incidencia', p_valor: L });
+    if (error) return aviso(error.message);
+    aviso('Tipos de incidencia guardados'); recargar();
+  }
+  return (
+    <section className="tarjeta-seccion" aria-label="Tipos de incidencia">
+      <h2 className="titulo-ir">Tipos de incidencia con el material</h2>
+      <p className="nota">Lo que se puede elegir al apuntar una incidencia en la ficha de una colada. Uno por línea.</p>
+      <label className="campo"><span>Tipos</span><textarea rows={6} value={v} disabled={!edita} onChange={(e) => setV(e.target.value)} /></label>
+      {edita && <button type="button" className="boton sec peq" onClick={guardar}>Guardar los tipos</button>}
+    </section>
+  );
+}
+
 function RelevosSemana({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
   const { puede } = useSesion();
   const edita = puede('coladas.ajuste.editar');

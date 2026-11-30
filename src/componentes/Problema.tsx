@@ -7,7 +7,11 @@ import { aviso, Ventana } from './basicos';
  * «Tengo un problema»: guarda la incidencia con todo lo que hace falta para entenderla
  * (pantalla, versión, móvil, conexión, empresa) sin que la persona tenga que explicarlo.
  */
-export function Problema({ alCerrar }: { alCerrar: () => void }) {
+export function Problema({ alCerrar, titulo = 'Tengo un problema', sub, ejemplo, extra }: {
+  alCerrar: () => void;
+  /** Para «¿No cuadra?»: otro título, una explicación, otro ejemplo y lo que enseñaba la pantalla. */
+  titulo?: string; sub?: string; ejemplo?: string; extra?: Record<string, unknown>;
+}) {
   const { empresa } = useSesion();
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -19,6 +23,7 @@ export function Problema({ alCerrar }: { alCerrar: () => void }) {
     conexion: navigator.onLine,
     agente: navigator.userAgent,
     instalada: matchMedia('(display-mode: standalone)').matches,
+    ...extra,
   };
 
   async function enviar() {
@@ -29,7 +34,7 @@ export function Problema({ alCerrar }: { alCerrar: () => void }) {
       modulo: (location.hash.match(/^#\/m\/([a-z]+)/) ?? [])[1] ?? 'nucleo',
       pantalla: contexto.pantalla,
       version: VERSION,
-      texto: texto.trim(),
+      texto: extra ? `No cuadra: ${texto.trim()}` : texto.trim(),
       contexto,
     });
     setEnviando(false);
@@ -39,15 +44,16 @@ export function Problema({ alCerrar }: { alCerrar: () => void }) {
   }
 
   return (
-    <Ventana titulo="Tengo un problema" alCerrar={alCerrar}
+    <Ventana titulo={titulo} alCerrar={alCerrar}
       pie={<>
         <button type="button" className="boton sec" onClick={alCerrar}>Cancelar</button>
         <button type="button" className="boton" disabled={enviando} onClick={enviar}>{enviando ? 'Enviando…' : 'Enviar'}</button>
       </>}>
+      {sub && <p className="nota" style={{ marginTop: 0 }}>{sub}</p>}
       <label className="campo">
-        <span>¿Qué ha pasado?</span>
+        <span>{extra ? '¿Qué ves y qué debería salir?' : '¿Qué ha pasado?'}</span>
         <textarea id="problemaTexto" rows={5} value={texto} onChange={(e) => setTexto(e.target.value)}
-          placeholder="Por ejemplo: al guardar el consumo sale un error" />
+          placeholder={ejemplo ?? 'Por ejemplo: al guardar el consumo sale un error'} />
       </label>
       <p className="nota">Se envía también la pantalla en la que estás, la versión ({VERSION}) y el tipo de móvil, para poder ver qué pasó.</p>
     </Ventana>

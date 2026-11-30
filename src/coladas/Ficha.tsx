@@ -8,6 +8,7 @@ import { FotoAlbaran } from './Entrada';
 import {
   aFila, candado, col, colorAl, dmy, fmt, hoy, kgAp, kgVis, nombreAl, nombreNave, nombreTurno, numES, saldos, type DatosColadas, type Mov,
 } from './datos';
+import { CertColada, IncidColada, NoCuadra } from './Incidencias';
 
 const T: Record<string, string> = { C: 'Consumo', E: 'Entrada', A: 'Ajuste', G: 'Granalla de cobre', T: 'Traslado' };
 
@@ -69,6 +70,10 @@ export function FichaColada({ D, id, alCerrar, recargar, abrir }: { D: DatosCola
               <td className="num">{x.k ? `${r.h ? '' : s}${fmt(Math.abs(x.k))}` : '—'}</td>
               <td className={'num' + (x.fa < 0 ? ' error' : '')}>{r.h ? '' : fmt(x.fa)}</td></tr>; })}
         </tbody></table></div>
+      <CertColada D={D} l={l} recargar={recargar} />
+      <IncidColada D={D} l={l} recargar={recargar} />
+      <div className="col-nc-pie"><NoCuadra titulo={`Colada ${l.nombre}`} datos={{ lote: l.id, nave: nombreNave(D, l.nave), material: nombreAl(D, l.material) }}
+        dentro={() => document.querySelector(`[role="dialog"][aria-label="${CSS.escape(l.nombre)}"]`)} /></div>
       {editar && <EditarApunte D={D} r={editar} alCerrar={() => setEditar(null)} alGuardar={() => { setEditar(null); recargar(); }} />}
       {alb && <FichaAlbaran D={D} alb={alb} alCerrar={() => setAlb(null)} abrir={(x) => { setAlb(null); abrir(x); }} />}
     </Ventana>

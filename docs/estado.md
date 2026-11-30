@@ -1038,6 +1038,21 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   `marcar_plan` lo marca quien apunta), permiso `coladas.plan.editar`, ajustes «plan_consumo», «nave_proveedor», «color_proveedor» y
   «descargas». La copia trae el plan de cada mes, la nave de cada proveedor (GRUPAL ART solo en Nave 2), los colores y las reglas de la
   vieja. Pruebas: BD 107 (61), 113 (17); `coladas-plan.spec.ts` (5). Con esto el trozo 5 está completo.
+- **Tanda 6a hecha (30/11; 0071 SIN APLICAR):** como la vieja (06g, 06d, 11d, 11e). **Incidencias del material** (sucio, mojado, faltan
+  fardos…, con foto, fardos y kilos): se apuntan desde la **ficha de la colada** y se ven todas en **Informes → Incidencias del material**
+  (sin cerrar / cerradas / todas; «Reclamada», «Cerrar», «Reabrir»), también en la ficha del mes y en el registro de cambios. Los tipos que se
+  ofrecen son un ajuste (**Ajustes → Tipos de incidencia**; en la vieja estaban escritos en el programa). **Certificado de calidad** en la ficha
+  de la colada (una o varias fotos, se quitan). **Informes → Proveedores del año** (camiones, kg, €/kg medio, a tiempo, retrasos y sin llegar
+  frente al calendario del plan, báscula distinta e incidencias). **Informes → ¿Qué colada se usaba ese día?** (cada relevo de una nave: qué
+  coladas, de qué proveedor, fuera de FIFO, quién estaba en el horno, y lo que quedaba al acabar el día). **«¿Algo no cuadra en esta
+  pantalla?»** al pie de cada pestaña y **«¿No cuadra?»** en la ficha de la colada: se apunta en «Tengo un problema» (incidencias del núcleo)
+  con el texto de la pantalla, para revisarlo con el caso exacto. **Producción para el Almacén**: 30 s después de cargar (y solo si ha
+  cambiado), quien apunta publica en `nucleo.produccion` los kg de cada nave y máquina por semana y por mes (el consumo de un relevo se
+  reparte entre las máquinas en marcha con esa aleación) y los días en marcha de cada máquina; el Almacén lo leerá del núcleo. En
+  **Entrada**, aviso si el proveedor solo descarga en otra nave. Tabla `coladas.incidencias`, `poner_certificado`, `nucleo.produccion` y
+  `publicar_produccion`, ajuste «tipos_incidencia». La copia trae los tipos de la vieja y sus incidencias (hoy 0); los 3 certificados ya
+  estaban en las coladas. Pruebas: BD 107 (64), 114 (17); `coladas-incidencias.spec.ts` (10). Falta del trozo 6: la campana de avisos con
+  las reglas automáticas y el generador de informes (6b), y el buscador (6c).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

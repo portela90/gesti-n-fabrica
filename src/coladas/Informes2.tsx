@@ -21,7 +21,7 @@ const hora = (t: string) => { const d = new Date(t); return `${dmy(d.toLocaleDat
 export interface Cambio { id: number; en: string; tabla: string; accion: 'crear' | 'cambiar' | 'borrar'; antes: Record<string, unknown> | null; despues: Record<string, unknown> | null; quien: string | null }
 const N_AP: Record<string, string> = { fardos: 'fardos', kg: 'kilos', fecha: 'fecha', turno_id: 'relevo', colada_o: 'colada', colada_d: 'colada', albaran: 'albarán', kg_bascula: 'báscula', nota: 'nota', proveedor_id: 'proveedor' };
 const N_AJ: Record<string, string> = { minimos: 'Mínimos', granalla: 'Granalla de cobre', relevos_semana: 'Relevos de cada día', calendario: 'Calendario de relevos', cargador: 'Cargador de bebederos',
-  rotacion: 'Rotación de los horneros', envio_parte: 'Envío del parte', fab: 'Cifras de la fábrica', cierres: 'Cierres enviados', aprobaciones: 'Qué pide visto bueno' };
+  rotacion: 'Rotación de los horneros', envio_parte: 'Envío del parte', fab: 'Cifras de la fábrica', cierres: 'Cierres enviados', aprobaciones: 'Qué pide visto bueno', tipos_incidencia: 'Tipos de incidencia', proveedores: 'Proveedores de aluminio' };
 export function txtCambio(D: DatosColadas, c: Cambio): { t: string; d: string } {
   const v = (c.despues || c.antes || {}) as Record<string, string | number | null | Record<string, unknown>>;
   if (c.tabla === 'apuntes') {
@@ -46,6 +46,12 @@ export function txtCambio(D: DatosColadas, c: Cambio): { t: string; d: string } 
   }
   if (c.tabla === 'meses_cerrados') return { t: `Candado de mes: ${c.accion === 'borrar' ? 'reabierto' : 'cerrado'} ${nomMes(String(v.mes))}`, d: '' };
   if (c.tabla === 'aprobaciones') return { t: `Visto bueno: ${v.estado === 'ok' ? 'aprobado' : v.estado === 'no' ? 'rechazado' : 'corregido'}`, d: String(v.motivo || '') };
+  if (c.tabla === 'incidencias') {
+    const E: Record<string, string> = { abierta: 'abierta', reclamada: 'reclamada', cerrada: 'cerrada' };
+    return { t: `${c.accion === 'crear' ? 'Incidencia nueva' : c.accion === 'borrar' ? 'Incidencia borrada' : 'Incidencia cambiada'}: ${v.tipo || ''} · ${v.colada || ''}`,
+      d: c.accion === 'cambiar' && c.antes && c.despues && c.antes.estado !== c.despues.estado ? `estado ${E[String(c.antes.estado)]} → ${E[String(c.despues.estado)]}`
+        : [D.proveedores.find((p) => p.id === v.proveedor_id)?.nombre, v.fardos ? `${v.fardos} f` : '', v.nota].filter(Boolean).join(' · ') };
+  }
   if (c.tabla === 'aleaciones') return { t: `Aleación ${c.accion === 'crear' ? 'nueva' : c.accion === 'borrar' ? 'borrada' : 'cambiada'}: ${v.nombre}`, d: '' };
   return { t: `Ajustes de la app: ${N_AJ[String(v.clave)] || v.clave}`, d: '' };
 }

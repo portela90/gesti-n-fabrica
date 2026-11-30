@@ -1,4 +1,4 @@
--- Copia de Coladas de la app vieja a la nueva (trozos 1 a 4, 29/11). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
+-- Copia de Coladas de la app vieja a la nueva (trozos 1 a 6). SIN DATOS: lee la vieja (public.docs, colecciones lotes, mov y cfg,
 -- en este mismo Supabase) y escribe en nucleo.* y coladas.*. No toca la vieja. Se puede repetir: la vieja manda (en paralelo se apunta
 -- en la vieja), así que lo copiado antes se pone al día y lo que ya no está en la vieja se quita. Lo apuntado en la nueva a mano se respeta.
 -- Lo que no tiene columna va en extra. Todo o nada. Resumen al final. Se pega tal cual en el SQL Editor de colada-mapri.
@@ -349,6 +349,25 @@ begin
   select v_emp, null, 'coladas', 'descargas', jsonb_build_object('max', coalesce(jsonb_object_agg(al.id, x.n), '{}'), 'sin', '[5]'::jsonb)
     from (values ('L-2630', 2), ('L-2521-B', 1)) x(ale, n) join r_al al on al.vieja = x.ale
   on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+
+  -- ---------- incidencias del material (trozo 6): colección «incid» (un documento por año, lista items); los tipos, escritos en la vieja ----------
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  values (v_emp, null, 'coladas', 'tipos_incidencia', '["Fardos sucios o con barro", "Mojados o con humedad", "Aleación o colada equivocada", "Faltan fardos", "El peso no cuadra",
+          "Etiqueta mal o sin etiqueta", "Fardos rotos o mal flejados", "Llegó tarde o fuera de horario", "Otro"]')
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into coladas.incidencias (empresa_id, fecha, colada_id, colada, centro_id, aleacion_id, proveedor_id, tipo, estado, fardos, kg, nota, foto, por,
+                                   f_reclamada, f_cerrada, origen, creado, creado_por)
+  select v_emp, (x->>'f')::date, (select id from r_col where vieja = x->>'lote'), x->>'colada',
+         (select id from r_nave where vieja = lower(replace(x->>'nave', ' ', ''))), (select id from r_al where vieja = x->>'mat'),
+         (select id from r_prov where vieja = lower(trim(x->>'prov'))), left(coalesce(nullif(x->>'tipo', ''), 'Otro'), 120),
+         case when x->>'estado' in ('abierta', 'reclamada', 'cerrada') then x->>'estado' else 'abierta' end,
+         nullif(x->>'fa', '')::numeric, nullif(x->>'kg', '')::numeric, left(x->>'nota', 500), x->>'ft', x->>'por',
+         nullif(x->>'f_reclamada', '')::date, nullif(x->>'f_cerrada', '')::date, 'incid-viejo:' || (x->>'i'),
+         coalesce(to_timestamp((x->>'ts')::numeric / 1000), now()), null
+    from public.docs d, jsonb_array_elements(d.data->'items') x
+   where d.col = 'incid' and coalesce(x->>'f', '') ~ '^\d{4}-\d\d-\d\d$' and coalesce(x->>'i', '') <> ''
+  on conflict (origen) do update set estado = excluded.estado, f_reclamada = excluded.f_reclamada, f_cerrada = excluded.f_cerrada, nota = excluded.nota;
+  insert into r_resumen select 21, 'Incidencias del material', count(*), null from coladas.incidencias where empresa_id = v_emp;
 
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen

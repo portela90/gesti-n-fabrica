@@ -29,6 +29,8 @@ insert into public.docs values
                    "provNave": {"Metales Dos": "Nave 2"},
                    "aprob": {"desde": "2026-10-01", "quien": ["x"], "ajuste_kg": 500}, "fab": {"2026-10": {"Nave 1|L-2630": {"ini": 14000, "fin": 13300.5, "raro": "x"}}}, "cierres": {"2026-09": {"enviado": "2026-10-01T08:00:00Z", "a": "jefe@ejemplo.invalid"}},
                    "recuentos": [{"f": "2026-10-06", "nave": "Nave 1", "donde": "nave", "n": 2, "de": 2, "dif": 1}, {"f": "2026-10-07", "nave": "Nave 2", "donde": "externo", "n": 1, "de": 3, "dif": 0}]}'),
+  ('incid', '2026', '{"items": [{"i": "n1", "f": "2026-10-02", "ts": 1791000000000, "lote": "L01", "colada": "COL-A", "nave": "Nave 1", "mat": "L-2630", "prov": "Aluminios Uno",
+                                  "tipo": "Mojados o con humedad", "estado": "reclamada", "fa": 2, "por": "Jefa"}]}'),
   ('rdh', 'hist', '{"items": [{"i": "r1", "f": "2026-10-05", "u": "Mañana", "ts": 1791187200000, "hora": "08:30", "nave": "Nave 1", "c": {"L01": 16, "LXX": 3}},
                               {"i": "r2", "f": "2026-10-06", "u": "Mañana", "ts": 1791273600000, "hora": "08:00", "nave": "Nave 1", "c": {"L01": 15}}]}'),
   ('maq', '2026-10', '{"items": [{"i": "q1", "f": "2026-10-02", "u": "Mañana", "m": "F7", "on": false, "az": true, "cu": true},
@@ -101,6 +103,8 @@ select pruebas.ok((select tipo = 'B' from coladas.plan_entradas where fecha = '2
 select pruebas.ok((select (select count(*) from jsonb_object_keys(valor->'2026-10')) = 1 from nucleo.ajustes where modulo = 'coladas' and clave = 'plan_consumo'), 'el consumo previsto');
 select pruebas.ok((select (select count(*) from jsonb_object_keys(valor)) = 1 from nucleo.ajustes where modulo = 'coladas' and clave = 'nave_proveedor'), 'la nave en la que descarga un proveedor');
 select pruebas.ok((select jsonb_typeof(valor->'max') = 'object' and valor->'sin' = '[5]' from nucleo.ajustes where modulo = 'coladas' and clave = 'descargas'), 'las reglas de descarga');
+select pruebas.ok((select estado = 'reclamada' and fardos = 2 and colada_id = (select id from coladas.coladas where nombre = 'COL-A') from coladas.incidencias), 'la incidencia, con su colada');
+select pruebas.ok((select jsonb_array_length(valor) = 9 from nucleo.ajustes where modulo = 'coladas' and clave = 'tipos_incidencia'), 'los tipos de incidencia');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
@@ -114,5 +118,6 @@ select pruebas.ok((select count(*) = 2 from coladas.recuentos_fisicos), 'ni los 
 select pruebas.ok((select count(*) = 1 from coladas.aprobaciones), 'ni los vistos buenos');
 select pruebas.ok((select count(*) = 3 from coladas.precios) and (select count(*) = 1 from coladas.pedidos), 'ni los precios ni los pedidos');
 select pruebas.ok((select count(*) = 3 from coladas.plan_entradas) and (select count(*) = 1 from coladas.plan_camiones), 'ni el plan');
+select pruebas.ok((select count(*) = 1 from coladas.incidencias), 'ni las incidencias');
 select pruebas.ok((select cardinality(personas) = 0 from coladas.horneros_semana where puesto = 'cuchara'), 'y lo cambiado en la nueva se queda');
 rollback;

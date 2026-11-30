@@ -9,7 +9,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { aFila, candado, col, dmy, fmt, granallaKg, hoy, key, mesDe, nombreAl, nombreNave, nomMes, numES, sumarDias, type DatosColadas, type Lote, type Mov, type PlanEnt } from './datos';
 import { mediaCamion } from './dia';
-import { pendientesPlan } from './plan';
+import { naveProv, pendientesPlan, permiteNave } from './plan';
 import { YaMetido } from './Plan';
 import { nomLinea } from './informe';
 import { eur, eurKg, precioDe, provsAlu } from './precio';
@@ -61,6 +61,9 @@ export function Entrada({ D, recargar }: { D: DatosColadas; recargar: () => void
   async function registrar(e: React.FormEvent) {
     e.preventDefault(); if (!valida || !apunta) return;
     const c = candado(D, [d.fecha]); if (c) return aviso(c);
+    // el proveedor que solo descarga en una nave (regla del plan)
+    if (d.prov && d.nave && !permiteNave(D, d.prov, `${d.nave}|`)
+      && !confirm(`Atención: ${provNom ?? 'este proveedor'} solo descarga en ${nombreNave(D, naveProv(D, d.prov))}.\n\n¿Seguro que esta colada ha entrado en ${nombreNave(D, d.nave)}?`)) return;
     const est = kgEst(), kg = est || nk;
     let ft: string | null = null;
     try {

@@ -17,6 +17,8 @@ export interface Proveedor { id: string; nombre: string }
 export interface Lote {
   id: string; nombre: string; nave: string; material: string; donde: 'nave' | 'externo'; kgInv: number; fardosInv: number;
   entrada: string | null; albaran: string | null; proveedor: string | null; proveedor_id: string | null; obs: string | null; sinAlb: boolean;
+  /** Fotos del certificado de calidad que manda el proveedor. */
+  cert?: string[];
 }
 /** Un apunte, con la forma de la vieja. */
 export interface Mov {
@@ -52,7 +54,17 @@ export interface DatosColadas {
   /** El plan: camiones contratados, camiones del calendario, consumo previsto forzado, nave de cada proveedor, colores y reglas de descarga. */
   planCam: PlanCam[]; planEnt: PlanEnt[]; planConsumo: Record<string, Record<string, number>>; naveProv: Record<string, string>; colorProv: Record<string, string>;
   descargas: { max?: Record<string, number>; sin?: number[] };
+  /** Incidencias del material (para reclamar al proveedor) y los tipos que se ofrecen. */
+  incid: Incid[]; tiposIncid: string[];
 }
+/** Una incidencia con una colada: estado abierta → reclamada → cerrada. */
+export interface Incid {
+  id: string; f: string; lote: string | null; colada: string | null; nave: string | null; mat: string | null; prov: string | null; tipo: string;
+  estado: 'abierta' | 'reclamada' | 'cerrada'; fa: number | null; kg: number | null; nota: string | null; ft: string | null; por: string | null; fr: string | null; fc: string | null; ts: number;
+}
+/** Los de la vieja, si la unidad de trabajo no ha puesto los suyos. */
+export const TIPOS_INCID = ['Fardos sucios o con barro', 'Mojados o con humedad', 'Aleación o colada equivocada', 'Faltan fardos', 'El peso no cuadra',
+  'Etiqueta mal o sin etiqueta', 'Fardos rotos o mal flejados', 'Llegó tarde o fuera de horario', 'Otro'];
 export interface PlanCam { id: string; mes: string; p: string; m: string; n: number; orden: number }
 /** Un camión del calendario, con la forma de la vieja: k = «nave|aleación» o '' (por decidir); o = C (camión) o B (del externo). */
 export interface PlanEnt { id: string; f: string; k: string; fa: number; o: 'C' | 'B'; p: string | null; extra: boolean; auto: boolean; rec: null | { f: string; l: string | null; k: string | null; parte: boolean } }
@@ -66,7 +78,7 @@ interface FilaApunte {
 }
 interface FilaColada {
   id: string; nombre: string; aleacion_id: string; centro_id: string; externo: boolean; proveedor_id: string | null; albaran: string | null; entrada: string | null;
-  fardos_ini: number; kg_ini: number; obs: string | null; sin_albaran: boolean;
+  fardos_ini: number; kg_ini: number; obs: string | null; sin_albaran: boolean; extra?: Record<string, unknown> | null;
 }
 const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
 export const aMov = (r: FilaApunte): Mov => ({
@@ -93,7 +105,7 @@ async function todas<T>(q: (a: number, b: number) => PromiseLike<{ data: unknown
 export async function cargarColadas(emp: string): Promise<DatosColadas> {
   // precios y pedidos: si todavía no están en la base de datos (o no se pueden ver), sin ellos
   const suave = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
-  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf, pc, pd, plc, ple] = await Promise.all([
+  const [al, nv, tu, pr, co, ap, mc, aj, ac, me, pa, rc, hn, hs, hd, rf, pc, pd, plc, ple, inc] = await Promise.all([
     col().from('aleaciones').select('*').eq('empresa_id', emp).order('orden').order('codigo'),
     nucleo().from('centros').select('id, nombre, orden').eq('empresa_id', emp).is('baja', null).order('orden').order('nombre'),
     nucleo().from('turnos').select('id, nombre, orden, inicio, fin').eq('empresa_id', emp).is('baja', null).order('orden'),
@@ -117,6 +129,9 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     suave(todas<{ id: string; mes: string; proveedor_id: string; aleacion_id: string; camiones: number; orden: number }>((a, b) => col().from('plan_camiones').select('*').eq('empresa_id', emp).range(a, b))),
     suave(todas<{ id: string; fecha: string; centro_id: string | null; aleacion_id: string | null; fardos: number; tipo: 'C' | 'B'; proveedor_id: string | null; extra: boolean; auto: boolean;
       rec_fecha: string | null; rec_colada: string | null; rec_centro: string | null; rec_aleacion: string | null; rec_parte: boolean }>((a, b) => col().from('plan_entradas').select('*').eq('empresa_id', emp).range(a, b))),
+    suave(todas<{ id: string; fecha: string; colada_id: string | null; colada: string | null; centro_id: string | null; aleacion_id: string | null; proveedor_id: string | null; tipo: string;
+      estado: Incid['estado']; fardos: number | null; kg: number | null; nota: string | null; foto: string | null; por: string | null; f_reclamada: string | null; f_cerrada: string | null; creado: string }>(
+      (a, b) => col().from('incidencias').select('*').eq('empresa_id', emp).range(a, b))),
   ]);
   for (const r of [al, nv, tu, pr, mc, aj, ac, hn]) if (r.error) throw new Error(r.error.message);
   const proveedores = (pr.data ?? []) as Proveedor[];
@@ -130,6 +145,7 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     lotes: co.map((c) => ({
       id: c.id, nombre: c.nombre, nave: c.centro_id, material: c.aleacion_id, donde: c.externo ? 'externo' : 'nave', kgInv: Number(c.kg_ini) || 0, fardosInv: Number(c.fardos_ini) || 0,
       entrada: c.entrada, albaran: c.albaran, proveedor: c.proveedor_id ? pn.get(c.proveedor_id) ?? null : null, proveedor_id: c.proveedor_id, obs: c.obs, sinAlb: c.sin_albaran,
+      cert: Array.isArray(c.extra?.cert) ? (c.extra!.cert as string[]) : undefined,
     })),
     movs: ap.map(aMov),
     cerrados: new Set(((mc.data ?? []) as { mes: string }[]).map((x) => x.mes)),
@@ -170,6 +186,10 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     naveProv: (ajustes.get('nave_proveedor') ?? {}) as Record<string, string>,
     colorProv: (ajustes.get('color_proveedor') ?? {}) as Record<string, string>,
     descargas: (ajustes.get('descargas') ?? {}) as DatosColadas['descargas'],
+    incid: inc.map((x) => ({ id: x.id, f: x.fecha, lote: x.colada_id, colada: x.colada, nave: x.centro_id, mat: x.aleacion_id, prov: x.proveedor_id, tipo: x.tipo, estado: x.estado,
+      fa: num(x.fardos), kg: num(x.kg), nota: x.nota, ft: x.foto, por: x.por, fr: x.f_reclamada, fc: x.f_cerrada, ts: new Date(x.creado).getTime() }))
+      .sort((a, b) => b.f.localeCompare(a.f) || b.ts - a.ts),
+    tiposIncid: Array.isArray(ajustes.get('tipos_incidencia')) && (ajustes.get('tipos_incidencia') as string[]).length ? (ajustes.get('tipos_incidencia') as string[]) : TIPOS_INCID,
   };
 }
 

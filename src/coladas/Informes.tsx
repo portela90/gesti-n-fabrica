@@ -16,6 +16,7 @@ import { EditarApunte, FichaColada } from './Ficha';
 import { RecuentoFisico } from './Lotes';
 import { FotoAlbaran } from './Entrada';
 import { eur, eurKg, pedidoDe, valoracion } from './precio';
+import { Incidencias, incidAbiertas, IncidMes, ProveedoresAno, Trazabilidad } from './Incidencias';
 import { aprobLista, Graficos, InformeAnual, PorAprobar, Registro, RegistroMes, Repaso } from './Informes2';
 import {
   AJ_MOT, checksCierre, csvDe, cuadreFab, f2, filtrados, filtroVacio, informeMes, labIni, Mayus, mesesConAlgo, mesesConApuntes, mesPrevDe, nomLinea, periodo,
@@ -33,17 +34,20 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
   const [f, setF] = useState<Filtro>(filtroVacio);
   const I = useMemo(() => informeMes(D, cierreMes), [D, cierreMes]);
   const { puede } = useSesion();
-  const nApr = aprobLista(D).length;
+  const nApr = aprobLista(D).length, nInc = incidAbiertas(D);
   const tiles: Tile[] = [
     { v: 'cierre', id: 'cierre', st: I.todoOk ? 'ok' : 'bad', t: 'Cierre de mes', big: '', u: '', sub: `${Mayus(nomMes(cierreMes))} · ${I.todoOk ? 'todo cuadra' : 'hay descuadres'}`, pill: I.todoOk ? '✓' : 'Revisar', fn: () => setVista('cierre') },
     { v: 'repaso', id: 'repaso', st: 'na', t: 'Repaso de la semana', big: '', u: '', sub: 'lo que conviene arreglar antes del cierre', fn: () => setVista('repaso') },
     ...(puede('coladas.historial.ver') ? [{ v: 'registro', id: 'registro', st: 'na' as const, t: 'Registro de cambios', big: '', u: '', sub: 'quién cambió qué y cuándo', fn: () => setVista('registro') }] : []),
     { v: 'anual', id: 'anual', st: 'na', t: 'Informe del año', big: '', u: '', sub: 'para la auditoría, en Excel', fn: () => setVista('anual') },
     ...(D.aprob.ajuste_kg || nApr ? [{ v: 'aprob', id: 'aprob', st: 'na' as const, t: 'Por aprobar', big: '', u: '', sub: 'el visto bueno de los ajustes grandes', fn: () => setVista('aprob') }] : []),
+    { v: 'incid', id: 'incid', st: nInc ? 'warn' : 'na', t: 'Incidencias del material', big: '', u: '', sub: nInc ? `${nInc} sin cerrar` : 'para reclamar al proveedor', pill: nInc ? String(nInc) : undefined, fn: () => setVista('incid') },
+    { v: 'provano', id: 'provano', st: 'na', t: 'Proveedores del año', big: '', u: '', sub: 'camiones, precio, puntualidad e incidencias', fn: () => setVista('provano') },
+    { v: 'traza', id: 'traza', st: 'na', t: '¿Qué colada se usaba ese día?', big: '', u: '', sub: 'trazabilidad de una pieza', fn: () => setVista('traza') },
     { v: 'graf', id: 'graf', st: 'na', t: 'Aluminio por mes', big: '', u: '', sub: 'consumo y entradas de los últimos 12 meses', fn: () => setVista('graf') },
     { v: 'mov', id: 'mov', st: 'na', t: 'Movimientos', big: '', u: '', sub: 'consultar y descargar para Excel', fn: () => setVista('mov') },
   ];
-  const TIT: Record<string, string> = { cierre: 'Cierre de mes', repaso: 'Repaso de la semana', registro: 'Registro de cambios', anual: 'Informe del año', aprob: 'Por aprobar', graf: 'Aluminio por mes', mov: 'Movimientos' };
+  const TIT: Record<string, string> = { cierre: 'Cierre de mes', repaso: 'Repaso de la semana', registro: 'Registro de cambios', anual: 'Informe del año', aprob: 'Por aprobar', incid: 'Incidencias del material', provano: 'Proveedores del año', traza: 'Trazabilidad', graf: 'Aluminio por mes', mov: 'Movimientos' };
   const irMes = (m: string) => { setMesSel(m); if (m) { setF({ ...f, desde: `${m}-01`, hasta: finDeMes(m) }); if (ms.includes(m)) setCierreMes(m); } else setF({ ...f, desde: '', hasta: '' }); };
   return (
     <>
@@ -58,6 +62,9 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
           {vista === 'anual' && <InformeAnual D={D} />}
           {vista === 'aprob' && <PorAprobar D={D} recargar={recargar} />}
           {vista === 'graf' && <Graficos D={D} />}
+          {vista === 'incid' && <Incidencias D={D} recargar={recargar} />}
+          {vista === 'provano' && <ProveedoresAno D={D} />}
+          {vista === 'traza' && <Trazabilidad D={D} />}
         </Panel>}
     </>
   );
@@ -512,6 +519,7 @@ function FichaMes({ D, m, recargar, alCierre }: { D: DatosColadas; m: string; re
         ? T(['Colada', 'Nave y aleación', 'Dónde', 'Entró', 'Proveedor', 'Fardos', 'Kg'], I.coladas.map((x) => [x.l.nombre, nomLinea(D, { nave: x.l.nave, mat: x.l.material }), x.donde === 'externo' ? 'Externo' : 'Nave', dmyA(x.l.entrada), x.l.proveedor || '—', fmt(x.s.fa), fmt(x.s.kg)]),
           [5, 6], ['Total', '', '', '', '', fmt(I.coladas.reduce((a, x) => a + x.s.fa, 0)), fmt(I.coladas.reduce((a, x) => a + x.s.kg, 0))])
         : <p className="vacio">No quedaba ninguna colada.</p>)}
+      <IncidMes D={D} m={m} recargar={recargar} />
       {puede('coladas.historial.ver') && <RegistroMes D={D} m={m} />}
       <Arrastre D={D} I={I} />
       <Fabrica D={D} I={I} recargar={recargar} />
