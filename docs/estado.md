@@ -1156,7 +1156,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   guarda en «Qué lleva cada uno») y **«PDF»**. WhatsApp va en `src/componentes/whatsapp.ts`, común a los módulos. Migración **0077**
   (`consumos_dia`; `corregir_hecho` deja poner solo la nave a lo de cantidad fija); pruebas: BD 120 (8); `limpieza-aceites.spec.ts` (3),
   `informes.spec.ts` (+2).
-- **PROBLEMAS QUE SE REPITEN Y ABRIR SIN CONEXIÓN (30/11, parte 8 del cotejo; 0078 SIN APLICAR).** Como la vieja. Los **problemas que se
+- **PROBLEMAS QUE SE REPITEN Y ABRIR SIN CONEXIÓN (30/11, parte 8 del cotejo; 0078 APLICADA por Claude con su «sí» el 30/11, comprobada).** Como la vieja. Los **problemas que se
   repiten** los ve también el **encargado** (solo verlos: «Los gestiona el administrador»), con las **fotos de cada vez**; **«Ver también los
   cerrados»** y **«Reabrir»** uno solucionado o descartado (con nota). **«No es lo mismo»** pide decir por qué (va al seguimiento). En **Hoy del
   equipo**, arriba, **«Problemas que se repiten (N)»** lleva a Incidencias. En **Mi día**, **«+ Trabajo» funciona sin red**: las listas se
