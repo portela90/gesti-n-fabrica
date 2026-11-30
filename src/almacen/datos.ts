@@ -151,13 +151,26 @@ export function consumoDia(c: Catalogo, art: string, h = hoy()) {
   return sal / Math.max(1, dias(ini, h) + 1);
 }
 
-/** Plazo de entrega: el de la ficha; si no, el del proveedor. */
+/** Plazo de entrega: el de la ficha; si no, el del proveedor; si no, el aprendido (como la vieja, 13l-plazos.js). */
 export function plazoDe(c: Catalogo, art: string) {
   const f = c.fichas.get(art);
   if (f?.plazo_dias && f.plazo_dias > 0) return f.plazo_dias;
   const p = f?.proveedor_id ? c.proveedores.find((x) => x.id === f.proveedor_id) : null;
   const pp = Number(p?.contacto?.plazo_dias ?? 0);
-  return pp > 0 ? pp : 0;
+  if (pp > 0) return pp;
+  return plazoAprendido(c, art)?.dias ?? 0;
+}
+/** Lo que se ha tardado de verdad: días desde que se marcó «pedido» hasta que entró. Con 2 o más casos, la mediana: primero los del
+ *  artículo y, si no hay, los de su proveedor. */
+export function plazoAprendido(c: Catalogo, art: string): { dias: number; n: number; de: 'artículo' | 'proveedor' } | null {
+  const med = (v: number[]) => { const s = [...v].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const ent = c.movs.filter((m) => m.tipo === 'entrada' && m.pedido_en && m.fecha >= m.pedido_en);
+  const va = ent.filter((m) => m.articulo_id === art).map((m) => dias(m.pedido_en!, m.fecha));
+  if (va.length >= 2) return { dias: Math.max(1, med(va)), n: va.length, de: 'artículo' };
+  const prov = c.fichas.get(art)?.proveedor_id;
+  const vp = prov ? ent.filter((m) => (m.proveedor_id ?? c.fichas.get(m.articulo_id)?.proveedor_id) === prov).map((m) => dias(m.pedido_en!, m.fecha)) : [];
+  if (vp.length >= 2) return { dias: Math.max(1, med(vp)), n: vp.length, de: 'proveedor' };
+  return null;
 }
 
 export const puntoPedido = (c: Catalogo, a: Articulo) => Math.max(Number(c.fichas.get(a.id)?.punto_pedido ?? 0), (a.minimo ?? 0) + consumoDia(c, a.id) * plazoDe(c, a.id));

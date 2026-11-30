@@ -397,3 +397,30 @@ test('Hoy y Reponer en el móvil más estrecho: nada se aplasta ni se sale', asy
     expect(await desbordes(page), p).toEqual([]);
   }
 });
+
+test('editar la ficha del artículo: proveedor, plazo, ubicación y precio (con su historial) (cotejo, 30/11)', async ({ page }) => {
+  const err = vigilar(page);
+  const ll = await abrir(page, 'stock', [...ENCARGADO, 'almacen.catalogo.editar', 'almacen.precio.editar']);
+  await page.locator('.lista .fila', { hasText: 'Guantes de nitrilo' }).last().click();
+  await page.getByRole('dialog', { name: 'Guantes de nitrilo' }).getByRole('button', { name: 'Editar ficha' }).click();
+  const v = page.getByRole('dialog', { name: 'Editar ficha: Guantes de nitrilo' });
+  await v.getByLabel('Plazo de entrega (días)').fill('2,5');
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect(v.getByRole('alert')).toHaveText('El plazo, en días enteros (de 0 a 365).');
+  await v.getByLabel('Plazo de entrega (días)').fill('10');
+  await v.getByLabel('Ubicación').fill('Estantería 3');
+  await v.getByLabel(/^Precio \(€ por/).fill('2,5');
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Ficha guardada')).toBeVisible();
+  expect(posts(ll, '/rest/v1/fichas').at(-1)).toMatchObject({ articulo_id: GUANTE, plazo_dias: 10, ubicacion: 'Estantería 3', proveedor_id: PROV });
+  expect(posts(ll, '/rest/v1/precios').at(-1)).toMatchObject({ articulo_id: GUANTE, precio: 2.5, historial: [{ de: null, a: 2.5 }] });
+  expect(err).toEqual([]);
+});
+
+test('quien no puede cambiar el catálogo no ve «Editar ficha»', async ({ page }) => {
+  await abrir(page, 'stock');
+  await page.locator('.lista .fila', { hasText: 'Guantes de nitrilo' }).last().click();
+  await expect(page.getByRole('dialog', { name: 'Guantes de nitrilo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar ficha' })).toHaveCount(0);
+});
+

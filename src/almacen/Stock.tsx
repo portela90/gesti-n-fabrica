@@ -7,11 +7,12 @@ import { Tabla, useOrdenador } from '../componentes/Tabla';
 import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import {
   alm, almCorto, avisa, cantPedir, codMaq, enEnvases, consumoDia, dias, fCorta, fLarga, fmt, hoy, llegaEl, MESES, NIVEL, nivel, nombreDe, plano, plazoDe, puntoPedido,
-  signo, stockDe, sumarDias, textoError, TIPOS, type Articulo, type Catalogo, type Nivel,
+  signo, stockDe, sumarDias, textoError, TIPOS, type Articulo, type Catalogo, type Nivel, plazoAprendido,
 } from './datos';
 import { detallesMov, dondeMov, FormMovimiento, stockEnFecha, type Inicial } from './Movimientos';
 import { BotonInvestigar } from './Investigar';
 import { CajaPlano, llevaPlano, objBarra } from './Planos';
+import { EditarFicha } from './FichaEditar';
 
 const CHAPA: Record<Nivel, string> = { bad: 'chapa mal', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
 const ORDEN_NIVEL: Record<Nivel, number> = { bad: 0, warn: 1, ok: 2, na: 3 };
@@ -177,6 +178,8 @@ export function Stock({ c, recargar }: { c: Catalogo; recargar: () => void }) {
 export function FichaArticulo({ c, a, alCerrar, alApuntar, alRecargar }: { c: Catalogo; a: Articulo; alCerrar: () => void; alApuntar: (i: Inicial) => void; alRecargar?: () => void }) {
   const { puede } = useSesion();
   const [pest, setPest] = useState<'general' | 'movs' | 'consumo'>('general');
+  const [editar, setEditar] = useState(false);
+  const pr = c.precios.get(a.id), ap = !(c.fichas.get(a.id)?.plazo_dias) ? plazoAprendido(c, a.id) : null;
   const f = c.fichas.get(a.id), n = nivel(c, a), st = stockDe(c, a.id), cd = consumoDia(c, a.id), pl = plazoDe(c, a.id);
   const dura = cd > 0 ? st / cd : null;
   const movs = c.movs.filter((m) => m.articulo_id === a.id).slice().reverse();
@@ -217,12 +220,15 @@ export function FichaArticulo({ c, a, alCerrar, alApuntar, alRecargar }: { c: Ca
         <dl className="datos-ficha">
           {dato('Código', a.codigo)}{dato('Unidad', a.unidad)}{dato('Envase', f?.envase)}{dato('Ubicación', f?.ubicacion)}
           {dato('Proveedor', nombreDe(c.proveedores, f?.proveedor_id))}{dato('Referencia del proveedor', f?.ref_proveedor)}
-          {dato('Plazo de entrega', pl ? `${pl} días` : null)}{dato('Pedir al llegar a', fmt(Math.round(puntoPedido(c, a))))}
+          {dato('Plazo de entrega', pl ? `${pl} días${ap && ap.dias === pl ? ` (aprendido de ${ap.n} pedidos)` : ''}` : 'sin poner (cuenta 0 días)')}
+          {dato('Precio', pr?.precio != null ? `${fmt(pr.precio)} € por ${a.unidad}${pr.recuperado != null ? ` · recuperado ${fmt(pr.recuperado)} €` : ''}` : null)}{dato('Pedir al llegar a', fmt(Math.round(puntoPedido(c, a))))}
           {dato('Consumo al día', cd ? fmt(Math.round(cd * 100) / 100) : null)}
           {dato('Va en', (f?.maquinas ?? []).map((m) => codMaq(c, m)).join(', '))}{dato('Almacén principal', nombreDe(c.almacenes, f?.almacen_principal_id))}
           {dato('Pedido', f?.pedido_en ? `el ${fLarga(f.pedido_en)}${f.pedido_cantidad ? ` (${fmt(f.pedido_cantidad)} ${a.unidad})` : ''}` : null)}
           {dato('Notas', f?.notas)}
         </dl>
+        {puede('almacen.catalogo.editar') && <button type="button" className="boton sec peq" onClick={() => setEditar(true)}>Editar ficha</button>}
+        {editar && <EditarFicha c={c} a={a} alCerrar={() => setEditar(false)} alGuardar={() => { setEditar(false); if (alRecargar) alRecargar(); else alCerrar(); }} />}
         {llevaPlano(c, a) && <CajaPlano c={c} o={objBarra(c, a)} alCambiar={() => (alRecargar ? alRecargar() : alCerrar())} />}
         <h3 className="titulo-ir">Stock por almacén</h3>
         <ul className="lista-simple">{c.almacenes.filter((x) => stockDe(c, a.id, x.id) !== 0).map((x) => <li key={x.id}>{x.nombre}: <b>{fmt(stockDe(c, a.id, x.id))} {a.unidad}</b></li>)}

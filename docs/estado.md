@@ -1127,6 +1127,13 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   arriba del recuento y pregunta a las 2 horas (y cada hora si se pospone). Distinto de la vieja: lo dejado para luego se guarda en el
   móvil (no en la base de datos). **Parte para compras:** el cobre con 3 decimales, por relevo y por nave. Archivos `src/coladas/cobre.ts`
   y `Cobre.tsx`; pruebas: `coladas-consumo.spec.ts` (+4, y la del recuento ajustada).
+- **FICHA DEL ARTÍCULO Y PLAZOS DEL ALMACÉN (30/11, del cotejo; sin migración, PUBLICADO).** En la ficha de cada artículo, **«Editar
+  ficha»** (quien tiene `almacen.catalogo.editar`): proveedor y su referencia, plazo de entrega, «pedir al llegar a», almacén principal,
+  ubicación, envase, lo que lleva cada máquina, las máquinas donde va y notas; y, con `almacen.precio.editar`, el **precio** y el de lo
+  recuperado (el anterior queda en el historial de precios). La ficha enseña ya el precio. **Plazo aprendido** (como la vieja): sin plazo
+  en la ficha ni en el proveedor, la mediana de lo que tardaron de verdad los pedidos (desde «pedido» hasta la entrada; 2 o más casos,
+  primero del artículo y si no del proveedor); si no hay, la ficha dice «sin poner (cuenta 0 días)». Archivo `src/almacen/FichaEditar.tsx`;
+  pruebas: `almacen.spec.ts` (+2), `almacen-plazos.spec.ts` (1).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
