@@ -6,6 +6,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alm, almCorto, codMaq, fmt, hoy, nombreDe, nomAlmacen, plano, signo, stockDe, sumarDias, textoError, TIPOS, type Articulo, type Catalogo, type Mov } from './datos';
 import { faltan, leer, type Propuesta } from './lector';
+import { encolarMovs, esDeRed, type FilaMov } from './cola';
 import { ElegirArticulo, FormMovimiento, stockEnFecha, type Inicial } from './Movimientos';
 import { FichaArticulo } from './Stock';
 import { BotonLeerAlbaran } from './LeerAlbaran';
@@ -68,7 +69,12 @@ export function Apuntar({ c, recargar }: { c: Catalogo; recargar: () => void }) 
         proveedor_id: p.tipo === 'entrada' ? p.proveedor_id : null, albaran: p.tipo === 'entrada' ? p.albaran : null, nota: p.texto.slice(0, 1000), creado_por: yo,
       };
     });
-    const { error } = await alm().from('movimientos').insert(filas);
+    const conId = filas.map((f) => ({ ...f, id: crypto.randomUUID() }));
+    let { error } = navigator.onLine ? await alm().from('movimientos').insert(conId) : { error: { message: 'Failed to fetch' } };
+    if (error && esDeRed(error.message)) {   // sin red: a la cola, se manda solo al volver la red
+      await encolarMovs(conId as unknown as FilaMov[], `${conId.length} ${conId.length === 1 ? 'apunte' : 'apuntes'} de «Apuntar»`); error = null;
+      aviso('Sin conexión: guardado en el móvil, se manda solo cuando haya red');
+    }
     if (error) { setOcupado(false); return aviso(textoError(error.message)); }
     // aprender las palabras de los artículos elegidos a mano
     const nuevas = props.filter((p) => p.auto.includes('aprender') && p.palabras && p.articulo_id)

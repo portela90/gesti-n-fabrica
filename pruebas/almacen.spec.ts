@@ -424,3 +424,35 @@ test('quien no puede cambiar el catálogo no ve «Editar ficha»', async ({ page
   await expect(page.getByRole('button', { name: 'Editar ficha' })).toHaveCount(0);
 });
 
+
+// ---------- sin red (cotejo, 30/11; como la vieja) ----------
+test('sin red: el consumo se guarda en el móvil, ya cuenta en el stock y se manda solo al volver la red (con el mismo id)', async ({ page }) => {
+  const ll = await abrir(page, 'apuntar');
+  await page.route('**/rest/v1/movimientos*', (r) => (r.request().method() === 'POST' ? r.abort('internetdisconnected') : r.fallback()));
+  await page.getByRole('button', { name: 'Consumo', exact: true }).click();
+  const f = page.getByRole('dialog', { name: 'Apuntar un movimiento' });
+  await f.getByRole('button', { name: 'No se sabe' }).first().click();
+  await f.getByLabel('Buscar artículo').fill('trapos');
+  await f.getByLabel(/^Cantidad/).fill('1');
+  await f.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(f).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: '1 cosa por enviar' })).toBeVisible();
+  expect(posts(ll, '/rest/v1/movimientos')).toHaveLength(0);
+  // vuelve la red
+  await page.unroute('**/rest/v1/movimientos*');
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.getByText('por enviar')).toHaveCount(0);
+  const m = posts(ll, '/rest/v1/movimientos')[0] as Record<string, unknown>[];
+  expect(m[0]).toMatchObject({ tipo: 'salida', articulo_id: TRAPO, cantidad: 1 });
+  expect(String(m[0].id)).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test('sin red: el almacén se abre con lo último leído', async ({ page }) => {
+  await abrir(page, 'stock');
+  await expect(page.locator('.lista .fila', { hasText: 'Guantes de nitrilo' }).last()).toBeVisible();
+  await page.waitForTimeout(500);   // la copia se guarda en el móvil
+  await page.route('**/rest/v1/movimientos?**', (r) => r.abort('internetdisconnected'));
+  await page.reload();
+  await expect(page.getByRole('status').filter({ hasText: 'Sin conexión: estás viendo lo último que se leyó.' })).toBeVisible();
+  await expect(page.locator('.lista .fila', { hasText: 'Guantes de nitrilo' }).last()).toBeVisible();
+});

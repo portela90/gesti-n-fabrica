@@ -1134,6 +1134,12 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   en la ficha ni en el proveedor, la mediana de lo que tardaron de verdad los pedidos (desde «pedido» hasta la entrada; 2 o más casos,
   primero del artículo y si no del proveedor); si no hay, la ficha dice «sin poner (cuenta 0 días)». Archivo `src/almacen/FichaEditar.tsx`;
   pruebas: `almacen.spec.ts` (+2), `almacen-plazos.spec.ts` (1).
+- **ALMACÉN SIN RED (30/11, del cotejo; sin migración, PUBLICADO).** Como la vieja: cada vez que se carga el almacén se guarda una copia en el
+  móvil (IndexedDB) y, si no hay red, se abre con ella («Sin conexión: estás viendo lo último que se leyó»). Lo apuntado sin red desde el
+  formulario (consumo, entrada, traslado, recuento) y desde «Apuntar» se guarda en una cola del móvil con su id puesto ahí, **ya cuenta en el
+  stock y los movimientos** de la pantalla, y se manda solo al volver la red (si llega dos veces, no se repite); arriba sale «N cosas por
+  enviar». **Aún no van sin red:** el cambio de pistón, los ejes y corregir o borrar un movimiento (necesitan red). Para abrir la app entera
+  sin red hace falta que la sesión del móvil siga abierta. Archivo `src/almacen/cola.ts`; pruebas: `almacen.spec.ts` (+2).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

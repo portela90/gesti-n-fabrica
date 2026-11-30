@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
+import { alVaciarse, conPendientes, esDeRed, guardarCopia, leerCopia, marcarSinRed, pendientes } from './cola';
 
 export const alm = () => supabase.schema('almacen');
 
@@ -123,9 +124,19 @@ export function useCatalogo() {
   const [cat, setCat] = useState<Catalogo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cargar = useCallback(async () => {
-    try { setCat(await cargarCatalogo(empresa!.id)); setError(null); } catch (e) { setError((e as Error).message); }
+    const emp = empresa!.id;
+    try {
+      const c = await cargarCatalogo(emp); void guardarCopia(emp, c); marcarSinRed(false);
+      setCat(conPendientes(c, await pendientes())); setError(null);
+    } catch (e) {
+      // sin red: con lo último leído (la copia del móvil) y lo que está por enviar (como la vieja)
+      const m = (e as Error).message;
+      if (esDeRed(m) || !navigator.onLine) { const k = await leerCopia(emp); if (k) { marcarSinRed(true); setCat(conPendientes(k, await pendientes())); setError(null); return; } }
+      setError(m);
+    }
   }, [empresa]);
   useEffect(() => { cargar(); }, [cargar]);
+  useEffect(() => { alVaciarse(() => void cargar()); return () => alVaciarse(null); }, [cargar]);
   return { cat, error, cargar };
 }
 

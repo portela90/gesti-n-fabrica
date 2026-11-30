@@ -2,6 +2,7 @@
 // Las comprobaciones son las de la app vieja: que no quede en negativo, «cantidad rara» (avisa una vez), destino distinto del origen.
 import { useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
+import { encolarMovs, esDeRed } from './cola';
 import { aviso, Ventana } from '../componentes/basicos';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import {
@@ -144,8 +145,13 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
         ...(tipo === 'salida' ? { quien_no_se_sabe: noSeSabe || undefined, gestor_no_se_sabe: gestorNS || undefined } : {}) },
     };
     setOcupado(true);
-    const { error: e } = editar ? await alm().from('movimientos').update(fila).eq('id', editar.id)
-      : await alm().from('movimientos').insert({ ...fila, creado_por: estado.fase === 'dentro' ? estado.sesion.usuario?.id : null });
+    const yo = estado.fase === 'dentro' ? estado.sesion.usuario?.id ?? null : null;
+    // el id lo pone el móvil: sin red se guarda en la cola y se manda solo al volver la red (si llega dos veces, no se repite)
+    const nueva = { ...fila, id: crypto.randomUUID(), creado_por: yo };
+    const enCola = async () => { await encolarMovs([nueva], `${TIPOS[tipo]} de ${a?.nombre ?? 'artículo'}`); setOcupado(false); aviso('Sin conexión: guardado en el móvil, se manda solo cuando haya red'); alGuardar(); };
+    if (!editar && !navigator.onLine) return enCola();
+    const { error: e } = editar ? await alm().from('movimientos').update(fila).eq('id', editar.id) : await alm().from('movimientos').insert(nueva);
+    if (e && !editar && esDeRed(e.message)) return enCola();
     setOcupado(false);
     if (e) return setError(textoError(e.message));
     aviso(editar ? 'Corregido' : 'Apuntado'); alGuardar();

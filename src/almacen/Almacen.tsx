@@ -3,6 +3,7 @@
 import { useSesion } from '../nucleo/sesion';
 import { Tablon } from '../nucleo/Tablon';
 import { useCatalogo } from './datos';
+import { borrarErrores, useColaAlmacen } from './cola';
 import { Stock } from './Stock';
 import { Movimientos } from './Movimientos';
 import { Apuntar } from './Apuntar';
@@ -42,6 +43,7 @@ export function Almacen({ ruta, ir }: { ruta: string; ir: (r: string) => void })
   return (
     <main className="contenido" style={{ ['--area' as string]: '#475569' }}>
       <Tablon compacto />
+      <AvisoSinRed />
       {!pestanas.length ? <div className="vacio"><p><b>No tienes nada del Almacén.</b></p><p>Si crees que deberías, díselo a tu administrador.</p></div>
         : error ? <div className="vacio"><p><b>No se ha podido cargar el almacén.</b></p><p className="nota">{error}</p>
           <button type="button" className="boton" onClick={cargar}>Reintentar</button></div>
@@ -67,4 +69,15 @@ export function Almacen({ ruta, ir }: { ruta: string; ir: (r: string) => void })
         </>}
     </main>
   );
+}
+
+/** Sin conexión: se trabaja con lo último leído y lo apuntado se manda solo al volver la red (como la vieja). */
+function AvisoSinRed() {
+  const q = useColaAlmacen();
+  return <>
+    {(q.sinRed || q.pendientes.length > 0) && <p className="aviso-linea sin-red" role="status">
+      {q.sinRed ? 'Sin conexión: estás viendo lo último que se leyó. ' : ''}{q.pendientes.length ? `${q.pendientes.length === 1 ? '1 cosa' : `${q.pendientes.length} cosas`} por enviar: se mandan solas cuando haya red.` : 'Lo que apuntes se guarda en el móvil.'}</p>}
+    {q.errores.length > 0 && <div className="error" role="alert">{q.errores.map((e, i) => <p key={i} style={{ margin: 0 }}>{e}</p>)}
+      <button type="button" className="boton sec peq" onClick={borrarErrores}>Entendido</button></div>}
+  </>;
 }
