@@ -25,14 +25,16 @@ const minutosDelDia = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Num
 export function useQuedarse(fecha = hoy()) {
   const { empresa } = useSesion();
   const [fin, setFin] = useState<string | null>(null);
+  const [tramos, setTramos] = useState<[string, string][]>([]);
+  const [cubre, setCubre] = useState<string[]>([]);
   const [pets, setPets] = useState<Peticion[]>([]);
   const cargar = useCallback(async () => {
     const [j, q] = await Promise.all([limp().rpc('mi_jornada', { p_empresa: empresa!.id }), limp().rpc('quedarse_lista', { p_empresa: empresa!.id, p_fecha: fecha })]);
-    if (!j.error) setFin(((j.data as { fin?: string } | null)?.fin) ?? null);
+    if (!j.error) { const x = (j.data ?? {}) as { fin?: string; tramos?: [string, string][]; cubre?: string[] }; setFin(x.fin ?? null); setTramos(x.tramos ?? []); setCubre(x.cubre ?? []); }
     if (!q.error) setPets((q.data ?? []) as Peticion[]);
   }, [empresa, fecha]);
   useEffect(() => { void cargar(); }, [cargar]);
-  return { fin, pets, recargar: cargar };
+  return { fin, tramos, cubre, pets, recargar: cargar };
 }
 
 /** ¿Hay que avisar de que se acaba la jornada con este trabajo? Devuelve lo que falta y lo que queda. */

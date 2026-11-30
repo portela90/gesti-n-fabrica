@@ -43,11 +43,14 @@ test('mi día: lo siguiente, lo de después, lo atrasado y lo hecho; solo lo mí
   await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(), rpc: rpc() });
   await page.goto('./#/m/limpieza');
   await expect(page.getByRole('heading', { name: 'Siguiente' })).toBeVisible();
+  // como la vieja: lo atrasado va primero
   const sig = page.locator('.fila-grande');
-  await expect(sig).toContainText('Limpieza F77');
-  await expect(sig).toContainText('F77 · Tarde · suele llevar 30 min');
-  await expect(sig).toContainText('Con Leo Prueba, Marta Prueba');
-  await expect(page.locator('.fila', { hasText: 'Recoger cartones' }).locator('.chapa')).toHaveText('Atrasado');
+  await expect(sig).toContainText('Recoger cartones');
+  await expect(sig.locator('.chapa')).toHaveText('Atrasado');
+  const f77 = page.locator('.fila', { hasText: 'Limpieza F77' });
+  await expect(f77).toContainText('F77 · Tarde · suele llevar 30 min');
+  await expect(f77).toContainText('Con Leo Prueba, Marta Prueba');
+  await expect(page.getByLabel('Lo hecho hoy')).toContainText('de');
   await expect(page.locator('.fila', { hasText: 'Barrer pasillo' })).toBeVisible();
   await expect(page.locator('.fila', { hasText: 'Vaciar basuras' }).locator('.chapa')).toHaveText('Hecho');
   await expect(page.locator('.fila', { hasText: 'De otra persona' })).toHaveCount(0);
@@ -60,7 +63,7 @@ test('trabajo: empezar, pausar, seguir y terminar con la checklist (foto obligat
   const errores = vigilar(page);
   const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(), rpc: rpc() });
   await page.goto('./#/m/limpieza');
-  await page.locator('.fila-grande').click();
+  await page.locator('.fila', { hasText: 'Limpieza F77' }).click();
   const v = page.getByRole('dialog', { name: 'Limpieza F77' });
   await v.getByRole('button', { name: 'Empezar' }).click();
   await expect(page.locator('.fila-grande .chapa')).toHaveText('En curso');
@@ -176,7 +179,7 @@ test('Mi día en el móvil más estrecho: nada se aplasta ni se sale', async ({ 
   await page.goto('./#/m/limpieza');
   await expect(page.locator('.fila-grande')).toBeVisible();
   expect(await desbordes(page), 'mi día').toEqual([]);
-  await page.locator('.fila-grande').click();
+  await page.locator('.fila', { hasText: 'Limpieza F77' }).click();
   expect(await desbordes(page), 'trabajo').toEqual([]);
   await page.getByRole('button', { name: 'Empezar' }).click();
   await page.getByRole('button', { name: 'Terminar' }).click();

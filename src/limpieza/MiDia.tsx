@@ -28,6 +28,10 @@ interface Punto { texto: string; tipo: 'ok' | 'num' | 'texto'; minimo?: number |
 interface Habitual { id: string; titulo: string; descripcion: string | null; grupo: string | null; lugar: string | null; minutos_est: number | null; maquina: string | null }
 
 export const limp = () => supabase.schema('limpieza');
+export const horaDe = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const mdd = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + (m || 0); };
+/** Vuelve a pintar cada «ms» (para lo que va contando). */
+export function useAhora(ms: number) { const [, setN] = useState(0); useEffect(() => { const h = setInterval(() => setN((n) => n + 1), ms); return () => clearInterval(h); }, [ms]); }
 export const hoy = () => new Date().toLocaleDateString('sv-SE');
 const leer = (k: string) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 const guardar = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* lleno o sin almacenamiento */ } };
@@ -84,6 +88,14 @@ export function MiDia() {
     guardar(clave, { fecha: hoy(), lista: data });
   }, [empresa, clave]);
   useEffect(() => { cargar(); alVaciarse(cargar); return () => alVaciarse(null); }, [cargar]);
+  // al volver a la app (otra pestaña, desbloquear el móvil) se recarga; si ya es otro día, se pasa a hoy
+  const [dia, setDia] = useState(hoy());
+  useEffect(() => {
+    const vuelve = () => { if (document.hidden) return; if (hoy() !== dia) { setDia(hoy()); setLista(null); setAbierto(null); } void cargar(); void q.recargar(); };
+    document.addEventListener('visibilitychange', vuelve);
+    return () => document.removeEventListener('visibilitychange', vuelve);
+  }, [cargar, dia]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAhora(30000);   // lo que lleva un trabajo en marcha se ve contando
 
   /** Cambia un trabajo en la pantalla (y en lo guardado) sin esperar a la red. */
   const cambiar = (id: string, c: Partial<Trabajo>) => setLista((l) => {
@@ -95,11 +107,19 @@ export function MiDia() {
   const mios = (lista ?? []).filter((t) => t.mio);
   const enCurso = mios.filter((t) => t.estado === 'en_curso' || t.estado === 'pausado');
   const pendientes = mios.filter((t) => t.estado === 'pendiente');
-  const atrasados = pendientes.filter((t) => t.atrasado);
-  const deHoy = pendientes.filter((t) => !t.atrasado);
+  // como la vieja: lo empezado; si no, primero lo atrasado y luego lo de hoy, y en cada uno lo urgente primero
+  const urgPrimero = (a: Trabajo, b: Trabajo) => Number(!!b.urgente) - Number(!!a.urgente);
+  const atrasados = pendientes.filter((t) => t.atrasado).sort(urgPrimero);
+  const deHoy = pendientes.filter((t) => !t.atrasado).sort(urgPrimero);
   const hechos = mios.filter((t) => t.estado === 'hecho');
-  const siguiente = enCurso[0] ?? deHoy[0] ?? null;
+  const siguiente = enCurso[0] ?? atrasados[0] ?? deHoy[0] ?? null;
+  const atrasadosResto = atrasados.filter((t) => t !== siguiente);
   const despues = deHoy.filter((t) => t !== siguiente);
+  // la carga del día frente a la jornada (lo que cubre a otro, aparte)
+  const jornadaMin = q.tramos.reduce((a, [d, h]) => a + Math.max(0, mdd(h) - mdd(d)), 0);
+  const deHoyTodo = mios.filter((t) => t.fecha === hoy());
+  const minT = (t: Trabajo) => (t.estado === 'hecho' ? t.minutos ?? 0 : t.minutos_est ?? 0);
+  const cargaMin = deHoyTodo.reduce((a, t) => a + minT(t), 0), cubreMin = deHoyTodo.filter((t) => /^Cubre/i.test(t.aviso_reparto ?? '')).reduce((a, t) => a + minT(t), 0);
   const t = (lista ?? []).find((x) => x.id === abierto) ?? null;
 
   // aviso de fin de jornada: al cargar y cada minuto, primero lo empezado y luego lo pendiente
@@ -127,6 +147,13 @@ export function MiDia() {
       {cola.errores.length > 0 && (
         <div className="error" role="alert">{cola.errores.map((e, i) => <p key={i} style={{ margin: 0 }}>{e}</p>)}
           <button type="button" className="boton sec peq" onClick={borrarErrores}>Entendido</button></div>)}
+      {lista !== null && (q.tramos.length > 0 || deHoyTodo.length > 0) && <div className="mi-dia-cab">
+        {deHoyTodo.length > 0 && <div className="mi-dia-prog" aria-label="Lo hecho hoy"><b>{deHoyTodo.filter((t) => t.estado === 'hecho').length} de {deHoyTodo.length} hechos</b>
+          <span className="barra-prog"><i style={{ width: `${Math.round((deHoyTodo.filter((t) => t.estado === 'hecho').length / deHoyTodo.length) * 100)}%` }} /></span></div>}
+        {q.tramos.length > 0 && <p className="nota" style={{ margin: 0 }}>Tu turno: {q.tramos.map(([d, h]) => `${d}–${h}`).join(' y ')}</p>}
+      </div>}
+      {q.cubre.length > 0 && <p className="aviso-linea" role="status">Hoy cubres a {q.cubre.join(' y ')}: haces sus trabajos en lugar de los tuyos.</p>}
+      {jornadaMin > 0 && cargaMin > jornadaMin && <p className="aviso-linea mal" role="status">Hoy tienes {durTxt(cargaMin)} de trabajo{cubreMin ? ` (${durTxt(cargaMin - cubreMin)} tuyos y ${durTxt(cubreMin)} de los que cubres)` : ''} y tu jornada es de {durTxt(jornadaMin)}: avisa a tu encargado.</p>}
       {lista === null ? <p className="nota">Cargando…</p> : !mios.length ? (
         <div className="vacio"><p><b>Hoy no tienes trabajos.</b></p><p>Si haces algo, apúntalo con «+ Trabajo».</p></div>
       ) : (
@@ -136,9 +163,9 @@ export function MiDia() {
             <div className="lista">{fila(siguiente, true)}</div>
           </>}
           {enCurso.length > 1 && <div className="lista">{enCurso.slice(1).map((x) => fila(x))}</div>}
-          {atrasados.length > 0 && <>
+          {atrasadosResto.length > 0 && <>
             <h2 className="subtitulo">Atrasados</h2>
-            <div className="lista">{atrasados.map((x) => fila(x))}</div>
+            <div className="lista">{atrasadosResto.map((x) => fila(x))}</div>
           </>}
           {despues.length > 0 && <>
             <h2 className="subtitulo">Después</h2>
@@ -172,11 +199,14 @@ export function FilaTrabajo({ t, abrir, grande, extra }: { t: Trabajo; abrir: ()
   const otros = t.nombres.length > 1 ? `Con ${t.nombres.join(', ')}` : '';
   const chapa = t.estado === 'hecho' ? ['Hecho', 'firmado'] : t.estado === 'en_curso' ? ['En curso', 'pendiente'] : t.estado === 'pausado' ? ['En pausa', 'pendiente'] : t.atrasado ? ['Atrasado', 'sin-cuadrar'] : null;
   const urg = t.urgente && t.estado !== 'hecho';
+  const lleva = t.estado === 'en_curso' || t.estado === 'pausado' ? minutosHastaAhora(t) : null, pasa = lleva != null && !!t.minutos_est && lleva > t.minutos_est;
   return (
     <button type="button" className={'fila' + (grande ? ' fila-grande' : '') + (t.estado === 'hecho' ? ' de-baja' : '')} onClick={abrir}>
       <span className="fila-txt"><b>{t.titulo}</b>
         <small>{[donde, t.turno, t.estado === 'hecho' ? durTxt(t.minutos) : t.minutos_est ? `suele llevar ${durTxt(t.minutos_est)}` : ''].filter(Boolean).join(' · ')}</small>
         {otros && <small>{otros}</small>}
+        {lleva != null && t.inicio && <small className={pasa ? 'se-pasa' : ''}>{t.estado === 'pausado' && t.pausa_desde ? `En pausa desde las ${horaDe(t.pausa_desde)}` : `Empezó a las ${horaDe(t.inicio)}`} · lleva {durTxt(lleva) || '0 min'}{t.minutos_est ? ` de ~${durTxt(t.minutos_est)}` : ''}</small>}
+        {t.estado === 'hecho' && t.fin && <small>{t.hecho_por_nombre ? `${t.hecho_por_nombre} · ` : ''}terminó a las {horaDe(t.fin)}</small>}
         {t.aviso_reparto && t.estado !== 'hecho' && <small className="aviso-reparto">{t.aviso_reparto}</small>}
         {extra && <small className="aviso-reparto">{extra}</small>}</span>
       {(urg || chapa) && <span className="chapas-fila">{urg && <span className="chapa urgente">Urgente</span>}{chapa && <span className={'chapa ' + chapa[1]}>{chapa[0]}</span>}</span>}
@@ -190,6 +220,7 @@ export function FilaTrabajo({ t, abrir, grande, extra }: { t: Trabajo; abrir: ()
 export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, alQuedarse, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
   alRepartir?: () => void; alRecargar?: () => void; alQuedarse?: () => void; inicial?: 'terminar' }) {
   const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema' | 'corregir' | 'tiempo'>(inicial ?? 'ver');
+  useAhora(30000);
   const [ocupado, setOcupado] = useState(false);
   const pm = t.permite;
   /** Corregir, quitar y reabrir van directos (necesitan red): luego se recarga el día. */
@@ -235,7 +266,7 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
   const hecho = t.estado === 'hecho';
   return (
     <Ventana titulo={t.titulo} alCerrar={alCerrar} pie={t.puedo && !hecho && (
-      t.estado === 'pendiente' ? <button type="button" className="boton grande" onClick={empezar}>Empezar</button>
+      t.estado === 'pendiente' ? <><button type="button" className="boton sec" onClick={() => setPaso('terminar')}>Ya lo he hecho</button><button type="button" className="boton grande" onClick={empezar}>Empezar</button></>
         : <>
           {t.estado === 'en_curso' ? <button type="button" className="boton sec" onClick={pausar}>Pausar</button> : <button type="button" className="boton sec" onClick={seguir}>Seguir</button>}
           <button type="button" className="boton" onClick={() => setPaso('terminar')}>Terminar</button>
@@ -246,7 +277,9 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
         {(t.maquina || t.zona || t.lugar) && <><dt>Dónde</dt><dd>{[t.maquina, t.zona, t.lugar].filter(Boolean).join(' · ')}</dd></>}
         {t.minutos_est && <><dt>Suele llevar</dt><dd>{durTxt(t.minutos_est)}</dd></>}
         {t.nombres.length > 1 && <><dt>Con</dt><dd>{t.nombres.join(', ')}</dd></>}
-        {t.estado !== 'pendiente' && !hecho && <><dt>Llevas</dt><dd>{durTxt(minutosHastaAhora(t)) || '0 min'}{t.estado === 'pausado' ? ' (en pausa)' : ''}</dd></>}
+        {t.inicio && <><dt>Empezó</dt><dd>{horaDe(t.inicio)}</dd></>}
+        {t.estado !== 'pendiente' && !hecho && <><dt>Llevas</dt><dd className={t.minutos_est && (minutosHastaAhora(t) ?? 0) > t.minutos_est ? 'se-pasa' : ''}>{durTxt(minutosHastaAhora(t)) || '0 min'}{t.minutos_est ? ` de ~${durTxt(t.minutos_est)}` : ''}{t.estado === 'pausado' ? ' (en pausa)' : ''}</dd></>}
+        {hecho && t.fin && <><dt>Terminó</dt><dd>{horaDe(t.fin)}</dd></>}
         {hecho && <><dt>Hecho</dt><dd>{durTxt(t.minutos)}{t.hecho_por_nombre ? ` · ${t.hecho_por_nombre}` : ''}</dd></>}
         {t.accion && <><dt>Lo hecho</dt><dd>{t.accion}</dd></>}
         {t.motivo && <><dt>Motivo</dt><dd>{t.motivo}</dd></>}
@@ -255,6 +288,7 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
         {t.abierto_por && <><dt>Abierto por</dt><dd>{t.abierto_por}</dd></>}
       </dl>
       {t.problema && <p className="aviso-linea">Aviso: {t.problema}</p>}
+      <Historial id={t.id} />
       {hecho && !!t.checklist?.length && <Checklist c={t.checklist} />}
       {t.fotos.length > 0 && <FotosTrabajo rutas={t.fotos.map((f) => f.ruta)} />}
       {t.puedo && <div className="acciones-cal">
@@ -275,6 +309,23 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
           <div className="acciones-cal"><button type="button" className="boton sec peq" onClick={() => setPaso('ver')}>Cancelar</button><button type="button" className="boton peq" onClick={mandarProblema}>Avisar</button></div>
         </div>)}
     </Ventana>
+  );
+}
+
+/** Lo que le ha pasado al trabajo, con la hora y quién (del historial; se carga al abrirlo). */
+function Historial({ id }: { id: string }) {
+  const [h, setH] = useState<{ en: string; que: string; quien: string | null }[] | null>(null);
+  const [ver, setVer] = useState(false);
+  useEffect(() => { if (!ver) return; let vivo = true;
+    void limp().rpc('historial_trabajo', { p_trabajo: id }).then(({ data, error }) => { if (vivo) setH(error ? [] : ((data ?? []) as { en: string; que: string; quien: string | null }[])); });
+    return () => { vivo = false; }; }, [id, ver]);
+  if (!ver) return <button type="button" className="boton sec peq" onClick={() => setVer(true)}>Ver el historial</button>;
+  return (
+    <section className="historial-trabajo" aria-label="Historial del trabajo">
+      <h3 className="subtitulo" style={{ marginTop: 8 }}>Historial</h3>
+      {h === null ? <p className="nota">Cargando…</p> : !h.length ? <p className="nota">Sin cambios apuntados (o sin conexión).</p>
+        : <ul>{h.map((x, i) => <li key={i}><b>{x.que}</b> <small>{new Date(x.en).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}{x.quien ? ` · ${x.quien}` : ''}</small></li>)}</ul>}
+    </section>
   );
 }
 

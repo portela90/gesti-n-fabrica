@@ -1119,6 +1119,17 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   (o la persona en el móvil): sus trabajos de ese día, «Pasar a otro», «＋ Darle trabajo» (para esa persona y ese día) y «Ver el día»
   (Hoy del equipo de ese día filtrado por ella). Quien cubre a otro hace la jornada más larga de las dos; las fijas quitadas ya no salen
   como previstas. Migración **0062** (`limpieza.semana`); pruebas: BD 105 (7); `equipo-semana.spec.ts` (6).
+- **MI DÍA COMO EN LA VIEJA (30/11, parte 4 del cotejo; 0074 SIN APLICAR).** Arriba, **«N de M hechos»** con su barra y **«Tu turno:
+  06:00–14:00»**; **«Hoy cubres a X: haces sus trabajos en lugar de los tuyos»** y, si el trabajo del día pasa de la jornada, **«Hoy tienes
+  9 h de trabajo (5 h tuyos y 4 h de los que cubres) y tu jornada es de 8 h: avisa a tu encargado»**. **Orden** de la vieja: lo empezado; si
+  no, primero lo **atrasado** y luego lo de hoy, y en cada uno **lo urgente primero**. En la fila, **«Empezó a las 9:10 · lleva 25 min de
+  ~40»** contando solo (cada 30 s) y en naranja si se pasa; «En pausa desde las …»; en lo hecho, quién y a qué hora terminó. En el trabajo:
+  **«Ya lo he hecho»** sin pulsar Empezar (va a terminar y pregunta cuánto ha tardado; vale también para el fin de semana, como el «Hecha» de
+  la vieja), «Empezó», «Terminó», «Llevas … de ~…» y **«Ver el historial»** (creado, empezado, en pausa, sigue, terminado, reabierto, cambiado
+  de persona o de día, corregido, tiempo corregido, foto, aviso; con la hora y quién; sale del historial del núcleo). **Al volver a la app**
+  (otra pestaña, desbloquear el móvil) se recarga el día y, si ya es otro día, pasa a hoy. Migración **0074** (`historial_trabajo`;
+  `mi_jornada` dice también a quién cubres); pruebas: BD 117 (6), 104 ajustada; `limpieza-midia2.spec.ts` (6) y `midia.spec.ts` ajustada
+  (lo siguiente ahora es lo atrasado).
 
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

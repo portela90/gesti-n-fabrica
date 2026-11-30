@@ -50,7 +50,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000e2f1', true);
 select pruebas.ok(limpieza.mi_jornada('e2e2e2e2-0000-0000-0000-000000000001')->>'fin' = '17:30', 'mi jornada de hoy acaba a las 17:30');
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000e2f2', true);
-select pruebas.ok(limpieza.mi_jornada('e2e2e2e2-0000-0000-0000-000000000001') is null, 'sin horario: no se sabe (no avisa)');
+select pruebas.ok(limpieza.mi_jornada('e2e2e2e2-0000-0000-0000-000000000001')->>'fin' is null, 'sin horario: no se sabe (no avisa)');
 
 -- ===== checklist al terminar con «No aplica» y texto =====
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000e2f1', true);

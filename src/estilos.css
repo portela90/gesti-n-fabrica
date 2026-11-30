@@ -1031,3 +1031,12 @@ button.col-bq-it { cursor: pointer; }
   .col-bq-tabla td:first-child { grid-column: 1 / -1; font-weight: 600; }
   .col-bq-tabla td[data-t]:not(:first-child)::before { content: attr(data-t) ': '; opacity: .7; font-size: .85em; }
 }
+
+/* Limpieza, parte 4 del cotejo: Mi día */
+.mi-dia-cab { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0 0 10px; }
+.mi-dia-prog { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; }
+.mi-dia-prog .barra-prog { flex: 1 1 auto; height: 6px; background: var(--linea); border-radius: 3px; overflow: hidden; min-width: 60px; }
+.mi-dia-prog .barra-prog > i { display: block; height: 100%; background: var(--bien); }
+.se-pasa { color: #b45309; font-weight: 600; }
+.historial-trabajo ul { margin: 0; padding-left: 18px; }
+.historial-trabajo li { margin: 2px 0; overflow-wrap: anywhere; }
