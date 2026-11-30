@@ -16,6 +16,7 @@ import {
 import { usePistones } from './Pistones';
 import { useEjes } from './Ejes';
 import { useAverias } from './Averias';
+import { Cruces } from './Cruces';
 
 export function useAcciones(c: Catalogo | null) {
   const { empresa } = useSesion();
@@ -263,6 +264,7 @@ export function Investigar({ c }: { c: Catalogo; recargar: () => void }) {
       <h3 className="titulo-ir">Acciones en marcha ({ab.length})</h3>
       {!L ? <p className="cargando" aria-busy="true">Cargando…</p> : ab.length ? <div className="lista">{ab.map(fila)}</div> : <p className="nota">No hay ninguna acción en marcha.</p>}
       {ce.length > 0 && <details className="plegable"><summary>Cerradas ({ce.length})</summary><div className="lista">{ce.slice(0, 30).map(fila)}</div></details>}
+      <Cruces c={c} />
       {panel && <Panel c={c} inicio={{ F: panel }} alCerrar={() => { setPanel(null); cargar(); }} />}
       {ficha && A && <FichaAccion c={c} x={ficha} A={A} alCerrar={() => setFicha(null)} alCambiar={() => { setFicha(null); cargar(); }} />}
     </>

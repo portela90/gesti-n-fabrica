@@ -48,7 +48,7 @@ const tablas = () => {
     ] as Record<string, unknown>[], 'coladas.pedidos': [{ empresa_id: U, mes: '2026-11', proveedor_id: 'PR1', numero: '4500999' }] as Record<string, unknown>[], 'coladas.aprobaciones': [] as Record<string, unknown>[],
   };
 };
-const RPC = { marcar_plan: () => null, poner_certificado: () => null, publicar_produccion: () => null, registrar_entrada: () => 'NUEVA', poner_precio: () => null, poner_pedido: () => null, guardar_ajuste: () => null, horneros_lista: () => [], cerrar_mes: () => null, reabrir_mes: () => null, poner_motivo: () => null,
+const RPC = { marcar_plan: () => null, poner_certificado: () => null, publicar_produccion: () => null, publicar_relevos: () => null, registrar_entrada: () => 'NUEVA', poner_precio: () => null, poner_pedido: () => null, guardar_ajuste: () => null, horneros_lista: () => [], cerrar_mes: () => null, reabrir_mes: () => null, poner_motivo: () => null,
   aprobaciones_lista: (_: unknown, t: Record<string, Record<string, unknown>[]>) => (t['coladas.aprobaciones'] ?? []).map((a) => ({ ...a, por: 'Jefa Prueba', creado: '2026-11-18T09:00:00Z' })),
   registro: () => [
     { id: 2, en: '2026-11-17T10:15:00Z', tabla: 'apuntes', accion: 'cambiar', antes: { tipo: 'C', fecha: '2026-11-16', turno_id: 'M', colada_o: 'L1', fardos: 3 }, despues: { tipo: 'C', fecha: '2026-11-16', turno_id: 'M', colada_o: 'L1', fardos: 4 }, quien: 'Jefa Prueba' },
@@ -205,6 +205,18 @@ test('producción para el Almacén: los kilos de cada nave por semana y por mes'
   const oct = R.p.find((x) => x.periodo === 'mes:2026-10' && x.centro === N1 && !x.activo)!;
   expect(mes.kg).toBeGreaterThan(0); expect(oct.kg).toBeGreaterThan(0);
   expect(R.p.some((x) => x.periodo === 'sem:2026-11-16' && x.centro === N1)).toBe(true);
+});
+
+test('quién estaba en cada relevo, para el Almacén (tolvas y pistones por hornero)', async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { __prodMs: number }).__prodMs = 10; });
+  const t = tablas();
+  t['coladas.horneros_dia'].push({ id: 'HD1', empresa_id: U, fecha: '2026-11-18', centro_id: N1, turno_id: 'M', puesto: 'carga', personas: ['P-HORNERO'] });
+  const sim = await abrir(page, './#/m/coladas/stock', t);
+  await expect.poll(() => cuerpos(sim, 'POST', '/rpc/publicar_relevos').length).toBe(1);
+  const R = cuerpos(sim, 'POST', '/rpc/publicar_relevos')[0] as { p_empresa: string; p_desde: string; p: { fecha: string; centro: string; turno: string; puesto: string; personas: string[] }[] };
+  expect(R.p_empresa).toBe(U);
+  expect(R.p).toContainEqual({ fecha: '2026-11-18', centro: N1, turno: 'M', puesto: 'carga', personas: ['P-HORNERO'] });
+  expect(R.p.every((x) => x.fecha >= R.p_desde && x.personas.length > 0)).toBe(true);
 });
 
 test('entrada: aviso si el proveedor solo descarga en otra nave', async ({ page }) => {

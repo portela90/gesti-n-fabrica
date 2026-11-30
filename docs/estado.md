@@ -1080,8 +1080,18 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   vieja. Pruebas: BD 107 (70), 116 (14); `coladas-buscador.spec.ts` (5). **Decidido por Cristian (30/11):** las preguntas que en la vieja
   cruzaban con el Almacén (pistones y gasto por tonelada, tolvas y pistones por hornero, la parte de Almacén del resumen) se llevan al
   **Almacén**, que leerá del núcleo los kilos que deja Coladas (`nucleo.produccion`); para las de horneros, Coladas dejará también en el
-  núcleo quién estaba en cada relevo. PENDIENTE. En Coladas contestan «esto se pregunta en el Almacén».
+  núcleo quién estaba en cada relevo. **HECHO el 30/11** (ver «Cruces con Coladas» abajo). En Coladas contestan dónde mirarlo en el Almacén.
   Con esto el **trozo 6 está completo** (era lo último de la lista de Coladas).
+- **CRUCES CON COLADAS EN EL ALMACÉN (30/11; 0079 SIN APLICAR).** Como la vieja (`pisttn`, `gastotn` y los de horneros `tolvas`, `pist`,
+  `aver`), pero en el **Almacén → Investigar → «Con el aluminio de Coladas»**: **por tonelada de aluminio** (de los últimos 6 meses, por mes
+  y nave: toneladas, pistones y pistones por tonelada; con precios, también pistones €, ejes €, consumibles € y € por tonelada) y **por
+  hornero** (cambios de tolva, cambios de pistón o pistones rotos y agarrotados, de horneros de carga o de cuchara, por nave y en los
+  últimos 30, 90, 180 o 365 días, por cada 10 relevos: «seguros» si el apunte dice su relevo, «del día» si no lo dice y cuenta para todos
+  los de ese día en esa nave; la media y quien sale 1,5 veces por encima). En el móvil, en lista. El Almacén no lee nada de Coladas:
+  **Coladas deja en el núcleo** los kilos (ya lo hacía, `nucleo.produccion`) y ahora también **quién estaba en cada relevo** de los últimos
+  400 días (carga y cuchara), con la misma regla que sus horneros (`nucleo.relevos_personas`, `coladas.publicar_relevos`; se publica a la
+  vez que la producción y solo si ha cambiado). El relevo del Almacén se busca por el nombre del turno. Migración **0079**; pruebas: BD 122
+  (11); `almacen-cruces.spec.ts` (4), `coladas-incidencias.spec.ts` (+1).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

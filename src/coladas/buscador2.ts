@@ -575,7 +575,7 @@ function intencion2r(C: Ctx, E: Entendido, H: Pick<Herr, 'r' | 'ent' | 'frase' |
   }
   if (E.modo === 'almacen') {
     ent('cruce con el Almacén'); frase('Esto mezcla datos del Almacén (pistones, tolvas, reparaciones o consumibles) con el aluminio de Coladas. Aquí no se contesta: cada parte de la app lee solo lo suyo.');
-    nota('Coladas ya deja en el núcleo los kilos gastados por nave y máquina (producción para el Almacén): estas preguntas se harán desde el Almacén.'); return r;
+    nota('Míralo en Almacén → Investigar → «Con el aluminio de Coladas» (pistones y gasto por tonelada, y tolvas y pistones por hornero), con los kilos y los relevos que deja Coladas.'); return r;
   }
   if (E.modo === 'horn') return horneros(C, E, H);
   return busqueda(C, { ...E, modo: 'col' }, { g: null, ef: [] }, E.q);
@@ -606,7 +606,7 @@ const r10 = (v: number, rel: number) => (rel ? Math.round((v / rel) * 100) / 10 
 function horneros(C: Ctx, E: Entendido, H: Pick<Herr, 'r' | 'ent' | 'frase' | 'nota' | 'tabla'>): Respuesta {
   const { r, ent, frase, nota, tabla } = H, D = C.D, per = E.per!, rol = (E.rol as Puesto) || 'carga', nomRol = rol === 'cuchara' ? 'cuchara de reparto' : 'carga del horno', met = E.met as string;
   if (!D.horneros.length) { ent('horneros'); frase('Todavía no hay horneros apuntados. Ponlos en Consumo › Horneros (una semana basta: las siguientes salen por la rotación).'); return r; }
-  if (met === 'almacen') { ent(`horneros · ${nomRol}`, [per.t]); frase('Las tolvas, los pistones y las averías son del Almacén: aquí no se cruzan con los horneros, porque cada parte de la app lee solo lo suyo.'); nota('Puedes preguntar por el consumo, el FIFO o la hoja de cada uno.'); return r; }
+  if (met === 'almacen') { ent(`horneros · ${nomRol}`, [per.t]); frase('Las tolvas, los pistones y las averías son del Almacén: aquí no se cruzan con los horneros, porque cada parte de la app lee solo lo suyo.'); nota('Míralo en Almacén → Investigar → «Con el aluminio de Coladas» → Por hornero. Aquí puedes preguntar por el consumo, el FIFO o la hoja de cada uno.'); return r; }
   const L = statsHorneros(C, per.d, per.h, E.nave, rol);
   if (!L.length) { frase(`No hay relevos con ${rol === 'cuchara' ? 'la cuchara' : 'horneros'} apuntados en ${per.t}.`); return r; }
   const fpr = (p: StatH) => (p.relC ? p.fa / p.relC : 0), fpm = (p: StatH) => (p.mqC ? p.fa / p.mqC : 0), LC = L.filter((p) => p.relC), med = LC.length ? LC.reduce((a, p) => a + fpr(p), 0) / LC.length : 0;

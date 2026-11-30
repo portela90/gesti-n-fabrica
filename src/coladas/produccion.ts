@@ -4,8 +4,8 @@
 // El consumo de cada relevo se reparte entre las máquinas en marcha de esa nave con esa aleación.
 import { useEffect } from 'react';
 import { col, hoy, kgAp, saldos, sumarDias, type DatosColadas } from './datos';
-import { estadoMaq, primerEvMaq, type EstMaq } from './dia';
-import { lunesH } from './Horneros';
+import { diaSig, estadoMaq, primerEvMaq, relevosDia, type EstMaq } from './dia';
+import { lunesH, quienEn } from './Horneros';
 
 export interface FilaProd { periodo: string; centro: string; activo: string; kg: number; dias: number }
 
@@ -42,7 +42,18 @@ export function prodResumen(D: DatosColadas): FilaProd[] {
   return [...F.values()].map((x) => ({ ...x, kg: r1(x.kg) })).sort((a, b) => a.periodo.localeCompare(b.periodo) || a.centro.localeCompare(b.centro) || a.activo.localeCompare(b.activo));
 }
 
-let ultimo = '';
+export interface FilaRelevo { fecha: string; centro: string; turno: string; puesto: 'carga' | 'cuchara'; personas: string[] }
+/** Quién estaba en cada relevo de cada nave (los relevos de ese día, carga y cuchara), desde «desde» hasta hoy. Para el Almacén (tolvas y
+ *  pistones por hornero), en nucleo.relevos_personas: así no lee las tablas de Coladas. */
+export function relevosResumen(D: DatosColadas, desde: string): FilaRelevo[] {
+  const L: FilaRelevo[] = [], h = hoy();
+  for (let f = desde; f <= h; f = diaSig(f)) D.turnos.slice(0, relevosDia(D, f)).forEach((t) => D.naves.forEach((n) => (['carga', 'cuchara'] as const).forEach((puesto) => {
+    const personas = quienEn(D, f, n.id, t.id, puesto); if (personas.length) L.push({ fecha: f, centro: n.id, turno: t.id, puesto, personas });
+  })));
+  return L;
+}
+
+let ultimo = '', ultimoR = '';
 /** Publica el resumen un rato después de cargar (como la vieja, 30 s), y solo si ha cambiado desde la última vez. */
 export function usePublicarProduccion(D: DatosColadas | null, puede: boolean) {
   useEffect(() => {
@@ -50,9 +61,13 @@ export function usePublicarProduccion(D: DatosColadas | null, puede: boolean) {
     const espera = Number((window as unknown as { __prodMs?: number }).__prodMs ?? 30000);
     const t = setTimeout(async () => {
       try {
-        const R = prodResumen(D), u = JSON.stringify([D.emp, R]); if (u === ultimo) return;
-        const { error } = await col().rpc('publicar_produccion', { p_empresa: D.emp, p: R });
-        if (!error) ultimo = u;
+        const R = prodResumen(D), u = JSON.stringify([D.emp, R]);
+        if (u !== ultimo) { const { error } = await col().rpc('publicar_produccion', { p_empresa: D.emp, p: R }); if (!error) ultimo = u; }
+      } catch { /* si falla, se vuelve a intentar en la próxima carga */ }
+      try {
+        const desde = sumarDias(hoy(), -400), R = relevosResumen(D, desde), u = JSON.stringify([D.emp, desde, R]); if (u === ultimoR) return;
+        const { error } = await col().rpc('publicar_relevos', { p_empresa: D.emp, p_desde: desde, p: R });
+        if (!error) ultimoR = u;
       } catch { /* si falla, se vuelve a intentar en la próxima carga */ }
     }, espera);
     return () => clearTimeout(t);
