@@ -1160,7 +1160,7 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   Pruebas: `aceites.spec.ts` (ajustada), `almacen-plazos.spec.ts` (+1), `pistones.spec.ts` (+1).
 - **Coladas · lupa en todas las pestañas (30/11, elegido por Cristian):** «🔍 Buscar» junto a la campana abre el buscador («Pregunta lo que
   necesites») desde cualquier pestaña (en Informes ya está arriba). Prueba: `coladas-buscador.spec.ts` (+1).
-- **LO MENOR DEL COTEJO, TANDA 4: LIMPIEZA E INICIO (30/11; 0080 SIN APLICAR; elegido por Cristian).**
+- **LO MENOR DEL COTEJO, TANDA 4: LIMPIEZA E INICIO (30/11; 0080 APLICADA por Claude con su «sí» el 30/11, comprobada: las 2 tareas de la vieja traídas; elegido por Cristian).**
   - **«¿Es la misma o es otra cosa?»** al abrir un trabajo suelto que es un problema (aceite, derrame, fuga…): si hubo algo del mismo tema en el
     mismo sitio en los últimos 6 días (trabajo o incidencia), se enseña con sus fotos y quién, y se elige «Sí, vuelve a pasar» o «No, es
     otra cosa» (queda en la nota del trabajo). Función `limpieza.parecido` (la ve también el operario: solo título, fecha, quién y fotos).
