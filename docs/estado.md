@@ -1145,6 +1145,9 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   puede hacer o cambiar la foto del albarán; la **ficha de la colada** tiene «Ajustar fardos (recuento)»; en **Movimientos** se toca la colada
   para abrir su ficha y los traslados se pueden borrar; la frase del cierre dice bien hasta qué día se quitan las entradas. Pruebas:
   `coladas.spec.ts` (+1, y la del albarán), `coladas-informes.spec.ts` (ajustada).
+- **LO MENOR DEL COTEJO, TANDA 2: LIMPIEZA (30/11; sin migración, PUBLICADO).** En «Faltas y sustitutos», cada sustitución lleva **nota** y se
+  puede **editar** (antes solo quitar). Pruebas: `reparto.spec.ts` (ajustada). Mirado en la vieja: la frecuencia de limpieza de las máquinas
+  solo la tenía 1 de 64, y «Mis trabajos» tiene 2 tareas (las de Cristian): se le pregunta si hacen falta.
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

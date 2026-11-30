@@ -71,6 +71,13 @@ test('faltas y sustitutos: ver quién falta y apuntar quién le cubre', async ({
   await expect(v.getByText('Marta Prueba cubre a Leo Prueba')).toBeVisible();
   expect(sim.find((l) => l.metodo === 'POST' && l.ruta.includes('/rest/v1/sustituciones'))!.cuerpo)
     .toMatchObject({ empresa_id: UNIDAD, ausente: LEO, sustituto: MARTA, desde: hoy, hasta: hoy });
+  // se cambia una ya apuntada y lleva nota (cotejo, 30/11; como la vieja)
+  await v.locator('.fila', { hasText: 'Marta Prueba cubre a Leo Prueba' }).getByRole('button', { name: 'Editar' }).click();
+  await v.getByLabel('Nota (opcional)').fill('Por la baja');
+  await v.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(v.getByText('Marta Prueba cubre a Leo Prueba')).toBeVisible();
+  await expect(v.locator('.fila', { hasText: 'Marta Prueba cubre a Leo Prueba' })).toContainText('Por la baja');
+  expect(sim.find((l) => l.metodo === 'PATCH' && l.ruta.includes('/rest/v1/sustituciones'))!.cuerpo).toMatchObject({ ausente: LEO, sustituto: MARTA, nota: 'Por la baja' });
 });
 
 test('personas: quién entra en el reparto y qué grupos sabe hacer', async ({ page }) => {

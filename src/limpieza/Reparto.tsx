@@ -23,7 +23,9 @@ export function Sustitutos({ personas, alCerrar }: { personas: Opcion[]; alCerra
   const { empresa } = useSesion();
   const [lista, setLista] = useState<Sustitucion[] | null>(null);
   const [faltan, setFaltan] = useState<Ausencia[]>([]);
-  const [f, setF] = useState({ ausente: '', sustituto: '', desde: hoy(), hasta: hoy() });
+  const vacio = () => ({ ausente: '', sustituto: '', desde: hoy(), hasta: hoy(), nota: '' });
+  const [f, setF] = useState(vacio);
+  const [editando, setEditando] = useState<string | null>(null);   // como la vieja: se puede cambiar una ya apuntada
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const nombre = (id: string) => personas.find((p) => p.id === id)?.nombre ?? '—';
@@ -42,10 +44,12 @@ export function Sustitutos({ personas, alCerrar }: { personas: Opcion[]; alCerra
     if (f.ausente === f.sustituto) return setError('No puede cubrirse a sí mismo.');
     if (f.hasta < f.desde) return setError('«Hasta» no puede ser antes de «desde».');
     setOcupado(true);
-    const { error: e } = await limp().from('sustituciones').insert({ empresa_id: empresa!.id, ...f });
+    const fila = { ausente: f.ausente, sustituto: f.sustituto, desde: f.desde, hasta: f.hasta, nota: f.nota.trim() || null };
+    const { error: e } = editando ? await limp().from('sustituciones').update(fila).eq('id', editando)
+      : await limp().from('sustituciones').insert({ empresa_id: empresa!.id, ...fila });
     setOcupado(false);
     if (e) return setError(textoError(e.message));
-    aviso('Apuntado'); setF({ ausente: '', sustituto: '', desde: hoy(), hasta: hoy() }); cargar();
+    aviso(editando ? 'Cambiado' : 'Apuntado'); setF(vacio()); setEditando(null); cargar();
   }
   async function quitar(id: string) {
     const { error: e } = await limp().from('sustituciones').delete().eq('id', id);
@@ -65,7 +69,8 @@ export function Sustitutos({ personas, alCerrar }: { personas: Opcion[]; alCerra
       {lista === null ? <p className="nota">Cargando…</p> : !lista.length ? <p className="nota">No hay ningún sustituto apuntado.</p> : (
         <div className="lista compacta">{lista.map((s) => (
           <div key={s.id} className="fila"><span className="fila-txt"><b>{nombre(s.sustituto)} cubre a {nombre(s.ausente)}</b>
-            <small>{s.desde === s.hasta ? fechaCorta(s.desde) : `${fechaCorta(s.desde)} a ${fechaCorta(s.hasta)}`}</small></span>
+            <small>{s.desde === s.hasta ? fechaCorta(s.desde) : `${fechaCorta(s.desde)} a ${fechaCorta(s.hasta)}`}{s.nota ? ` · ${s.nota}` : ''}</small></span>
+            <button type="button" className="boton sec peq" onClick={() => { setEditando(s.id); setF({ ausente: s.ausente, sustituto: s.sustituto, desde: s.desde, hasta: s.hasta, nota: s.nota ?? '' }); }}>Editar</button>
             <button type="button" className="boton sec peq" onClick={() => quitar(s.id)}>Quitar</button></div>))}
         </div>)}
       <p className="nota">El sustituto se lleva los trabajos del que falta solo los días que falta de verdad (según Personal).</p>
@@ -79,7 +84,10 @@ export function Sustitutos({ personas, alCerrar }: { personas: Opcion[]; alCerra
         <label className="campo"><span>Desde</span><input type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value, hasta: e.target.value > f.hasta ? e.target.value : f.hasta })} /></label>
         <label className="campo"><span>Hasta</span><input type="date" value={f.hasta} min={f.desde} onChange={(e) => setF({ ...f, hasta: e.target.value })} /></label>
       </div>
-      <div className="acciones-cal"><button type="button" className="boton" disabled={ocupado} onClick={apuntar}>Apuntar sustituto</button></div>
+      <label className="campo"><span>Nota (opcional)</span><input value={f.nota} maxLength={300} placeholder="Por la baja de…" onChange={(e) => setF({ ...f, nota: e.target.value })} /></label>
+      <div className="acciones-cal">
+        {editando && <button type="button" className="boton sec" onClick={() => { setEditando(null); setF(vacio()); }}>Cancelar</button>}
+        <button type="button" className="boton" disabled={ocupado} onClick={apuntar}>{editando ? 'Guardar cambios' : 'Apuntar sustituto'}</button></div>
       {error && <p className="error" role="alert">{error}</p>}
     </Ventana>
   );
