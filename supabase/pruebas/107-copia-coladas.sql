@@ -15,6 +15,8 @@ create table if not exists public.docs (col text, id text, data jsonb, primary k
 insert into public.docs values
   ('cfg', 'app', '{"minimos": {"Nave 1|L-2630": {"fardosNave": 30}}, "granalla": {"inicial": 1400, "min": 500}, "proveedores": ["Aluminios Uno", "Metales Dos"],
                    "candado": {"2026-09": {"ts": "2026-10-02T09:00:00Z", "por": "Jefa"}},
+                   "reglas": [{"id": "r1", "m": "fardos_nave", "f": {"nave": "Nave 1", "mat": "L-2630"}, "op": "<", "n": 20, "niv": "bad", "activa": true}, {"id": "", "m": "x", "n": 1}],
+                   "informes": [{"id": "u1", "nom": "Para gerencia", "bloques": ["c_cons", "c_stk"]}],
                    "paros": ["2026-10-09|Nave 1|Noche", "2026-10-10|G|Nave 2|Tarde"], "calendario": {"2026-10-12": 0}, "cargador": {"roto": 20},
                    "horn": {"lista": [{"id": "h1", "n": "Hornero Que Ya Esta"}, {"id": "h2", "n": "Hornero Nuevo"}, {"id": "h3", "n": "Hornero De Baja", "baja": true}],
                             "sem": {"2026-11-02": {"Nave 1|Mañana": ["h1"], "Nave 1|Mañana|cuchara": ["h2", "h1"], "Nave 2|Noche": ["h3"]}},
@@ -105,6 +107,11 @@ select pruebas.ok((select (select count(*) from jsonb_object_keys(valor)) = 1 fr
 select pruebas.ok((select jsonb_typeof(valor->'max') = 'object' and valor->'sin' = '[5]' from nucleo.ajustes where modulo = 'coladas' and clave = 'descargas'), 'las reglas de descarga');
 select pruebas.ok((select estado = 'reclamada' and fardos = 2 and colada_id = (select id from coladas.coladas where nombre = 'COL-A') from coladas.incidencias), 'la incidencia, con su colada');
 select pruebas.ok((select jsonb_array_length(valor) = 9 from nucleo.ajustes where modulo = 'coladas' and clave = 'tipos_incidencia'), 'los tipos de incidencia');
+select pruebas.ok((select jsonb_array_length(valor) = 1 and valor->0->>'m' = 'fardos_nave' and valor->0->>'niv' = 'bad' and (valor->0->>'n')::int = 20
+    from nucleo.ajustes where modulo = 'coladas' and clave = 'reglas'), 'las reglas (la mala se queda fuera)');
+select pruebas.ok((select (valor->0->'f'->>'nave')::uuid = (select id from r_nave where vieja = 'nave1') from nucleo.ajustes where modulo = 'coladas' and clave = 'reglas'), 'la regla, con la nave de la base de datos');
+select pruebas.ok((select (valor->0->'f'->>'mat')::uuid = (select id from coladas.aleaciones where codigo = 'L-2630') from nucleo.ajustes where modulo = 'coladas' and clave = 'reglas'), 'la regla, con la aleación de la base de datos');
+select pruebas.ok((select valor->0->>'nom' = 'Para gerencia' and valor->0->'opts' = '{}' from nucleo.ajustes where modulo = 'coladas' and clave = 'informes'), 'los informes especiales');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita

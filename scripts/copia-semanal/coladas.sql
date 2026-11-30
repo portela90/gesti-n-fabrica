@@ -369,6 +369,23 @@ begin
   on conflict (origen) do update set estado = excluded.estado, f_reclamada = excluded.f_reclamada, f_cerrada = excluded.f_cerrada, nota = excluded.nota;
   insert into r_resumen select 21, 'Incidencias del material', count(*), null from coladas.incidencias where empresa_id = v_emp;
 
+  -- ---------- reglas automáticas e informes especiales (tanda 6b): cfg.reglas y cfg.informes; en las reglas, la nave y la aleación pasan a sus ids ----------
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'reglas', coalesce(jsonb_agg(x || jsonb_build_object('f', jsonb_strip_nulls(jsonb_build_object(
+           'nave', (select id::text from r_nave where vieja = lower(replace(x->'f'->>'nave', ' ', ''))),
+           'mat', (select id::text from r_al where vieja = x->'f'->>'mat')))) || jsonb_build_object('niv', coalesce(x->>'niv', 'warn'), 'op', coalesce(x->>'op', '>'))), '[]')
+    from jsonb_array_elements(case when jsonb_typeof(cfg->'reglas') = 'array' then cfg->'reglas' else '[]' end) x
+   where coalesce(x->>'id', '') <> '' and jsonb_typeof(x->'n') = 'number'
+  having count(*) > 0
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into nucleo.ajustes (empresa_id, centro_id, modulo, clave, valor)
+  select v_emp, null, 'coladas', 'informes', jsonb_agg(x || jsonb_build_object('opts', coalesce(x->'opts', '{}'), 'per', coalesce(x->>'per', '')))
+    from jsonb_array_elements(case when jsonb_typeof(cfg->'informes') = 'array' then cfg->'informes' else '[]' end) x
+   where coalesce(x->>'id', '') <> '' and coalesce(x->>'nom', '') <> '' and jsonb_typeof(x->'bloques') = 'array'
+  having count(*) > 0
+  on conflict (empresa_id, centro_id, modulo, clave) do nothing;
+  insert into r_resumen select 22, 'Reglas e informes especiales', coalesce(sum(jsonb_array_length(valor)), 0), null from nucleo.ajustes where empresa_id = v_emp and modulo = 'coladas' and clave in ('reglas', 'informes');
+
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen
   select 8, 'Coladas con fardos distintos vieja / nueva', count(*), string_agg(nombre, ', ')

@@ -1054,6 +1054,19 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   estaban en las coladas. Pruebas: BD 107 (64), 114 (17); `coladas-incidencias.spec.ts` (10). Falta del trozo 6: la campana de avisos con
   las reglas automáticas y el generador de informes (6b), y el buscador (6c).
 
+- **Tanda 6b hecha (30/11; 0072 SIN APLICAR):** como la vieja (06h-reglas.js, comun/reglas.js, comun/campana.js y el generador de
+  informes, 10-…). **Campana de avisos** arriba en Coladas, con un número (lo urgente y lo que hay que hacer): material para pocos días,
+  relevos sin consumo apuntado, entradas sin albarán, el mes pasado sin candado, incidencias abiertas, ajustes por aprobar (a quien da el
+  visto bueno), recuento diario sin hacer hoy y lo que salte de las reglas; cada aviso lleva a su pestaña y ventana. **Informes → Reglas
+  automáticas**: la regla se monta como una frase (qué miro, de qué nave y aleación, cuándo, más de / menos de, número, aviso / urgente /
+  solo informar), con ejemplos y la vista previa de lo que saltaría; encender, apagar, cambiar, copiar y quitar. **Informes → Generar
+  informe**: los de serie de la vieja (parte diario, resumen semanal, del mes, cierre, entradas) y los «especiales» de cada uno; se marcan
+  los campos y el periodo y se copia, se manda por WhatsApp o correo o se baja en Excel. El constructor de reglas, la campana y el
+  generador son comunes (`src/componentes/Reglas.tsx`, `Campana.tsx`, `Generador.tsx`) para usarlos luego en el Almacén. Ajustes
+  «reglas» (los cambia quien cambia los ajustes) e «informes» (los guarda cualquiera que ve Coladas, como en la vieja). La copia trae las
+  reglas (con la nave y la aleación de la base de datos) y los informes especiales de la vieja (hoy ninguno de los dos). Pruebas: BD 107
+  (68), 115 (11); `coladas-reglas.spec.ts` (6). Falta del trozo 6: el buscador (6c).
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

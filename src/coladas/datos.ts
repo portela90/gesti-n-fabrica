@@ -4,6 +4,8 @@
 // Por dentro se usa la misma forma que la vieja: un apunte es {t, i, f, u, o, d, fa, kg, …} y una colada {id, nombre, nave, material, …},
 // con nave = id del centro y material = id de la aleación.
 import { useCallback, useEffect, useState } from 'react';
+import type { Regla } from '../componentes/Reglas';
+import type { DefInf } from '../componentes/Generador';
 import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 
@@ -56,6 +58,8 @@ export interface DatosColadas {
   descargas: { max?: Record<string, number>; sin?: number[] };
   /** Incidencias del material (para reclamar al proveedor) y los tipos que se ofrecen. */
   incid: Incid[]; tiposIncid: string[];
+  /** Reglas automáticas (avisan en la campana) e informes especiales del generador. */
+  reglas: Regla[]; informes: DefInf[];
 }
 /** Una incidencia con una colada: estado abierta → reclamada → cerrada. */
 export interface Incid {
@@ -189,6 +193,8 @@ export async function cargarColadas(emp: string): Promise<DatosColadas> {
     incid: inc.map((x) => ({ id: x.id, f: x.fecha, lote: x.colada_id, colada: x.colada, nave: x.centro_id, mat: x.aleacion_id, prov: x.proveedor_id, tipo: x.tipo, estado: x.estado,
       fa: num(x.fardos), kg: num(x.kg), nota: x.nota, ft: x.foto, por: x.por, fr: x.f_reclamada, fc: x.f_cerrada, ts: new Date(x.creado).getTime() }))
       .sort((a, b) => b.f.localeCompare(a.f) || b.ts - a.ts),
+    reglas: Array.isArray(ajustes.get('reglas')) ? (ajustes.get('reglas') as Regla[]) : [],
+    informes: Array.isArray(ajustes.get('informes')) ? (ajustes.get('informes') as DefInf[]) : [],
     tiposIncid: Array.isArray(ajustes.get('tipos_incidencia')) && (ajustes.get('tipos_incidencia') as string[]).length ? (ajustes.get('tipos_incidencia') as string[]) : TIPOS_INCID,
   };
 }

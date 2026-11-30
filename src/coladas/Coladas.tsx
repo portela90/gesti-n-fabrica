@@ -1,7 +1,7 @@
 // Módulo Coladas (Fábrica; decidido por Cristian el 29/11: lo más parecida posible a la vieja, sin nada de la planta en el código).
 // Trozo 1: Stock (mosaicos, stock de un día, mínimos, ficha de cada colada y de cada albarán, editar un apunte) y Ajustes (aleaciones).
 // De momento solo la usa el administrador; los permisos (coladas.*) ya están para dárselos a quien haga falta.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { Tablon } from '../nucleo/Tablon';
 import { aviso } from '../componentes/basicos';
@@ -16,6 +16,9 @@ import { Precios, ProveedoresAlu } from './Precios';
 import { Plan, ReglasPlan } from './Plan';
 import { NoCuadra } from './Incidencias';
 import { usePublicarProduccion } from './produccion';
+import { Campana } from '../componentes/Campana';
+import { avisosColadas } from './avisos';
+import { aprobLista } from './Informes2';
 
 type Pestana = 'stock' | 'consumo' | 'entrada' | 'lotes' | 'informes' | 'precios' | 'plan' | 'ajustes';
 export function apartadosColadas(puede: (p: string) => boolean): [Pestana, string][] {
@@ -31,14 +34,19 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
   const actual = pestanas.find((p) => p[0] === pedida)?.[0] ?? pestanas[0]?.[0];
   const { D, error, cargar } = useColadas();
   usePublicarProduccion(D, puede('coladas.apunte.apuntar'));
+  // ir a una ventana de la misma pestaña (desde la campana): se vuelve a abrir la pestaña para que la lea
+  const [vez, setVez] = useState(0);
+  useEffect(() => { const f = () => setVez((n) => n + 1); window.addEventListener('coladas-ir', f); return () => window.removeEventListener('coladas-ir', f); }, []);
+  const porAprobar = usePorAprobar(D, puede('coladas.aprobacion.dar'));
   return (
     <main className="contenido" style={{ ['--area' as string]: '#3b6e99' }}>
       <Tablon compacto />
+      {D && pestanas.length > 0 && <div className="col-campana"><Campana avisos={avisosColadas(D, porAprobar)} /></div>}
       {!pestanas.length ? <div className="vacio"><p><b>No tienes nada de Coladas.</b></p><p>Si crees que deberías, díselo a tu administrador.</p></div>
         : error ? <div className="vacio"><p><b>No se han podido cargar las coladas.</b></p><p className="nota">{error}</p>
           <button type="button" className="boton" onClick={cargar}>Reintentar</button></div>
         : !D ? <p className="cargando" aria-busy="true">Cargando…</p>
-        : <>
+        : <div key={vez} style={{ display: 'contents' }}>
           {actual === 'stock' && <Stock D={D} recargar={cargar} />}
           {actual === 'consumo' && <Consumo D={D} recargar={cargar} />}
           {actual === 'entrada' && <Entrada D={D} recargar={cargar} />}
@@ -48,9 +56,25 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
           {actual === 'plan' && <Plan D={D} recargar={cargar} />}
           {actual === 'ajustes' && <AjustesColadas D={D} recargar={cargar} />}
           <NoCuadra pie titulo={pestanas.find((p) => p[0] === actual)?.[1] ?? 'Coladas'} datos={{ pant: actual }} dentro={() => document.querySelector('main.contenido')} />
-        </>}
+        </div>}
     </main>
   );
+}
+
+/** Cuántos ajustes grandes esperan el visto bueno (solo para quien lo da). */
+function usePorAprobar(D: DatosColadas | null, da: boolean) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    if (!D || !da) { setN(null); return; }
+    const L = aprobLista(D); if (!L.length) { setN(0); return; }
+    let vivo = true;
+    void col().rpc('aprobaciones_lista', { p_empresa: D.emp }).then(({ data }) => {
+      if (!vivo) return; const V = (data ?? []) as { apunte_id: string }[];
+      setN(L.filter((x) => !V.some((v) => v.apunte_id === x.r.i)).length);
+    });
+    return () => { vivo = false; };
+  }, [D, da]);
+  return n;
 }
 
 /** Ajustes: las aleaciones (lo que en la vieja estaba escrito en el programa). Los mínimos están en Stock → Mínimos. */

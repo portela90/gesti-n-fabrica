@@ -16,6 +16,10 @@ import { EditarApunte, FichaColada } from './Ficha';
 import { RecuentoFisico } from './Lotes';
 import { FotoAlbaran } from './Entrada';
 import { eur, eurKg, pedidoDe, valoracion } from './precio';
+import { evaluar, PantallaReglas } from '../componentes/Reglas';
+import { Generador } from '../componentes/Generador';
+import { EJEMPLOS, filtrosColadas, leerIr, metricasColadas } from './avisos';
+import { confColadas } from './generador';
 import { Incidencias, incidAbiertas, IncidMes, ProveedoresAno, Trazabilidad } from './Incidencias';
 import { aprobLista, Graficos, InformeAnual, PorAprobar, Registro, RegistroMes, Repaso } from './Informes2';
 import {
@@ -27,7 +31,8 @@ const GRANALLA = '#D08A57';
 const PILL = { ok: 'chapa firmado', bad: 'chapa sin-cuadrar', warn: 'chapa pendiente', na: 'chapa sin' } as const;
 
 export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
-  const [vista, setVista] = useState('');
+  const [vista, setVista] = useState(() => leerIr('informes'));
+  const [gen, setGen] = useState(false);
   const [mesSel, setMesSel] = useState('');
   const ms = mesesConApuntes(D), act = mesDe(hoy());
   const [cierreMes, setCierreMes] = useState(() => ms.find((m) => m < act) || ms[0] || act);
@@ -35,6 +40,7 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
   const I = useMemo(() => informeMes(D, cierreMes), [D, cierreMes]);
   const { puede } = useSesion();
   const nApr = aprobLista(D).length, nInc = incidAbiertas(D);
+  const nReg = useMemo(() => evaluar(metricasColadas(D), D.reglas, hoy()).length, [D]);
   const tiles: Tile[] = [
     { v: 'cierre', id: 'cierre', st: I.todoOk ? 'ok' : 'bad', t: 'Cierre de mes', big: '', u: '', sub: `${Mayus(nomMes(cierreMes))} · ${I.todoOk ? 'todo cuadra' : 'hay descuadres'}`, pill: I.todoOk ? '✓' : 'Revisar', fn: () => setVista('cierre') },
     { v: 'repaso', id: 'repaso', st: 'na', t: 'Repaso de la semana', big: '', u: '', sub: 'lo que conviene arreglar antes del cierre', fn: () => setVista('repaso') },
@@ -45,9 +51,11 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
     { v: 'provano', id: 'provano', st: 'na', t: 'Proveedores del año', big: '', u: '', sub: 'camiones, precio, puntualidad e incidencias', fn: () => setVista('provano') },
     { v: 'traza', id: 'traza', st: 'na', t: '¿Qué colada se usaba ese día?', big: '', u: '', sub: 'trazabilidad de una pieza', fn: () => setVista('traza') },
     { v: 'graf', id: 'graf', st: 'na', t: 'Aluminio por mes', big: '', u: '', sub: 'consumo y entradas de los últimos 12 meses', fn: () => setVista('graf') },
+    { v: 'reglas', id: 'reglas', st: nReg ? 'warn' : 'na', t: 'Reglas automáticas', big: '', u: '', sub: D.reglas.length ? `${D.reglas.length} ${D.reglas.length === 1 ? 'regla' : 'reglas'}${nReg ? ` · salta${nReg === 1 ? '' : 'n'} ${nReg}` : ''}` : 'que la app avise sola', pill: nReg ? String(nReg) : undefined, fn: () => setVista('reglas') },
+    { v: '', id: 'gen', st: 'na', t: 'Generar informe', big: '', u: '', sub: 'parte, resumen o el tuyo: copiar, WhatsApp, correo o Excel', fn: () => setGen(true) },
     { v: 'mov', id: 'mov', st: 'na', t: 'Movimientos', big: '', u: '', sub: 'consultar y descargar para Excel', fn: () => setVista('mov') },
   ];
-  const TIT: Record<string, string> = { cierre: 'Cierre de mes', repaso: 'Repaso de la semana', registro: 'Registro de cambios', anual: 'Informe del año', aprob: 'Por aprobar', incid: 'Incidencias del material', provano: 'Proveedores del año', traza: 'Trazabilidad', graf: 'Aluminio por mes', mov: 'Movimientos' };
+  const TIT: Record<string, string> = { cierre: 'Cierre de mes', repaso: 'Repaso de la semana', registro: 'Registro de cambios', anual: 'Informe del año', aprob: 'Por aprobar', incid: 'Incidencias del material', provano: 'Proveedores del año', traza: 'Trazabilidad', reglas: 'Reglas automáticas', graf: 'Aluminio por mes', mov: 'Movimientos' };
   const irMes = (m: string) => { setMesSel(m); if (m) { setF({ ...f, desde: `${m}-01`, hasta: finDeMes(m) }); if (ms.includes(m)) setCierreMes(m); } else setF({ ...f, desde: '', hasta: '' }); };
   return (
     <>
@@ -65,9 +73,34 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
           {vista === 'incid' && <Incidencias D={D} recargar={recargar} />}
           {vista === 'provano' && <ProveedoresAno D={D} />}
           {vista === 'traza' && <Trazabilidad D={D} />}
+          {vista === 'reglas' && <ReglasColadas D={D} recargar={recargar} />}
         </Panel>}
+      {gen && <GeneradorColadas D={D} alCerrar={() => setGen(false)} recargar={recargar} />}
     </>
   );
+}
+
+/** Las reglas automáticas de Coladas (las monta quien cambia los ajustes; lo que salta va a la campana). */
+function ReglasColadas({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
+  const { puede } = useSesion();
+  const M = useMemo(() => metricasColadas(D), [D]), F = useMemo(() => filtrosColadas(D), [D]);
+  return <PantallaReglas M={M} F={F} ejemplos={EJEMPLOS} reglas={D.reglas} hoy={hoy()} edita={puede('coladas.ajuste.editar')}
+    pie="Lo que salta sale en la campana de arriba. Las reglas valen para todos los que usan Coladas."
+    guardar={async (L, msg) => {
+      const { error } = await col().rpc('guardar_ajuste', { p_empresa: D.emp, p_clave: 'reglas', p_valor: L });
+      if (error) { aviso('No se pudo guardar la regla'); return false; }
+      aviso(msg); recargar(); return true;
+    }} />;
+}
+function GeneradorColadas({ D, alCerrar, recargar }: { D: DatosColadas; alCerrar: () => void; recargar: () => void }) {
+  const { empresa } = useSesion();
+  const C = useMemo(() => confColadas(D, `${empresa?.nombre ?? ''} · Coladas`), [D, empresa]);
+  return <Generador C={C} especiales={D.informes} alCerrar={alCerrar}
+    guardar={async (L) => {
+      const { error } = await col().rpc('guardar_ajuste', { p_empresa: D.emp, p_clave: 'informes', p_valor: L });
+      if (error) { aviso('No se pudo guardar'); return false; }
+      recargar(); return true;
+    }} />;
 }
 
 function BarraMeses({ D, sel, ir }: { D: DatosColadas; sel: string; ir: (m: string) => void }) {
