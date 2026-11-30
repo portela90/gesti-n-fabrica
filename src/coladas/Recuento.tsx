@@ -18,6 +18,8 @@ import { quienTxt } from './Horneros';
 import { recuentoHoy, textoParteCompras, ultRecuento, VentanaTexto } from './Parte';
 import { subirExterno } from './Lotes';
 import { pendientesPlan } from './plan';
+import { CobrePaso, CobreRD } from './Cobre';
+import { cobrePendiente, relevosCobrePaso } from './cobre';
 import { diaSem as diaSemC } from './dia';
 import { IR_ENTRADA } from './Entrada';
 
@@ -195,13 +197,18 @@ export function planRD(D: DatosColadas, S: Record<string, Saldo>, R: Rel[], d: B
 
 const vacio = (): Borrador => ({ R: {}, C: {}, K: {}, M: {}, PR: {} });
 const BORRADOR_RD = 'coladas.rdiario.borrador';
-export function RecuentoDiario({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
+export const IR_COBRE = 'coladas.cobre.ir';
+export function RecuentoDiario({ D, recargar, alCobre }: { D: DatosColadas; recargar: () => void; alCobre?: () => void }) {
   const { puede } = useSesion();
   const apunta = puede('coladas.apunte.apuntar');
   // lo escrito se guarda en el móvil mientras tanto: si se va a «Ha llegado un camión» y se vuelve, sigue ahí (como la vieja)
   const guardado = (() => { try { return JSON.parse(sessionStorage.getItem(BORRADOR_RD) ?? 'null') as { d: Borrador; nave: string } | null; } catch { return null; } })();
   const [d, setD] = useState<Borrador>(() => guardado?.d ?? vacio());
   const [naveSel, setNaveSel] = useState(guardado?.nave ?? '');
+  // la ficha del cobre al guardar una nave (o desde el aviso de lo dejado para luego)
+  const [cuPaso, setCuPaso] = useState<{ nave: string; R: Rel[]; sig: string | null; aviso?: boolean } | null>(() => {
+    try { const n = sessionStorage.getItem(IR_COBRE); sessionStorage.removeItem(IR_COBRE); const p = n ? cobrePendiente(D).find((x) => x.nave === n) : null;
+      return p ? { nave: p.nave, R: p.quedan, sig: null, aviso: true } : null; } catch { return null; } });
   useEffect(() => { try { sessionStorage.setItem(BORRADOR_RD, JSON.stringify({ d, nave: naveSel })); } catch { /* sin almacenamiento */ } }, [d, naveSel]);
   const [pend, setPend] = useState<Mov | null>(null);
   const [parte, setParte] = useState(false);
@@ -243,7 +250,9 @@ export function RecuentoDiario({ D, recargar }: { D: DatosColadas; recargar: () 
       if (error) throw error;
       const falta = navesL.find((n) => n !== nave && !recuentoHoy(D, n));
       aviso(`${nombreNave(D, nave)} guardada${todo.length ? `: ${todo.length} apunte${todo.length === 1 ? '' : 's'}` : ''}${falta ? `. Ahora la ${nombreNave(D, falta)}` : ''}`);
-      setD(vacio()); if (falta) setNaveSel(falta); else setParte(true);
+      setD(vacio());
+      const Rcu = relevosCobrePaso(D, nave, R);
+      if (Rcu.length) setCuPaso({ nave, R: Rcu, sig: falta ?? null }); else if (falta) setNaveSel(falta); else setParte(true);
       recargar();
     } catch { aviso('No se pudo guardar'); }
     setYendo(false);
@@ -252,8 +261,13 @@ export function RecuentoDiario({ D, recargar }: { D: DatosColadas; recargar: () 
   const P_ = pendientesEt(D, nave);
   const nOk = O.filter((o) => { const e = estado(o); return e.ok && !e.bad && !e.w; }).length, nW = O.filter((o) => estado(o).w).length, nB = O.filter((o) => estado(o).bad).length, nV = O.filter((o) => o.C.some((x) => x.vacio)).length;
   const barTxt = `${nombreNave(D, nave)} · ${O.length}${O.length === 1 ? ' línea' : ' líneas'}${nOk ? ` · ${nOk} cuadra${nOk === 1 ? '' : 'n'}` : ''}${nW ? ` · ${nW} con descuadre` : ''}${nB ? ` · ${nB} para revisar` : ''}${nV ? ` · ${nV} sin contar` : ''}`;
+  if (cuPaso) return <CobrePaso D={D} nave={cuPaso.nave} R={cuPaso.R} sig={cuPaso.sig} aviso={cuPaso.aviso} recargar={recargar}
+    alSeguir={() => { const p = cuPaso; setCuPaso(null); if (p.sig) setNaveSel(p.sig); else if (!p.aviso) setParte(true); }} />;
+  const pendCu = cobrePendiente(D);
   return (
     <>
+      {pendCu.length > 0 && <p className="aviso-linea">Cobre dejado para luego: {pendCu.map((p) => `${nombreNave(D, p.nave)} (${p.quedan.length} relevo${p.quedan.length === 1 ? '' : 's'})`).join(' · ')}{' '}
+        {pendCu.map((p) => <button key={p.nave} type="button" className="boton sec peq" onClick={() => setCuPaso({ nave: p.nave, R: p.quedan, sig: null, aviso: true })}>Apuntar {nombreNave(D, p.nave)}</button>)}</p>}
       {navesL.length > 1 && <div className="botones-eleccion" role="group" aria-label="Nave">{navesL.map((n) =>
         <button key={n} type="button" className={'boton peq' + (n === nave ? '' : ' sec')} aria-pressed={n === nave} onClick={() => { setNaveSel(n); }}>{nombreNave(D, n)}{recuentoHoy(D, n) ? ' ✓' : ''}</button>)}</div>}
       <section className="tarjeta-seccion" aria-label="Desde el último recuento">
@@ -272,6 +286,7 @@ export function RecuentoDiario({ D, recargar }: { D: DatosColadas; recargar: () 
           <span className={'chapa ' + (e.bad ? 'sin-cuadrar' : e.w ? 'pendiente' : e.ok ? 'firmado' : 'sin')}>{e.bad ? 'Revisar' : e.w ? (o.tCnt > o.tRel ? `Faltan ${o.tCnt - o.tRel} f` : `Sobran ${o.tRel - o.tCnt} f`) : e.ok ? 'Cuadra' : vac ? 'Falta contar' : 'Sin datos'}</span></div>; })}</div>}
       {O.length ? O.map((o) => <CardLinea key={key(o.n, o.m)} D={D} S={S} o={o} R={R} d={d} cambia={cambia} relLbl={relLbl} relSub={relSub} plan={P} estado={estado(o)} />)
         : <p className="vacio">No hay coladas en nave.</p>}
+      <CobreRD D={D} nave={nave} R={R} alHoja={alCobre} />
       <div className="col-rd-bar">
         <span>{barTxt}</span>
         <button type="button" className="boton sec peq" onClick={() => setParte(true)}>Ver parte</button>

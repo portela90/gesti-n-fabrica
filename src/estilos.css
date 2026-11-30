@@ -1062,3 +1062,14 @@ button.col-bq-it { cursor: pointer; }
 a.problemas-repetidos { display: block; text-decoration: none; color: inherit; margin-bottom: 10px; overflow-wrap: anywhere; }
 .fila-caso { flex-wrap: wrap; }
 .fila-caso .fotos-mini { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Coladas · hoja del cobre */
+.cb-filas { display: grid; gap: 10px; margin: 8px 0; }
+.cb-fila { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; align-items: end; padding: 8px; border: 1px solid var(--linea); border-radius: var(--radio); }
+.cb-n { grid-column: 1 / -1; font-size: 13px; color: var(--suave); }
+.cb-c { display: flex; flex-direction: column; gap: 2px; font-size: 12px; min-width: 0; } .cb-c input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.cb-x { justify-self: start; }
+.cb-est { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--suave); } .cb-est.mal { color: var(--mal, #b91c1c); } .cb-est.ok { color: var(--bien, #15803d); }
+.cb-res { display: grid; gap: 4px; margin: 8px 0; padding: 8px; border-radius: var(--radio); background: color-mix(in srgb, var(--suave) 8%, transparent); }
+.cb-res-l { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .cb-res-l.falta { color: #b45309; }
+.cb-grupo { border-top: 1px solid var(--linea); padding-top: 8px; margin-top: 8px; }

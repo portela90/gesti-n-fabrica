@@ -1,6 +1,7 @@
 // Coladas: el parte, como la vieja (01 vParte: «Parte del día», lo que Cristian le pasa a su jefe cada mañana; 03c textoParteCompras:
 // el parte para compras al acabar el recuento diario; botonesEnviar: WhatsApp, correo o compartir con un toque, con el destinatario
 // guardado en el ajuste «envio_parte»). Cada nave con su aleación por separado, nunca mezcladas.
+import { kg3, kgCorto } from './cobre';
 import { useState } from 'react';
 import { aviso, Ventana } from '../componentes/basicos';
 import { bloques, col, colorAl, dmy, fmt, granallaKg, hoy, key, kgAp, lineas, nombreAl, nombreNave, nomLote, saldos, sumarDias, type Bloque, type DatosColadas } from './datos';
@@ -105,8 +106,14 @@ export function textoParteCompras(D: DatosColadas) {
     L.push(`Total ${nombreNave(D, n)} · ${nombreAl(D, m)}: ${fmt(sum(nave) + sum(ext))} f · ${fmt(sumK(nave) + sumK(ext))} kg`);
   });
   const gk = granallaKg(D, fa); L.push(''); L.push('GRANALLA DE COBRE');
-  const gc = D.movs.filter((r) => r.t === 'G' && !r.aj && r.f === fa && typeof r.kg === 'number' && r.kg < 0).reduce((s, r) => s - (r.kg ?? 0), 0);
-  L.push(`Consumo del ${NOMDIAL[fDate(fa).getDay()]} ${dmy(fa)}: ${fmt(gc)} kg`); L.push(`Quedan: ${fmt(gk)} kg`);
+  // con decimales, como la hoja del cobre, y por relevo y por nave (como la vieja, 30/11)
+  const G = D.movs.filter((r) => r.t === 'G' && !r.aj && r.f === fa && typeof r.kg === 'number' && r.kg < 0), gc = G.reduce((s, r) => s - (r.kg ?? 0), 0), nH = G.filter((r) => r.extra?.cg).length;
+  L.push(`Consumo del ${NOMDIAL[fDate(fa).getDay()]} ${dmy(fa)}: ${kg3(gc)} kg${nH ? ` (${nH} carga${nH === 1 ? '' : 's'} de la hoja)` : ''}`);
+  const porT = D.turnos.map((t) => [t.nombre, G.filter((r) => r.u === t.id).reduce((s, r) => s - (r.kg ?? 0), 0)] as const).filter((x) => x[1] > 0);
+  if (porT.length) L.push(`  Por relevo: ${porT.map(([u, v]) => `${u.toLowerCase()} ${kg3(v)} kg`).join(' · ')}`);
+  const porN = D.naves.map((n) => [n.nombre, G.filter((r) => r.nv === n.id).reduce((s, r) => s - (r.kg ?? 0), 0)] as const).filter((x) => x[1] > 0);
+  if (porN.length > 1) L.push(`  Por nave: ${porN.map(([n, v]) => `${n} ${kg3(v)} kg`).join(' · ')}`);
+  L.push(`Quedan: ${kgCorto(gk)} kg`);
   return L.join('\n');
 }
 export const ultRecuento = (D: DatosColadas, n: string) => { const x = D.recuentos.filter((r) => r.nave === n); return x.length ? x[x.length - 1] : null; };

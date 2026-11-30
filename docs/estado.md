@@ -1115,6 +1115,18 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   - Coladas · **Parte del día**: la granalla que queda es la del cierre de ese día.
   Pruebas: `pistones.spec.ts` (+1), `investigar-almacen.spec.ts` (+1), `coladas-consumo.spec.ts` (+1), `almacen-cruces.spec.ts` y
   `ejes.spec.ts` ajustadas.
+- **HOJA DEL COBRE DE COLADAS (30/11, del cotejo; sin migración, PUBLICADO).** Lo que la vieja estrenó ese mismo día. En **Consumo → Hoja
+  del cobre**: pasar la hoja de la granalla línea a línea (operario, fecha, hora, máquina, kg de aluminio, kg de cobre); cada línea nueva
+  copia operario, fecha y máquina; teclado de números («27», «1100» o «7.10», «22» = F22, «3,370»); Intro pasa de casilla y abre otra
+  línea; cada línea dice su relevo (por la **hora y las horas de los turnos** del núcleo; la noche que pasa de medianoche es del día
+  anterior), su nave (la de la máquina) y el % de cobre, o lo que falta en rojo; resumen por relevo y se guarda todo de una vez como
+  granalla (tipo G, con `extra.cg`): stock, cierre y «Falta por apuntar» la cuentan sin más. Avisa de lo ya apuntado; borrador en el
+  móvil; «Apuntadas el día» con ◀ ▶ y Borrar, y aviso si el relevo ya tenía cobre por el total. **Recuento diario:** recuadro «Cobre ·
+  nave» con el cobre de cada relevo desde el último recuento; y **al guardar cada nave**, la ficha del cobre de sus relevos terminados
+  (pasar la hoja ahí mismo, «No hubo consumo» por relevo o «Ninguno tuvo cobre»; no se sigue hasta tenerlo), con **«Ahora no»**: aviso
+  arriba del recuento y pregunta a las 2 horas (y cada hora si se pospone). Distinto de la vieja: lo dejado para luego se guarda en el
+  móvil (no en la base de datos). **Parte para compras:** el cobre con 3 decimales, por relevo y por nave. Archivos `src/coladas/cobre.ts`
+  y `Cobre.tsx`; pruebas: `coladas-consumo.spec.ts` (+4, y la del recuento ajustada).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

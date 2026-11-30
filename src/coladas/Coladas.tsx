@@ -16,6 +16,9 @@ import { Precios, ProveedoresAlu } from './Precios';
 import { Plan, ReglasPlan } from './Plan';
 import { NoCuadra } from './Incidencias';
 import { usePublicarProduccion } from './produccion';
+import { cobrePendiente, leerPend, ponerPend } from './cobre';
+import { IR_COBRE } from './Recuento';
+import { nombreNave } from './datos';
 import { Campana } from '../componentes/Campana';
 import { avisosColadas } from './avisos';
 import { aprobLista } from './Informes2';
@@ -38,6 +41,7 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
   const [vez, setVez] = useState(0);
   useEffect(() => { const f = () => setVez((n) => n + 1); window.addEventListener('coladas-ir', f); return () => window.removeEventListener('coladas-ir', f); }, []);
   const porAprobar = usePorAprobar(D, puede('coladas.aprobacion.dar'));
+  useRecordarCobre(D);
   return (
     <main className="contenido" style={{ ['--area' as string]: '#3b6e99' }}>
       <Tablon compacto />
@@ -182,4 +186,25 @@ function RelevosSemana({ D, recargar }: { D: DatosColadas; recargar: () => void 
       {edita && <button type="button" className="boton sec peq" onClick={guardar}>Guardar los relevos</button>}
     </section>
   );
+}
+
+/** El cobre dejado para luego («Ahora no» en el recuento): pasada la hora, se pregunta (cada 5 minutos y al volver a la app). */
+function useRecordarCobre(D: DatosColadas | null) {
+  useEffect(() => {
+    if (!D) return;
+    let preguntando = false;
+    const mira = () => {
+      if (preguntando || document.hidden) return;
+      const p = cobrePendiente(D).find((x) => Date.now() >= x.av); if (!p) return;
+      preguntando = true;
+      if (confirm(`Dejaste para luego el cobre de ${nombreNave(D, p.nave)} (${p.quedan.length} relevo${p.quedan.length === 1 ? '' : 's'}).\n\nPásalo ahora o marca «No hubo consumo» en los relevos en que no se echó.\n\nAceptar = apuntar ahora · Cancelar = dentro de 1 hora`)) {
+        try { sessionStorage.setItem(IR_COBRE, p.nave); sessionStorage.setItem('coladas.consumo.ir', 'rdiario'); } catch { /* sin almacenamiento */ }
+        location.hash = '#/m/coladas/consumo'; window.dispatchEvent(new Event('coladas-ir'));
+      } else { const P = leerPend(D.emp); if (P[p.nave]) { P[p.nave].av = Date.now() + 3600e3; ponerPend(D.emp, P); } }
+      preguntando = false;
+    };
+    const t = setInterval(mira, 5 * 60e3), t0 = setTimeout(mira, 8000), v = () => { if (!document.hidden) setTimeout(mira, 1500); };
+    document.addEventListener('visibilitychange', v);
+    return () => { clearInterval(t); clearTimeout(t0); document.removeEventListener('visibilitychange', v); };
+  }, [D]);
 }

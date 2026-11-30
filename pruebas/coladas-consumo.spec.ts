@@ -234,6 +234,13 @@ test('recuento diario: cuadra, apunta el consumo de cada relevo y guarda lo cont
     ['C', '2026-11-17', 'N', 'L1', 3, 'Recuento diario'], ['C', '2026-11-18', 'M', 'L1', 1, 'Recuento diario']]);
   const rc = cuerpos(sim, 'POST', '/recuentos') as Record<string, unknown>[];
   expect(rc[0]).toMatchObject({ centro_id: N1, fecha: '2026-11-18', turno_id: 'M', contado: { L1: 1, L4: 20 } });
+  // antes de la otra nave, el cobre de la Nave Uno (cotejo, 30/11; como la vieja): no se sigue hasta apuntarlo o marcarlo
+  const cu = page.getByRole('region', { name: 'Cobre · Nave Uno' });
+  await expect(cu).toContainText('2 sin apuntar');
+  await expect(cu.getByRole('button', { name: 'Seguir con la Nave Dos' })).toBeDisabled();
+  await cu.getByRole('button', { name: 'Ninguno tuvo cobre' }).click();
+  await expect(cu).toContainText('Todo apuntado');
+  await cu.getByRole('button', { name: 'Seguir con la Nave Dos' }).click();
   // ahora la Nave Dos
   await expect(page.getByRole('region', { name: 'Nave Dos · AlSiDoce' })).toBeVisible();
   expect(err).toEqual([]);
@@ -340,5 +347,76 @@ test('a 320 px no se sale nada: recuento, horneros y parte', async ({ page }) =>
   expect(await desbordes(page)).toEqual([]);
   await page.goto('./#/m/coladas');
   await page.getByRole('button', { name: 'Parte del día' }).click();
+  expect(await desbordes(page)).toEqual([]);
+});
+
+// ---------- hoja del cobre (cotejo, 30/11; como la vieja) ----------
+test('hoja del cobre: cada línea a su relevo por la hora y a la nave de su máquina, copia lo de la anterior y se guarda de una vez', async ({ page }) => {
+  const err = vigilar(page);
+  const sim = await abrir(page);
+  await page.getByRole('button', { name: /Hoja del cobre/ }).click();
+  const h = page.getByRole('region', { name: 'Pasar la hoja del cobre' });
+  await h.getByLabel('Operario (línea 1)').fill('174');
+  await h.getByLabel('Fecha (línea 1)').fill('17');
+  await h.getByLabel('Hora (línea 1)').fill('2330');
+  await h.getByLabel('Máquina (línea 1)').fill('1');
+  await h.getByLabel('Kg aluminio (línea 1)').fill('480');
+  await h.getByLabel('Kg cobre (línea 1)').fill('3,370');
+  await expect(h.locator('.cb-est').first()).toHaveText('Noche del 17/11 · Nave Uno · 0,7 % de cobre');
+  await h.getByLabel('Kg cobre (línea 1)').press('Enter');   // al acabar la línea, otra con lo de esta
+  await expect(h.getByLabel('Operario (línea 2)')).toHaveValue('174');
+  await expect(h.getByLabel('Máquina (línea 2)')).toHaveValue('1');
+  await expect(h.getByLabel('Hora (línea 2)')).toBeFocused();
+  await h.getByLabel('Hora (línea 2)').fill('5.30');   // de 0 a 6 es la noche del día anterior
+  await h.getByLabel('Máquina (línea 2)').fill('F51');
+  await h.getByLabel('Kg cobre (línea 2)').fill('2.5');
+  await expect(h.locator('.cb-est').nth(1)).toHaveText('Noche del 16/11 · Nave Dos');
+  await expect(h.getByLabel('Lo que se va a guardar')).toContainText('Noche del 16/11 · Nave Dos2,500 kg');
+  await h.getByRole('button', { name: 'Guardar 2 cargas' }).click();
+  await expect.poll(() => cuerpos(sim, 'POST', '/rest/v1/apuntes').length).toBe(1);
+  const A = cuerpos(sim, 'POST', '/rest/v1/apuntes')[0] as Record<string, unknown>[];
+  expect(A).toMatchObject([
+    { tipo: 'G', fecha: '2026-11-17', turno_id: 'N', kg: -3.37, centro_id: N1, extra: { cg: { f: '2026-11-17', h: '23:30', mq: 'F1', op: '174', al: 480 } } },
+    { tipo: 'G', fecha: '2026-11-16', turno_id: 'N', kg: -2.5, centro_id: N2, extra: { cg: { f: '2026-11-17', h: '05:30', mq: 'F51', op: '174' } } }]);
+  expect(err).toEqual([]);
+});
+
+test('hoja del cobre: lo que no se entiende sale en rojo y no deja guardar; lo ya apuntado no se repite', async ({ page }) => {
+  const t = tablas();
+  t['coladas.apuntes'].push(apunte('G', '2026-11-17', { turno_id: 'M', kg: -3, centro_id: N1, extra: { cg: { f: '2026-11-17', h: '08:00', mq: 'F1' } } }));
+  await abrir(page, './#/m/coladas/consumo', t);
+  await page.getByRole('button', { name: /Hoja del cobre/ }).click();
+  const h = page.getByRole('region', { name: 'Pasar la hoja del cobre' });
+  await h.getByLabel('Fecha (línea 1)').fill('17');
+  await h.getByLabel('Hora (línea 1)').fill('8');
+  await h.getByLabel('Máquina (línea 1)').fill('99');
+  await h.getByLabel('Kg cobre (línea 1)').fill('3');
+  await expect(h.locator('.cb-est').first()).toHaveText('Falta o no se entiende: no conozco la máquina «99»');
+  await expect(h.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await h.getByLabel('Máquina (línea 1)').fill('1');
+  await expect(h.locator('.cb-est').first()).toHaveText('Ya está apuntada: no se vuelve a guardar');
+  // las apuntadas de ese día, por relevo
+  await page.getByRole('region', { name: 'Cargas apuntadas' }).getByRole('button', { name: 'Día anterior' }).click();
+  await expect(page.getByRole('region', { name: 'Cargas apuntadas' })).toContainText('08:00 · F1');
+});
+
+test('recuento diario: el cobre de cada relevo, y lo dejado para luego se apunta o se marca «No hubo consumo»', async ({ page }) => {
+  await page.addInitScript(([emp, n]) => { localStorage.setItem(`coladas.cobre.pend.${emp}`, JSON.stringify({ [n]: { av: Date.now() + 3600e3, R: [{ f: '2026-11-17', u: 'T' }] } })); }, [U, N1]);
+  const sim = await abrir(page);
+  await page.getByRole('button', { name: /Recuento diario/ }).click();
+  await expect(page.getByRole('region', { name: 'Cobre · Nave Uno' })).toBeVisible();
+  await expect(page.getByText('Cobre dejado para luego: Nave Uno (1 relevo)')).toBeVisible();
+  await page.getByRole('button', { name: 'Apuntar Nave Uno' }).click();
+  const c = page.getByRole('region', { name: 'Cobre · Nave Uno' });
+  await expect(c).toContainText('1 sin apuntar');
+  await c.locator('.fila', { hasText: '17/11 tarde' }).getByRole('button', { name: 'No hubo consumo' }).click();
+  await expect.poll(() => cuerpos(sim, 'POST', '/rest/v1/paros')[0]).toMatchObject([{ fecha: '2026-11-17', centro_id: N1, turno_id: 'T', granalla: true }]);
+});
+
+test('hoja del cobre en el móvil más estrecho: nada se aplasta ni se sale', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await abrir(page);
+  await page.getByRole('button', { name: /Hoja del cobre/ }).click();
+  await page.getByLabel('Kg cobre (línea 1)').fill('3');
   expect(await desbordes(page)).toEqual([]);
 });

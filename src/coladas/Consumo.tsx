@@ -12,11 +12,13 @@ import {
   cmpTxt, coladasConResto, consumoCmp, diaSem, fifoReparto, huecos, kgRaro, leerKilos, mediaCol, MESC3, pctCmp, sigTurno, textoYa, yaEnRelevo, type Hueco,
 } from './dia';
 import { RecuentoDiario } from './Recuento';
+import { HojaCobre } from './Cobre';
+import { cargasCobre, cg } from './cobre';
 import { Horneros, puestosHoy } from './Horneros';
 import { recuentoHoy } from './Parte';
 
 const GRANALLA = '#D08A57';
-type Vista = '' | 'mes' | 'rdiario' | 'relevo' | 'kilos' | 'suelto' | 'huecos' | 'horn' | 'restos';
+type Vista = '' | 'mes' | 'rdiario' | 'relevo' | 'kilos' | 'suelto' | 'huecos' | 'horn' | 'restos' | 'cobre';
 export interface Tile { v: string; id: string; st: Est; dot?: string; t: string; big: string; u: string; sub: string; pill?: string; extra?: ReactNode; fn: () => void }
 const PILL: Record<Est, string> = { bad: 'chapa sin-cuadrar', warn: 'chapa pendiente', ok: 'chapa firmado', na: 'chapa sin' };
 
@@ -44,7 +46,7 @@ export function Consumo({ D, recargar }: { D: DatosColadas; recargar: () => void
   // «Apuntar ahora» desde Stock → Falta por apuntar: abre «Por relevo» con ese día y relevo
   const [ir] = useState<{ f: string; u: string } | null>(() => { try { const v = sessionStorage.getItem('coladas.relevo.ir'); sessionStorage.removeItem('coladas.relevo.ir'); return v ? JSON.parse(v) : null; } catch { return null; } });
   // «Volver al recuento» desde Entrada: abre el recuento diario
-  const [vista, setVista] = useState<Vista>(() => { if (ir) return 'relevo'; try { const v = sessionStorage.getItem('coladas.consumo.ir'); sessionStorage.removeItem('coladas.consumo.ir'); if (['mes', 'rdiario', 'relevo', 'kilos', 'suelto', 'huecos', 'horn', 'restos'].includes(v ?? '')) return v as Vista; } catch { /* sin almacenamiento */ } return ''; });
+  const [vista, setVista] = useState<Vista>(() => { if (ir) return 'relevo'; try { const v = sessionStorage.getItem('coladas.consumo.ir'); sessionStorage.removeItem('coladas.consumo.ir'); if (['mes', 'rdiario', 'relevo', 'kilos', 'suelto', 'huecos', 'horn', 'restos', 'cobre'].includes(v ?? '')) return v as Vista; } catch { /* sin almacenamiento */ } return ''; });
   const [relevoIni, setRelevoIni] = useState<{ f: string; u: string } | null>(ir);
   const H = useMemo(() => huecos(D), [D]);
   const nH = H.reduce((s, d) => s + d.falta.length, 0);
@@ -66,17 +68,19 @@ export function Consumo({ D, recargar }: { D: DatosColadas; recargar: () => void
     { v: 'relevo', id: 'relevo', st: 'na', t: 'Por relevo', big: '', u: '', sub: ult ? `último: ${dmy(ult.f)} ${nombreTurno(D, ult.u).toLowerCase()}` : 'fardos de cada línea', fn: () => { setRelevoIni(null); setVista('relevo'); } },
     { v: 'kilos', id: 'kilos', st: 'na', t: 'Por kilos', big: '', u: '', sub: 'kilos de cada fardo', fn: () => setVista('kilos') },
     { v: 'suelto', id: 'suelto', st: 'na', t: 'Apunte suelto', big: '', u: '', sub: 'una colada, un relevo', fn: () => setVista('suelto') },
+    { v: 'cobre', id: 'cobre', st: 'na', t: 'Hoja del cobre', big: '', u: '', sub: (() => { const n = cargasCobre(D).filter((r) => cg(r).f === hoy()).length; return n ? `hoy, ${n} carga${n === 1 ? '' : 's'}` : 'pasar la hoja de la granalla'; })(), fn: () => setVista('cobre') },
     { v: 'huecos', id: 'huecos', st: nH ? 'bad' : 'ok', t: 'Falta por apuntar', big: String(nH), u: nH === 1 ? 'relevo' : 'relevos', sub: nH ? 'sin consumo apuntado' : 'todo apuntado', pill: nH ? 'Revisar' : 'OK', fn: () => setVista('huecos') },
   ];
   tiles.push({ v: 'horn', id: 'horn', st: D.horneros.length && !nPues ? 'warn' : 'na', t: 'Horneros', big: D.horneros.length ? String(D.horneros.filter((x) => !x.baja).length) : '',
     u: D.horneros.length ? 'horneros' : '', sub: D.horneros.length ? (nPues ? 'esta semana, puestos' : 'falta poner los de esta semana') : 'quién está en cada relevo', fn: () => setVista('horn') });
   if (RS.length) tiles.push({ v: 'restos', id: 'restos', st: 'warn', t: 'Diferencias de peso', big: String(RS.length), u: RS.length === 1 ? 'colada' : 'coladas', sub: 'acabadas con kilos de más o de menos', fn: () => setVista('restos') });
-  const TIT: Record<Exclude<Vista, ''>, string> = { mes: 'Consumo del mes', rdiario: 'Recuento diario', horn: 'Horneros', relevo: 'Por relevo', kilos: 'Por kilos', suelto: 'Apunte suelto', huecos: 'Falta por apuntar', restos: 'Diferencias de peso' };
+  const TIT: Record<Exclude<Vista, ''>, string> = { mes: 'Consumo del mes', rdiario: 'Recuento diario', horn: 'Horneros', relevo: 'Por relevo', kilos: 'Por kilos', suelto: 'Apunte suelto', huecos: 'Falta por apuntar', restos: 'Diferencias de peso', cobre: 'Hoja del cobre' };
   const listo = () => recargar();
   return (
     <Panel tiles={tiles} vista={vista} setVista={(v) => setVista(v as Vista)} titulo={vista ? TIT[vista] : ''}>
       {vista === 'mes' && <ConsumoMes D={D} C={C} />}
-      {vista === 'rdiario' && <RecuentoDiario D={D} recargar={recargar} />}
+      {vista === 'rdiario' && <RecuentoDiario D={D} recargar={recargar} alCobre={() => setVista('cobre')} />}
+      {vista === 'cobre' && <HojaCobre D={D} alGuardar={listo} />}
       {vista === 'horn' && <Horneros D={D} recargar={recargar} />}
       {vista === 'relevo' && <PorRelevo key={relevoIni ? relevoIni.f + relevoIni.u : 'r'} D={D} ini={relevoIni} alGuardar={listo} />}
       {vista === 'kilos' && <PorKilos D={D} alGuardar={listo} />}
@@ -97,8 +101,8 @@ function FechaRelevo({ D, f, u, pon }: { D: DatosColadas; f: string; u: string; 
     </div>
   );
 }
-const nuevo = (r: Omit<Mov, 'i' | 'ts' | 'extra'> & { extra?: Record<string, unknown> }): Mov => ({ ...r, i: '', ts: Date.now(), extra: r.extra ?? {} });
-async function guardarMovs(D: DatosColadas, recs: Mov[], quitar: Mov[] = []) {
+export const nuevo = (r: Omit<Mov, 'i' | 'ts' | 'extra'> & { extra?: Record<string, unknown> }): Mov => ({ ...r, i: '', ts: Date.now(), extra: r.extra ?? {} });
+export async function guardarMovs(D: DatosColadas, recs: Mov[], quitar: Mov[] = []) {
   const c = candado(D, [...recs.map((r) => r.f), ...quitar.map((r) => r.f)]); if (c) { aviso(c); return false; }
   for (const r of quitar) { const { error } = await col().from('apuntes').delete().eq('id', r.i); if (error) { aviso('No se pudo guardar'); return false; } }
   const { error } = await col().from('apuntes').insert(recs.map((r, i) => aFila({ ...r, ts: r.ts + i }, D.emp)));
