@@ -9,6 +9,14 @@ Los datos de cada semana van en un archivo aparte **fuera del repositorio** (lle
 Cristian lo pega en el SQL Editor de la **vieja** (limpieza-cie; solo lee), copia la casilla que sale y la pega en el SQL Editor de
 **colada-mapri**. Los datos van de una app a la otra sin pasar por Claude. Si se cambia una receta: volver a ejecutar `montar.sh`.
 
+## Si lo hace Claude y la casilla es muy grande (desde el 30/11)
+Limpieza (lo de cada día, ~400 KB) y Prevención (firmas en base64, ~640 KB) no caben en una sola llamada. Se hizo así, con el «sí» de Cristian:
+1. En colada-mapri, tabla de paso `public.copia_trozos (parte, n, texto)` con RLS y sin permisos para la app.
+2. La casilla de la vieja se lee a trozos de 20.000 caracteres (`substr`) y cada trozo se guarda comprobando su md5 con el de la vieja.
+3. Se comprueba la huella total (`md5(string_agg(texto, '' order by n))`) contra la de la vieja.
+4. En una sola transacción: `do $$ … if md5(c) <> '<huella>' then raise exception …; execute c; end $$;` y luego `select … from r_resumen`.
+5. Se borra la tabla de paso y se comprueba con las huellas de abajo.
+
 ## Almacén (Fábrica): `almacen.sql`
 La vieja y la nueva del almacén están en el mismo Supabase (colada-mapri): `almacen.sql` se pega **tal cual** en colada-mapri
 (lee `public.docs`, no la cambia). Se puede repetir: lo ya copiado se reconoce por `almacen.equivalencias` y `movimientos.origen`.
