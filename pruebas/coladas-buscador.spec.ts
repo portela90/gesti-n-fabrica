@@ -156,6 +156,14 @@ test('buscador: los ejemplos salen con los nombres de la unidad de trabajo', asy
   await expect(page.getByRole('region', { name: 'Pregunta lo que necesites' }).locator('.col-bq-resp')).toHaveText('Nave Uno · AlSiNueve: COL-1.');
 });
 
+test('la lupa en cualquier pestaña abre el buscador (cotejo, 30/11; como la vieja)', async ({ page }) => {
+  await abrir(page, './#/m/coladas/stock');
+  await page.getByRole('button', { name: 'Buscar en Coladas' }).click();
+  const v = page.getByRole('dialog', { name: 'Buscar en Coladas' });
+  await v.getByLabel('Pregunta', { exact: true }).fill('cuánto se ha consumido este mes en nave uno');
+  await expect(v.locator('.col-bq-resp')).toHaveText('Este mes se han consumido 3500 kg (5 fardos) en Nave Uno.');
+});
+
 test('a 320 px no se aplasta nada (buscador)', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await abrir(page, './#/m/coladas/informes');

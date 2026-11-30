@@ -16,6 +16,8 @@ import { Precios, ProveedoresAlu } from './Precios';
 import { Plan, ReglasPlan } from './Plan';
 import { NoCuadra } from './Incidencias';
 import { usePublicarProduccion } from './produccion';
+import { Buscador } from './Buscador';
+import { Ventana } from '../componentes/basicos';
 import { cobrePendiente, leerPend, ponerPend } from './cobre';
 import { IR_COBRE } from './Recuento';
 import { nombreNave } from './datos';
@@ -42,10 +44,16 @@ export function Coladas({ ruta }: { ruta: string; ir: (r: string) => void }) {
   useEffect(() => { const f = () => setVez((n) => n + 1); window.addEventListener('coladas-ir', f); return () => window.removeEventListener('coladas-ir', f); }, []);
   const porAprobar = usePorAprobar(D, puede('coladas.aprobacion.dar'));
   useRecordarCobre(D);
+  const [lupa, setLupa] = useState(false);
+  useEffect(() => { const f = () => setLupa(false); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   return (
     <main className="contenido" style={{ ['--area' as string]: '#3b6e99' }}>
       <Tablon compacto />
-      {D && pestanas.length > 0 && <div className="col-campana"><Campana avisos={avisosColadas(D, porAprobar)} /></div>}
+      {D && pestanas.length > 0 && <div className="col-campana">
+        {/* la lupa en todas las pestañas (como la vieja): colada, albarán, proveedor, fecha, nave, aleación, relevo… */}
+        {actual !== 'informes' && <button type="button" className="boton sec peq" aria-label="Buscar en Coladas" onClick={() => setLupa(true)}>🔍 Buscar</button>}
+        <Campana avisos={avisosColadas(D, porAprobar)} /></div>}
+      {lupa && D && <Ventana titulo="Buscar en Coladas" alCerrar={() => setLupa(false)}><Buscador D={D} recargar={cargar} activo={() => {}} /></Ventana>}
       {!pestanas.length ? <div className="vacio"><p><b>No tienes nada de Coladas.</b></p><p>Si crees que deberías, díselo a tu administrador.</p></div>
         : error ? <div className="vacio"><p><b>No se han podido cargar las coladas.</b></p><p className="nota">{error}</p>
           <button type="button" className="boton" onClick={cargar}>Reintentar</button></div>

@@ -1158,6 +1158,8 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
     horas desde entonces y media de días entre cambios; y el **consumo de cada máquina** en 30 días, 3 meses o un año (pistones, salidas
     de material, € y las 3 piezas que más).
   Pruebas: `aceites.spec.ts` (ajustada), `almacen-plazos.spec.ts` (+1), `pistones.spec.ts` (+1).
+- **Coladas · lupa en todas las pestañas (30/11, elegido por Cristian):** «🔍 Buscar» junto a la campana abre el buscador («Pregunta lo que
+  necesites») desde cualquier pestaña (en Informes ya está arriba). Prueba: `coladas-buscador.spec.ts` (+1).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
