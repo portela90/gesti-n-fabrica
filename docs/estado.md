@@ -1130,7 +1130,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   (otra pestaña, desbloquear el móvil) se recarga el día y, si ya es otro día, pasa a hoy. Migración **0074** (`historial_trabajo`;
   `mi_jornada` dice también a quién cubres); pruebas: BD 117 (6), 104 ajustada; `limpieza-midia2.spec.ts` (6) y `midia.spec.ts` ajustada
   (lo siguiente ahora es lo atrasado).
-- **CORREGIR DESPUÉS DE TERMINAR (30/11, parte 5 del cotejo; 0075 SIN APLICAR).** Como la vieja: en un trabajo hecho, **«Corregir lo
+- **CORREGIR DESPUÉS DE TERMINAR (30/11, parte 5 del cotejo; 0075 APLICADA por Claude con su «sí» el 30/11, comprobada).** Como la vieja: en un trabajo hecho, **«Corregir lo
   hecho»**: la **cantidad y la nave** de lo que gastó del almacén (si es de cantidad variable), las **piezas** de un cambio de horno
   (desmarcar lo que al final no se cambió, cambiar cuántas o añadir otra de su horno; con motivo), el motivo y la nota; lo descontado del
   almacén se ajusta solo. Lo puede quien lo hizo (ese día o el siguiente), el encargado de su equipo o el jefe. **Solo el jefe**
