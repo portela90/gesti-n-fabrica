@@ -1182,6 +1182,9 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
     bolsa** (decidido por Cristian); «compensa» sí.
   - Falta: el **informe mensual para el jefe** (PDF y Excel) de la vieja.
   Pruebas: BD 124 (5); `midia.spec.ts` (+1), `horas.spec.ts` (+1), `personas.spec.ts` (ajustada).
+  **Copias del 30/11 (pegadas por Claude con el «sí» de Cristian):** Almacén (9 movimientos, 4 marcas de SAP y 11 lecturas nuevas; después,
+  **0 parejas distintas y 696 / 696**) y Coladas (58 coladas, 732 apuntes, 0 fardos distintos). Las de Limpieza, Personal y Prevención las
+  pega Cristian (van de limpieza-cie a colada-mapri); la última era del 21/11.
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
