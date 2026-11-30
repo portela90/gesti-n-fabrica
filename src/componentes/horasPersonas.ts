@@ -9,8 +9,10 @@ export interface DiaHoras {
   trabajadas: number | null; fuera: number; extra_mano: number | null; falta: string | null; nota: string | null; horas: number;
 }
 
-export type Motivo = 'baja' | 'vacaciones' | 'permiso' | 'otro';
-export const MOTIVO: Record<Motivo, string> = { baja: 'Baja', vacaciones: 'Vacaciones', permiso: 'Permiso', otro: 'Otra falta' };
+export type Motivo = 'baja' | 'vacaciones' | 'permiso' | 'formacion' | 'compensa' | 'otro';
+export const MOTIVO: Record<Motivo, string> = { baja: 'Baja', vacaciones: 'Vacaciones', permiso: 'Permiso', formacion: 'Formación', compensa: 'Compensa horas de la bolsa', otro: 'Otra falta' };
+/** Faltas que no restan de la bolsa de horas: la baja, las vacaciones, el permiso y la formación (decidido por Cristian, 30/11). */
+export const NO_RESTA_BOLSA = ['baja', 'vacaciones', 'permiso', 'formacion'];
 export interface Periodo { motivo: Motivo; desde: string; hasta: string; dias: number; notas: string[] }
 export type ClaseDia = 'entre' | 'sabado' | 'domingo' | 'festivo';
 export const CLASE: Record<ClaseDia, string> = { entre: 'Entre semana', sabado: 'Sábados', domingo: 'Domingos', festivo: 'Festivos' };
@@ -55,7 +57,7 @@ export function fichas(todos: DiaHoras[], desde: string, hasta: string, hoy: str
     const p = ds[0];
     const f: Ficha = { persona_id: p.persona_id, nombre: p.nombre, jornada: jornadaTxt(p.jornada), diasTrab: 0, horas: 0, previstas: 0,
       porClase: { entre: { dias: 0, horas: 0 }, sabado: { dias: 0, horas: 0 }, domingo: { dias: 0, horas: 0 }, festivo: { dias: 0, horas: 0 } },
-      faltas: { baja: 0, vacaciones: 0, permiso: 0, otro: 0 }, periodos: periodos(ds), extra: 0, fuera: 0, extras: [], dias: ds };
+      faltas: { baja: 0, vacaciones: 0, permiso: 0, formacion: 0, compensa: 0, otro: 0 }, periodos: periodos(ds), extra: 0, fuera: 0, extras: [], dias: ds };
     for (const d of ds) {
       const h = n(d.horas), em = Math.min(h, n(d.extra_mano)), fu = n(d.fuera);
       f.previstas += n(d.prevista);
@@ -79,7 +81,7 @@ export function ordenar(F: Ficha[], o: Orden): Ficha[] {
 }
 
 // ---------- mes a mes ----------
-export interface Mes { mes: string; diasTrab: number; horas: number; baja: number; vacaciones: number; permiso: number; otro: number; extra: number; fuera: number; bajas: number }
+export interface Mes { mes: string; diasTrab: number; horas: number; baja: number; vacaciones: number; permiso: number; formacion: number; compensa: number; otro: number; extra: number; fuera: number; bajas: number }
 export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 export const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 /** Cada mes del periodo, de una persona (persona_id) o de todos (null). «bajas» = cuántas bajas empiezan ese mes. */
@@ -88,7 +90,7 @@ export function mesAMes(todos: DiaHoras[], desde: string, hasta: string, hoy: st
   const ds = todos.filter((d) => d.fecha >= desde && d.fecha <= lim && (!persona || d.persona_id === persona));
   const M = new Map<string, Mes>();
   for (let f = desde.slice(0, 7); f <= lim.slice(0, 7); f = sumaDias(f + '-28', 7).slice(0, 7))
-    M.set(f, { mes: f, diasTrab: 0, horas: 0, baja: 0, vacaciones: 0, permiso: 0, otro: 0, extra: 0, fuera: 0, bajas: 0 });
+    M.set(f, { mes: f, diasTrab: 0, horas: 0, baja: 0, vacaciones: 0, permiso: 0, formacion: 0, compensa: 0, otro: 0, extra: 0, fuera: 0, bajas: 0 });
   for (const d of ds) {
     const m = M.get(d.fecha.slice(0, 7)); if (!m) continue;
     const h = n(d.horas);

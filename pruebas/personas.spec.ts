@@ -59,8 +59,8 @@ test('cuentas: una baja que sigue en días seguidos es una sola', () => {
 test('cuentas: mes a mes', () => {
   const M = mesAMes(dias('2026-09-01', '2026-10-31'), '2026-09-01', '2026-10-31', '2026-12-01', LOLA);
   expect(M).toEqual([
-    { mes: '2026-09', diasTrab: 22, horas: 154, baja: 0, vacaciones: 0, permiso: 0, otro: 0, extra: 0, fuera: 0, bajas: 0 },
-    { mes: '2026-10', diasTrab: 17, horas: 117, baja: 4, vacaciones: 2, permiso: 0, otro: 0, extra: 1, fuera: 2, bajas: 2 }]);
+    { mes: '2026-09', diasTrab: 22, horas: 154, baja: 0, vacaciones: 0, permiso: 0, formacion: 0, compensa: 0, otro: 0, extra: 0, fuera: 0, bajas: 0 },
+    { mes: '2026-10', diasTrab: 17, horas: 117, baja: 4, vacaciones: 2, permiso: 0, formacion: 0, compensa: 0, otro: 0, extra: 1, fuera: 2, bajas: 2 }]);
 });
 
 // ---------- pantallas ----------

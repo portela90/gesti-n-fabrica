@@ -347,6 +347,10 @@ const OPCIONES_MIN = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180];
 function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => void; alTerminar: (c: Partial<Trabajo>) => void }) {
   const clave = `limpieza.puntos.${t.id}`;
   const [puntos, setPuntos] = useState<Punto[] | null>(() => leer(clave));
+  // «¿Quién lo ha hecho?» (como la vieja, 30/11): el jefe o el encargado que terminan el trabajo de otro eligen a nombre de quién queda
+  const { puede: puedeT } = useSesion();
+  const deOtro = !t.mio && t.asignados.length > 0 && (puedeT('limpieza.trabajo.corregir') || puedeT('limpieza.trabajo.repartir'));
+  const [por, setPor] = useState<string>(deOtro ? t.asignados[0] : '');
   const [resp, setResp] = useState<{ valor?: string; foto?: string }[]>([]);
   const [nota, setNota] = useState('');
   const medido = minutosHastaAhora(t);
@@ -418,7 +422,7 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
     const cuando = new Date().toISOString();
     void encolar({ tipo: 'rpc', fn: 'terminar', args: { p_trabajo: t.id, p_minutos: minutosFinal, p_checklist: checklist, p_nota: nota.trim() || null, p_cuando: cuando,
       ...(variable ? { p_cantidad: kg, p_centro: nave } : {}), ...(t.piezas_info?.length ? { p_piezas: piezas } : conCambios ? { p_piezas: cambios!.piezas } : {}),
-      ...(conCambios ? { p_cambios: cambios!.cambios, p_motivo: cambios!.motivo } : {}) },
+      ...(conCambios ? { p_cambios: cambios!.cambios, p_motivo: cambios!.motivo } : {}), ...(deOtro && por ? { p_por: por } : {}) },
       trabajo: t.id, texto: `Terminar «${t.titulo}»` });
     alTerminar({ estado: 'hecho', fin: cuando, minutos: t.minutos_est ? Math.max(minutosFinal, t.minutos_est) : minutosFinal, nota: nota.trim() || t.nota });
   }
@@ -427,6 +431,10 @@ function Terminar({ t, alVolver, alTerminar }: { t: Trabajo; alVolver: () => voi
     <Ventana titulo={`Terminar: ${t.titulo}`} alCerrar={alVolver} pie={<>
       <button type="button" className="boton sec" onClick={alVolver}>Volver</button>
       <button type="button" className="boton" onClick={terminar}>Terminar</button></>}>
+      {deOtro && <label className="campo"><span>¿Quién lo ha hecho?</span>
+        <select value={por} onChange={(e) => setPor(e.target.value)}>
+          {t.asignados.map((id, i) => <option key={id} value={id}>{t.nombres[i] ?? 'Quien lo tenía'}</option>)}
+          <option value="">Yo</option></select></label>}
       {puntos === null && !error && <p className="nota">Cargando la checklist…</p>}
       {puntos && puntos.length > 0 && <>
         <h3 className="subtitulo" style={{ marginTop: 0 }}>Checklist</h3>

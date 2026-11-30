@@ -52,9 +52,10 @@ export const dondeTxt = (t: TrabInf) => [t.maquina, t.lugar].filter(Boolean).joi
 /** ¿el tiempo es real? (se apuntó lo medido o lo que dijo; no lo previsto porque tardó menos) */
 export const tiempoReal = (t: TrabInf) => t.estado === 'hecho' && t.minutos != null && !t.tiempo_auto;
 
-/** A quién se le cuenta un trabajo: quien lo hizo; si no, a quien le toca (o el equipo, o «Sin asignar»). */
+/** A quién se le cuenta un trabajo: quien lo hizo; si no, a quien le toca (o el equipo, o «Sin asignar»). Lo hecho entre varios cuenta
+ *  para cada uno (como la vieja, 30/11). */
 export function quienDe(t: TrabInf): string[] {
-  if (t.estado === 'hecho' && t.hecho_por_nombre) return [t.hecho_por_nombre];
+  if (t.estado === 'hecho' && t.hecho_por_nombre) return !t.todo_equipo && t.asignados_nombres.length > 1 ? t.asignados_nombres : [t.hecho_por_nombre];
   if (t.todo_equipo) return [`Equipo ${t.equipo ?? ''}`.trim()];
   return t.asignados_nombres.length ? t.asignados_nombres : ['Sin asignar'];
 }
@@ -156,7 +157,7 @@ export function horasPorPersona(dias: DiaH[], S: Sust[], desde: string, hasta: s
       r.horas += h; if (d.dow === 0 || d.dow === 6) r.finde += h; else r.entreSemana += h;
       r.extra += em; r.fuera += fu; r.sust += s.h;
       if (d.falta === 'baja') r.baja++; else if (d.falta === 'vacaciones') r.vacaciones++; else if (d.falta === 'permiso') r.permiso++; else if (d.falta) r.otra++;
-      if (d.falta === 'baja' || d.falta === 'vacaciones' || (['festivo', 'cierre', 'descanso'].includes(d.tipo_dia ?? '') && h === 0)) exc += n0(d.horario);
+      if (['baja', 'vacaciones', 'permiso', 'formacion'].includes(d.falta ?? '') || (['festivo', 'cierre', 'descanso'].includes(d.tipo_dia ?? '') && h === 0)) exc += n0(d.horario);
       r.detalle.push({ fecha: d.fecha, tipo: d.nombre_dia || (d.tipo_dia ? TIPO_DIA[d.tipo_dia] ?? d.tipo_dia : ''), prevista: n0(d.prevista), horas: h,
         fuera: fu, extra: em, sust: s.h, aQuien: s.h ? s.aQuien : null, falta: d.falta, nota: d.nota });
     }

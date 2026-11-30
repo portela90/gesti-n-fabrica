@@ -9,7 +9,7 @@ import { CABECERA_MES, csv, dec, filaExcel, finDeMes, resumenMes, sumaDias, type
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 /** «Investigar personas» se descarga al abrirlo. */
 const InvestigarPersonas = lazy(() => import('./InvestigarPersonas').then((m) => ({ default: m.InvestigarPersonas })));
-const FALTAS: [string, string][] = [['', 'Ninguna'], ['baja', 'Baja'], ['vacaciones', 'Vacaciones'], ['permiso', 'Permiso'], ['otro', 'Otra falta']];
+const FALTAS: [string, string][] = [['', 'Ninguna'], ['baja', 'Baja'], ['vacaciones', 'Vacaciones'], ['permiso', 'Permiso'], ['formacion', 'Formación'], ['compensa', 'Compensa horas de la bolsa'], ['otro', 'Otra falta']];
 const TIPO_DIA: Record<string, string> = { festivo: 'Festivo', cierre: 'Cierre', descanso: 'Descanso', intensiva: 'Jornada intensiva', especial: 'Horario especial', trabaja: 'Trabaja' };
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;

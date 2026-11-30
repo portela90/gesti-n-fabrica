@@ -349,3 +349,18 @@ test('máquinas con frecuencia de limpieza: «Atrasado», «Toca hoy» o «Al d�
   const lista = page.getByRole('dialog', { name: 'Inyectoras y hornos' });
   await expect(lista.locator('.lista .fila')).toHaveText([/F20.*Atrasado 1 día/, /F30.*Toca hoy/, /F10.*Al día · toca en 6 d/, /F40.*Limpiado hace 5 días/]);
 });
+
+test('el jefe termina el trabajo de otro: «¿Quién lo ha hecho?», por defecto quien lo tenía (como la vieja, 30/11)', async ({ page }) => {
+  const OTRO = '12121212-0000-0000-0000-0000000000f2';
+  const sim = await simular(page, { dentro: true, sesion: sesion(['limpieza.modulo.ver', 'limpieza.trabajo.apuntar', 'limpieza.trabajo.corregir', 'limpieza.trabajo.ver']), tablas: tablas(),
+    rpc: rpc([trabajo('t7', 'Fregar oficina', { mio: false, asignados: [OTRO], nombres: ['Marta Prueba'] })]) });
+  await page.goto('./#/m/limpieza/mi-dia');
+  await page.locator('.fila', { hasText: 'Fregar oficina' }).first().click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  const tv = page.getByRole('dialog', { name: 'Terminar: Fregar oficina' });
+  await expect(tv.getByLabel('¿Quién lo ha hecho?')).toHaveValue(OTRO);
+  await tv.getByRole('group', { name: 'Minutos' }).getByRole('button', { name: '45 min' }).click();
+  await tv.getByRole('button', { name: 'Terminar' }).click();
+  await expect.poll(() => (sim.find((l) => l.ruta.includes('/rpc/terminar'))?.cuerpo as Record<string, unknown>)?.p_por).toBe(OTRO);
+});

@@ -16,6 +16,7 @@ export interface FilaMes {
   baja: number; vacaciones: number; permiso: number; otra: number;
 }
 
+const NO_RESTA = ['baja', 'vacaciones', 'permiso', 'formacion'];   // faltas que no restan de la bolsa
 const SIN_RESTAR = ['festivo', 'cierre', 'descanso']; // días que pone el calendario: si no se trabaja, no restan de la bolsa
 export const sumaDias = (f: string, n: number) => {
   const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n);
@@ -57,7 +58,7 @@ export function resumenMes(dias: DiaHoras[], mes: string, bolsaInicio: string, h
       const h = n(d.horas), em = Math.min(h, n(d.extra_mano));
       const noSeTrabaja = SIN_RESTAR.includes(d.tipo_dia ?? '') && h === 0;
       wk.n++;
-      if (d.falta === 'baja' || d.falta === 'vacaciones' || noSeTrabaja) wk.exc += n(d.horario);
+      if (NO_RESTA.includes(d.falta ?? '') || noSeTrabaja) wk.exc += n(d.horario);   // permiso y formación tampoco restan (30/11)
       wk.W += h; wk.paid += em; wk.fu += n(d.fuera);
       if (em > 0) { if (d.tipo_dia === 'festivo' || d.dow === 0) wk.fes += em; else if (d.dow === 6) wk.sa += em; else wk.ew += em; }
       if (d.dow === 0) {

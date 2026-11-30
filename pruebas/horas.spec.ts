@@ -193,3 +193,13 @@ test('ordenador: horas del mes en una tabla, un dato por columna', async ({ page
   await expect(tabla.locator('tbody tr', { hasText: 'Lola Prueba' }).locator('.chapa')).toBeVisible();
   expect(errores).toEqual([]);
 });
+
+test('bolsa: el permiso y la formación no restan; «compensa» sí (decidido por Cristian, 30/11)', () => {
+  const ds = dias('2031-03-03', '2031-03-16', {
+    '2031-03-04': { falta: 'permiso', horas: 0, apuntado: true },
+    '2031-03-05': { falta: 'formacion', horas: 0, apuntado: true },
+    '2031-03-12': { falta: 'compensa', horas: 0, apuntado: true },
+  });
+  const [f] = resumenMes(ds, '2031-03', '2031-03-03', '2031-12-31');
+  expect(f).toMatchObject({ permiso: 1, bolsaVariacion: -7, bolsaFin: -7 });   // solo resta el día de «compensa»
+});

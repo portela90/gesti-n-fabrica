@@ -1173,6 +1173,15 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
     algo apuntado). Tabla `nucleo.mis_tareas`, privada de verdad (solo su dueño; **sin historial**, para que nadie más lo vea); la
     migración trae las 2 de la vieja. `src/componentes/MisTrabajos.tsx`.
   Migración **0080**; pruebas: BD 123 (14); `corregir-trabajos.spec.ts` (+1), `midia.spec.ts` (+1), `mis-trabajos.spec.ts` (3).
+- **AL DÍA CON LA VIEJA (30/11; 0081 y 0082 SIN APLICAR).** Lo que la vieja de Limpieza cambió el 30/11 por la tarde:
+  - **«¿Quién lo ha hecho?»**: cuando el jefe o el encargado terminan el trabajo de otra persona, eligen a nombre de quién queda (por defecto
+    quien lo tenía; o «Yo»). Antes quedaba a nombre de quien pulsaba (si era el jefe, de nadie). `terminar` con `p_por` (migración **0081**).
+    En los informes, lo hecho entre varios cuenta para cada uno.
+  - **Faltas «Formación» y «Compensa horas de la bolsa»** en Personal (la vieja ya las tenía: sin ellas la copia semanal fallaba con los 2
+    días de formación de la vieja) y también en las ausencias del núcleo (migración **0082**). **El permiso y la formación no restan de la
+    bolsa** (decidido por Cristian); «compensa» sí.
+  - Falta: el **informe mensual para el jefe** (PDF y Excel) de la vieja.
+  Pruebas: BD 124 (5); `midia.spec.ts` (+1), `horas.spec.ts` (+1), `personas.spec.ts` (ajustada).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

@@ -58,7 +58,7 @@ export function bolsa(X: DatosHoras): Fila {
       if (!wk) wk = { ini: d.fecha, W: 0, n: 0, paid: 0, exc: 0 };
       const hh = n(d.horas), em = Math.min(hh, n(d.extra_mano));
       wk.n++; wk.W += hh; wk.paid += em;
-      if (d.falta === 'baja' || d.falta === 'vacaciones' || (['festivo', 'cierre', 'descanso'].includes(d.tipo_dia ?? '') && hh === 0)) wk.exc += n(d.horario);
+      if (['baja', 'vacaciones', 'permiso', 'formacion'].includes(d.falta ?? '') || (['festivo', 'cierre', 'descanso'].includes(d.tipo_dia ?? '') && hh === 0)) wk.exc += n(d.horario);
       if (d.dow === 0) {
         const cap = (c * wk.n) / 7 - wk.exc, dl = wk.ini < X.bolsaInicio! ? 0 : wk.W - wk.paid - cap;
         if (d.fecha >= X.d0 && d.fecha <= X.d1) { if (ini === null) ini = b; varr += dl; b += dl; sem.push({ lunes: wk.ini, trab: wk.W - wk.paid, cap, dl, b }); }
