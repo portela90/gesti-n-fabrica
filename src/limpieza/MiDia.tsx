@@ -6,6 +6,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { alVaciarse, borrarErrores, encolar, useCola } from './cola';
 import { ElegirCambios, FotosTrabajo, Maquinas, type CambiosHorno } from './Hornos';
+import { aRegistro, CorregirHecho } from './CorregirHecho';
 import { FinJornada, hayQueAvisar, PedirQuedarse, RespuestaQuedarse, textoPet, useQuedarse } from './Quedarse';
 
 export interface Trabajo {
@@ -22,8 +23,11 @@ export interface Trabajo {
   horno_id?: string | null; accion?: string | null; motivo?: string | null;
   urgente?: boolean; abierto_por?: string | null; tarea_id?: string | null; ubicacion_id?: string | null; activo_id?: string | null; turno_id?: string | null;
   /** Qué puedo hacer con él (lo dice la base de datos, con las reglas de la app vieja). */
-  permite?: { corregir: boolean; dia: boolean; todo: boolean; quitar: boolean; reabrir: boolean; tiempo: boolean };
+  permite?: Permite;
+  /** Lo que se puede corregir de un trabajo hecho. */
+  material_cantidad?: number | null; material_centro?: string | null; hecho_por?: string | null;
 }
+export interface Permite { corregir: boolean; dia: boolean; todo: boolean; quitar: boolean; reabrir: boolean; tiempo: boolean; hecho?: boolean; fotos?: boolean; cuando?: boolean }
 interface Punto { texto: string; tipo: 'ok' | 'num' | 'texto'; minimo?: number | null; ayuda?: string | null; foto_si_mal?: boolean; plantilla: string }
 interface Habitual { id: string; titulo: string; descripcion: string | null; grupo: string | null; lugar: string | null; minutos_est: number | null; maquina: string | null }
 
@@ -219,7 +223,7 @@ export function FilaTrabajo({ t, abrir, grande, extra }: { t: Trabajo; abrir: ()
 // =====================================================================================
 export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, alQuedarse, inicial }: { t: Trabajo; cambiar: (c: Partial<Trabajo>) => void; alCerrar: () => void;
   alRepartir?: () => void; alRecargar?: () => void; alQuedarse?: () => void; inicial?: 'terminar' }) {
-  const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema' | 'corregir' | 'tiempo'>(inicial ?? 'ver');
+  const [paso, setPaso] = useState<'ver' | 'terminar' | 'problema' | 'corregir' | 'tiempo' | 'hecho'>(inicial ?? 'ver');
   useAhora(30000);
   const [ocupado, setOcupado] = useState(false);
   const pm = t.permite;
@@ -262,6 +266,7 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
 
   if (paso === 'terminar') return <Terminar t={t} alVolver={() => (inicial ? alCerrar() : setPaso('ver'))} alTerminar={(c) => { cambiar(c); alCerrar(); aviso('Trabajo terminado'); }} />;
   if (paso === 'corregir') return <CorregirTrabajo t={t} alVolver={() => setPaso('ver')} alGuardar={() => { aviso('Corregido'); (alRecargar ?? alCerrar)(); }} />;
+  if (paso === 'hecho') return <CorregirHecho r={aRegistro(t)} alVolver={() => setPaso('ver')} alGuardar={() => { aviso('Corregido'); (alRecargar ?? alCerrar)(); }} />;
   if (paso === 'tiempo') return <CorregirTiempo t={t} alVolver={() => setPaso('ver')} alGuardar={(m) => directo('corregir_tiempo', { p_trabajo: t.id, p_minutos: m }, `Tiempo corregido: ${durTxt(m)}`)} />;
   const hecho = t.estado === 'hecho';
   return (
@@ -290,14 +295,16 @@ export function TrabajoAbierto({ t, cambiar, alCerrar, alRepartir, alRecargar, a
       {t.problema && <p className="aviso-linea">Aviso: {t.problema}</p>}
       <Historial id={t.id} />
       {hecho && !!t.checklist?.length && <Checklist c={t.checklist} />}
-      {t.fotos.length > 0 && <FotosTrabajo rutas={t.fotos.map((f) => f.ruta)} />}
+      {t.fotos.length > 0 && <FotosTrabajo rutas={t.fotos.map((f) => f.ruta)} quitar={pm?.fotos ? (ruta) => {
+        if (confirm('¿Quitar esta foto? Se queda en el historial.')) void directo('quitar_foto', { p_trabajo: t.id, p_ruta: ruta }, 'Foto quitada'); } : undefined} />}
       {t.puedo && <div className="acciones-cal">
         <label className="boton sec peq">Añadir foto<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void ponerFoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
         {paso === 'ver' && <button type="button" className="boton sec peq" onClick={() => setPaso('problema')}>Hay un problema</button>}
         {paso === 'ver' && alQuedarse && t.mio && !hecho && t.fecha <= hoy() && <button type="button" className="boton sec peq" onClick={alQuedarse}>Necesito quedarme</button>}
       </div>}
       {alRepartir && !hecho && <div className="acciones-cal"><button type="button" className="boton sec peq" onClick={alRepartir}>Cambiar a quién le toca</button></div>}
-      {pm && (pm.corregir || pm.quitar || pm.reabrir || pm.tiempo) && paso === 'ver' && <div className="acciones-cal">
+      {pm && (pm.corregir || pm.quitar || pm.reabrir || pm.tiempo || (hecho && pm.hecho)) && paso === 'ver' && <div className="acciones-cal">
+        {hecho && pm.hecho && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('hecho')}>Corregir lo hecho</button>}
         {pm.corregir && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('corregir')}>{pm.todo ? 'Editar' : 'Corregir'}</button>}
         {pm.tiempo && <button type="button" className="boton sec peq" disabled={ocupado} onClick={() => setPaso('tiempo')}>Corregir el tiempo</button>}
         {pm.reabrir && <button type="button" className="boton sec peq" disabled={ocupado} onClick={reabrir}>Reabrir</button>}

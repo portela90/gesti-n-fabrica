@@ -10,6 +10,8 @@ import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { encolar } from './cola';
+import { CorregirHecho, type RegistroHecho } from './CorregirHecho';
+import { textoError, type Permite } from './MiDia';
 
 const limp = () => supabase.schema('limpieza');
 export interface Horno { id: string; activo_id: string; maquina: string | null; codigo: string; vaciar_dias?: number | null; vaciado_ref?: string | null;
@@ -200,10 +202,11 @@ export function Maquinas({ alCerrar, alGuardar }: { alCerrar: () => void; alGuar
 
 interface Registro { id: string; fin: string | null; fecha: string; estado: string; titulo: string; accion: string | null; motivo: string | null; nota: string | null;
   problema?: string | null; checklist?: { texto: string; valor: unknown }[] | null; fotos?: string[] | null;
-  minutos: number | null; quien: string | null; piezas: { nombre: string; cantidad: number; grupo: string | null }[] | null; eur: number | null }
+  minutos: number | null; quien: string | null; piezas: { articulo_id: string; nombre: string; cantidad: number; grupo: string | null }[] | null; eur: number | null;
+  permite?: Permite; hecho_por?: string | null; material_cantidad?: number | null; material_centro?: string | null; material?: RegistroHecho['material'] }
 interface Ficha { activo: string; codigo: string; nombre: string | null; tipo: string | null; nave: string | null; ve_precios: boolean;
   horno: { id: string; maquina: string | null; vaciar_dias: number | null; vaciado_ref: string | null; vaciado_excepcion: string | null; modelo: string | null; capacidad_kg: number | null } | null;
-  piezas: { grupo: string; nombre: string; cantidad: number; marcada: boolean; precio: number | null }[]; historial: Registro[] }
+  piezas: { articulo_id: string; grupo: string; nombre: string; cantidad: number; marcada: boolean; precio: number | null }[]; historial: Registro[] }
 const eur = (n: number) => `${n.toLocaleString('es-ES', { maximumFractionDigits: n >= 100 ? 0 : 2 })} €`;
 
 /** La ficha de una máquina: datos, lo último, qué se descuenta en cada cambio, el gasto, el historial y «+ Abrir OT» / «Registrar en el horno». */
@@ -214,9 +217,17 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
   const [todo, setTodo] = useState(false);
   const [per, setPer] = useState<'mes' | 'ano' | 'todo'>('ano');
   const [detalle, setDetalle] = useState<Registro | null>(null);
-  useEffect(() => {
-    limp().rpc('maquina_ficha', { p_activo: activo }).then(({ data, error: e }) => { if (e) setError('No se ha podido abrir la ficha (¿sin conexión?).'); else setF(data as Ficha); });
-  }, [activo]);
+  const [corrigiendo, setCorrigiendo] = useState<Registro | null>(null);
+  const { empresa } = useSesion();
+  const empresaF = empresa!.id;
+  const recargarF = useCallback(() => limp().rpc('maquina_ficha', { p_activo: activo }).then(({ data, error: e }) => { if (e) setError('No se ha podido abrir la ficha (¿sin conexión?).'); else setF(data as Ficha); }), [activo]);
+  useEffect(() => { void recargarF(); }, [recargarF]);
+  /** Quitar una foto o anular un registro: van directos y se vuelve a cargar la ficha. */
+  async function accion(fn: string, args: Record<string, unknown>, hecho: string) {
+    const { error: e } = await limp().rpc(fn, args);
+    if (e) return aviso(textoError(e.message));
+    aviso(hecho); setDetalle(null); void recargarF(); alGuardar();
+  }
   if (modo === 'registrar' && F?.horno) return <RegistrarHorno hornoInicial={F.horno.id} alCerrar={() => setModo('ver')} alGuardar={alGuardar} />;
   if (modo === 'abrir' && F) return <AbrirOT F={F} alCerrar={() => setModo('ver')} alGuardar={alGuardar} />;
   const hechos = (F?.historial ?? []).filter((r) => r.estado === 'hecho'), abiertos = (F?.historial ?? []).filter((r) => r.estado !== 'hecho');
@@ -284,8 +295,18 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
           {detalle.problema && <p className="aviso-linea">Aviso: {detalle.problema}</p>}
           {!!detalle.checklist?.length && <div className="campo"><span>Checklist</span><p className="nota" style={{ margin: 0 }}>{detalle.checklist.map((x) =>
             `${x.texto}: ${x.valor === 'bien' ? 'bien' : x.valor === 'mal' ? 'MAL' : x.valor === 'na' ? 'no aplica' : x.valor == null ? '—' : String(x.valor)}`).join(' · ')}</p></div>}
-          <FotosTrabajo rutas={detalle.fotos ?? []} />
-        </Ventana>}</>}
+          <FotosTrabajo rutas={detalle.fotos ?? []} quitar={detalle.permite?.fotos ? (ruta) => { if (confirm('¿Quitar esta foto? Se queda en el historial.')) void accion('quitar_foto', { p_trabajo: detalle.id, p_ruta: ruta }, 'Foto quitada'); } : undefined} />
+          {detalle.estado === 'hecho' && (detalle.permite?.hecho || detalle.permite?.quitar) && <div className="acciones-cal">
+            {detalle.permite?.hecho && <button type="button" className="boton sec peq" onClick={() => setCorrigiendo(detalle)}>{detalle.permite?.cuando ? 'Editar registro' : 'Corregir'}</button>}
+            {detalle.permite?.quitar && <button type="button" className="boton sec peq peligro" onClick={() => {
+              if (confirm(`¿Anular este registro? Deja de contar${detalle.piezas?.length ? ' y lo que descontó del almacén se devuelve' : ''}. Queda en el historial.`)) void accion('quitar_trabajo', { p_trabajo: detalle.id }, 'Registro anulado'); }}>Anular registro</button>}
+          </div>}
+        </Ventana>}
+        {corrigiendo && <CorregirHecho r={{ id: corrigiendo.id, empresa_id: empresaF, titulo: corrigiendo.accion ?? corrigiendo.titulo, material: corrigiendo.material ?? null,
+          material_cantidad: corrigiendo.material_cantidad ?? null, material_centro: corrigiendo.material_centro ?? null, piezas: corrigiendo.piezas, motivo: corrigiendo.motivo,
+          nota: corrigiendo.nota, fin: corrigiendo.fin, hecho_por: corrigiendo.hecho_por ?? null, permite: corrigiendo.permite }}
+          otrasPiezas={F.piezas.map((p) => ({ articulo_id: p.articulo_id, nombre: p.nombre, grupo: p.grupo, cantidad: p.cantidad }))}
+          alVolver={() => setCorrigiendo(null)} alGuardar={() => { setCorrigiendo(null); setDetalle(null); aviso('Corregido'); void recargarF(); }} />}</>}
     </Ventana>
   );
 }
@@ -439,7 +460,7 @@ export function Hornos() {
 }
 
 /** Las fotos de un trabajo (enlaces que valen 10 minutos; solo las ve quien puede ver ese trabajo). */
-export function FotosTrabajo({ rutas }: { rutas: string[] }) {
+export function FotosTrabajo({ rutas, quitar }: { rutas: string[]; quitar?: (ruta: string) => void }) {
   const [urls, setUrls] = useState<(string | null)[] | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -448,10 +469,12 @@ export function FotosTrabajo({ rutas }: { rutas: string[] }) {
   }, [rutas.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!rutas.length) return null;
   if (!urls) return <p className="nota">Cargando {rutas.length === 1 ? 'la foto' : `las ${rutas.length} fotos`}…</p>;
-  const ok = urls.filter((u): u is string => !!u);
+  const ok = rutas.map((r, i) => ({ r, u: urls[i] })).filter((x): x is { r: string; u: string } => !!x.u);
   if (!ok.length) return <p className="nota">{rutas.length === 1 ? '1 foto' : `${rutas.length} fotos`} (no se pueden ver ahora).</p>;
   return <div className="fotos-trabajo" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
-    {ok.map((u, i) => <a key={i} href={u} target="_blank" rel="noreferrer"><img src={u} alt={`Foto ${i + 1}`} style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 8 }} /></a>)}</div>;
+    {ok.map((x, i) => <span key={x.r} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <a href={x.u} target="_blank" rel="noreferrer"><img src={x.u} alt={`Foto ${i + 1}`} style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 8 }} /></a>
+      {quitar && <button type="button" className="boton sec peq" aria-label={`Quitar la foto ${i + 1}`} onClick={() => quitar(x.r)}>Quitar</button>}</span>)}</div>;
 }
 
 /** «¿Se ha cambiado algo en el horno?» al terminar un trabajo en él: los cambios, el motivo y las piezas (salen marcadas las de siempre). */
