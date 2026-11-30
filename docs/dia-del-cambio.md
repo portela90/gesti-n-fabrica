@@ -44,6 +44,20 @@ almacén viejo, no del nuevo).
    tener los dos números iguales, o más salidas si hay Pistonwax (cada reposición son dos apuntes: lo gastado del punto y el traslado).
    Mirar en Almacén → Movimientos que salen las de Limpieza («Limpieza: …» y «Horno …»).
 
+## Ensayo del 30/11 (Claude, sin guardar nada: cada script dentro de una transacción que se deshace al final)
+- **Comprobar el Almacén (3b), antes de copiar:** 4 parejas distintas y movimientos 696 / 687: la vieja tiene 9 movimientos nuevos desde la
+  última copia. Normal: lo arregla la copia.
+- **Copia del Almacén (3), ensayada:** 9 movimientos nuevos, 4 marcas de SAP, 11 lecturas de contadores; ningún aviso. Justo después,
+  **0 parejas distintas y 696 / 696**: el paso 3b saldría bien.
+- **Ver qué se borra (4):** las 2 fichas de prueba con sus 4 usuarios, 5 trabajos de Limpieza de prueba (15 y 16/11), 9 firmas, 5 documentos,
+  1 certificado, 1 charla con 2 asistencias, 2 envíos y 1 calendario; **1 archivo** para quitar a mano en Storage (el PDF del certificado).
+- **Borrar las pruebas (5), ensayado:** borra exactamente esa lista y no queda ninguna ficha de prueba; sin errores.
+- **Copia de Coladas, ensayada:** 58 coladas, 732 apuntes, **0 coladas con fardos distintos**; sin avisos. (Coladas cambia aparte, antes del
+  1/1; de momento solo la usa Cristian. Su lista se hará entonces.)
+- **Limpieza (3), solo mirado:** la última copia de la vieja es del **21/11**: la vieja tiene 1.040 trabajos y la nueva 801 copiados. La
+  última copia del día del cambio los trae; **no saltarse el paso 3**. (No se ensayó entera: lo de la vieja lo pega Cristian, va de un
+  Supabase al otro.)
+
 ## Después
 - **Las copias semanales se acaban**: desde el día del cambio no se vuelven a pegar (la nueva manda). La app vieja del almacén queda
   para consultar; no se apunta en ella.
