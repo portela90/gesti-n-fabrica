@@ -1038,7 +1038,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   `marcar_plan` lo marca quien apunta), permiso `coladas.plan.editar`, ajustes «plan_consumo», «nave_proveedor», «color_proveedor» y
   «descargas». La copia trae el plan de cada mes, la nave de cada proveedor (GRUPAL ART solo en Nave 2), los colores y las reglas de la
   vieja. Pruebas: BD 107 (61), 113 (17); `coladas-plan.spec.ts` (5). Con esto el trozo 5 está completo.
-- **Tanda 6a hecha (30/11; 0071 SIN APLICAR):** como la vieja (06g, 06d, 11d, 11e). **Incidencias del material** (sucio, mojado, faltan
+- **Tanda 6a hecha (30/11; 0071 APLICADA el 30/11; pasados los 9 tipos de incidencia de la vieja, 0 incidencias = vieja, 3 certificados):** como la vieja (06g, 06d, 11d, 11e). **Incidencias del material** (sucio, mojado, faltan
   fardos…, con foto, fardos y kilos): se apuntan desde la **ficha de la colada** y se ven todas en **Informes → Incidencias del material**
   (sin cerrar / cerradas / todas; «Reclamada», «Cerrar», «Reabrir»), también en la ficha del mes y en el registro de cambios. Los tipos que se
   ofrecen son un ajuste (**Ajustes → Tipos de incidencia**; en la vieja estaban escritos en el programa). **Certificado de calidad** en la ficha
