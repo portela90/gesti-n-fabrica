@@ -1139,7 +1139,7 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   y **«Anular registro»** (es quitarlo: lo descontado se devuelve). Migración **0075** (`corregir_hecho`, `quitar_foto`, `_puedo` con
   «hecho», «fotos» y «cuando», `maquina_ficha` con lo que se puede hacer en cada registro); pruebas: BD 118 (18);
   `limpieza-corregir-hecho.spec.ts` (5).
-- **WHATSAPP Y ACTIVIDAD RECIENTE (30/11, parte 6 del cotejo; 0076 SIN APLICAR).** Como la vieja. En **Hoy del equipo**, quien reparte
+- **WHATSAPP Y ACTIVIDAD RECIENTE (30/11, parte 6 del cotejo; 0076 APLICADA por Claude con su «sí» el 30/11, comprobada).** Como la vieja. En **Hoy del equipo**, quien reparte
   tiene **«WhatsApp»**: un botón por persona con sus trabajos pendientes de ese día ya escritos (cuenta lo de «todo el equipo» y a quien
   cubre, porque ya va en los asignados) que abre su chat (o eliges el chat si no tiene teléfono en su ficha) y **«Enviar la lista entera a
   un grupo»**; y en cada trabajo, **«WhatsApp»** a quien lo tiene. Gratis: se abre WhatsApp con el texto y solo hay que pulsar enviar (las

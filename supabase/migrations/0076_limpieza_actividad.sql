@@ -5,7 +5,7 @@
 --  · _que_paso: qué fue un cambio del historial de un trabajo (lo mismo que ya usaba historial_trabajo, ahora en un sitio).
 
 create or replace function limpieza._que_paso(p_accion text, a jsonb, d jsonb) returns text
-language plpgsql immutable set search_path = '' as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare q text;
 begin
     if p_accion = 'crear' then q := case when d ->> 'clase' = 'fija' then 'Sale en la lista (tarea fija)' else 'Creado' end;
