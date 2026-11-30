@@ -16,6 +16,7 @@ import { Almacen } from '../almacen/Almacen';
 import { Coladas } from '../coladas/Coladas';
 import { MisNotificaciones, Tablon } from '../nucleo/Tablon';
 import { AvisosMovil } from '../nucleo/AvisosMovil';
+import { TarjetaMisTrabajos } from '../componentes/MisTrabajos';
 
 /** Elegir unidad de trabajo (en la base de datos, «empresa»): solo si tiene más de una y aún no ha elegido. */
 export function ElegirEmpresa() {
@@ -51,6 +52,7 @@ export function Inicio({ ir, configurable }: { ir: (r: string) => void; configur
       <h1 className="titulo">Hola, {nombre}</h1>
       <Tablon />
       <MisNotificaciones ir={ir} />
+      <TarjetaMisTrabajos />
       {varias ? unidades.map((e) => (
         <ConEmpresa key={e.id} empresa={e}>
           <h2 className="inicio-unidad">{e.nombre}</h2>

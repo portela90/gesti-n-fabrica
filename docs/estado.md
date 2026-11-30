@@ -1160,6 +1160,19 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   Pruebas: `aceites.spec.ts` (ajustada), `almacen-plazos.spec.ts` (+1), `pistones.spec.ts` (+1).
 - **Coladas · lupa en todas las pestañas (30/11, elegido por Cristian):** «🔍 Buscar» junto a la campana abre el buscador («Pregunta lo que
   necesites») desde cualquier pestaña (en Informes ya está arriba). Prueba: `coladas-buscador.spec.ts` (+1).
+- **LO MENOR DEL COTEJO, TANDA 4: LIMPIEZA E INICIO (30/11; 0080 SIN APLICAR; elegido por Cristian).**
+  - **«¿Es la misma o es otra cosa?»** al abrir un trabajo suelto que es un problema (aceite, derrame, fuga…): si hubo algo del mismo tema en el
+    mismo sitio en los últimos 6 días (trabajo o incidencia), se enseña con sus fotos y quién, y se elige «Sí, vuelve a pasar» o «No, es
+    otra cosa» (queda en la nota del trabajo). Función `limpieza.parecido` (la ve también el operario: solo título, fecha, quién y fotos).
+    Distinto de la vieja: los problemas repetidos se siguen juntando solos; «No es lo mismo» se quita en Incidencias.
+  - **Frecuencia de limpieza** de cada máquina (sin fijar, cada día, semanal, cada 2 semanas, mensual), en su ficha (quien prepara
+    Limpieza); en la lista de máquinas, «Atrasado N días», «Toca hoy» o «Al día · toca en N d», lo más urgente primero. Tabla
+    `limpieza.frecuencias` (con historial).
+  - **«Mis trabajos»** en Inicio: el tablero privado (Pendiente · En marcha · Esperando · Hecho), con prioridad, para cuándo («Vencido»,
+    «Hoy»), notas, ‹ › entre columnas y borrar; la tarjeta con las cifras y los 3 primeros (la ven quien lleva gente o quien ya tiene
+    algo apuntado). Tabla `nucleo.mis_tareas`, privada de verdad (solo su dueño; **sin historial**, para que nadie más lo vea); la
+    migración trae las 2 de la vieja. `src/componentes/MisTrabajos.tsx`.
+  Migración **0080**; pruebas: BD 123 (14); `corregir-trabajos.spec.ts` (+1), `midia.spec.ts` (+1), `mis-trabajos.spec.ts` (3).
 
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist

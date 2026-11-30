@@ -141,11 +141,27 @@ export interface EstadoMaquina { activo_id: string; codigo: string; nombre: stri
   ult_otra: string | null; ult_otra_que: string | null; ult_otra_quien: string | null; abiertos: number }
 type Nivel = 'ok' | 'warn' | 'bad' | 'sin';
 /** «Limpiado hace N días» / «Nunca limpiado» (como la vieja). */
-export function estadoLimpieza(e: { ult_limpieza: string | null; ult_otra: string | null }): { k: Nivel; t: string } {
-  if (!e.ult_limpieza) return { k: 'sin', t: e.ult_otra ? 'Sin limpieza apuntada' : 'Nunca limpiado' };
+export function estadoLimpieza(e: { ult_limpieza: string | null; ult_otra: string | null }, cada?: number | null): { k: Nivel; t: string; d: number | null } {
+  if (!e.ult_limpieza) return { k: cada ? 'bad' : 'sin', t: e.ult_otra ? 'Sin limpieza apuntada' : 'Nunca limpiado', d: null };
   const d = diasDesde(e.ult_limpieza);
-  return { k: 'sin', t: d === 0 ? 'Limpiado hoy' : `Limpiado hace ${d} día${d > 1 ? 's' : ''}` };
+  // con frecuencia (como la vieja): «Toca hoy», «Atrasado N días» o «Al día · toca en N d»
+  if (cada) {
+    if (d > cada) return { k: 'bad', t: `Atrasado ${d - cada} día${d - cada > 1 ? 's' : ''}`, d };
+    if (d === cada) return { k: 'warn', t: 'Toca hoy', d };
+    return { k: 'ok', t: d === 0 ? 'Limpiado hoy' : `Al día · toca en ${cada - d} d`, d };
+  }
+  return { k: 'sin', t: d === 0 ? 'Limpiado hoy' : `Limpiado hace ${d} día${d > 1 ? 's' : ''}`, d };
 }
+/** Cada cuántos días toca limpiar cada máquina (limpieza.frecuencias). */
+export function useFrecuencias() {
+  const { empresa } = useSesion();
+  const [F, setF] = useState<Record<string, number>>({});
+  const cargar = useCallback(() => { if (!empresa) return; void limp().from('frecuencias').select('activo_id, dias').eq('empresa_id', empresa.id)
+    .then(({ data }) => setF(Object.fromEntries(((data ?? []) as { activo_id: string; dias: number }[]).map((x) => [x.activo_id, x.dias])))); }, [empresa]);
+  useEffect(() => { cargar(); }, [cargar]);
+  return { F, cargar };
+}
+const FRECUENCIAS: [number | null, string][] = [[null, 'Sin fijar'], [1, 'Cada día'], [7, 'Semanal'], [14, 'Cada 2 semanas'], [30, 'Mensual']];
 /** El vaciado de un horno (como la vieja): sin fecha, atrasado, «vaciar antes del…» (30 días antes) o al día. */
 export function estadoVaciado(e: { horno_id: string | null; vaciar_dias: number | null; vaciado_excepcion: string | null; ult_vaciado: string | null }): { k: Nivel; t: string } | null {
   if (!e.horno_id || !e.vaciar_dias) return null;
@@ -167,6 +183,7 @@ export function Maquinas({ alCerrar, alGuardar }: { alCerrar: () => void; alGuar
   const [tipo, setTipo] = useState<string>('');
   const [vaciar, setVaciar] = useState(false);
   const [ficha, setFicha] = useState<string | null>(null);
+  const { F: frec, cargar: cargarFrec } = useFrecuencias();
   const cargar = useCallback(() => {
     if (!empresa) return;
     limp().rpc('maquinas_estado', { p_empresa: empresa.id }).then(({ data, error: e }) => {
@@ -175,11 +192,14 @@ export function Maquinas({ alCerrar, alGuardar }: { alCerrar: () => void; alGuar
     });
   }, [empresa]);
   useEffect(() => { cargar(); }, [cargar]);
-  if (ficha) return <FichaMaquina activo={ficha} alVolver={() => { setFicha(null); cargar(); }} alGuardar={alGuardar} />;
+  if (ficha) return <FichaMaquina activo={ficha} alVolver={() => { setFicha(null); cargar(); cargarFrec(); }} alGuardar={alGuardar} />;
   const tipos = [...new Set((L ?? []).map((m) => m.tipo).filter((x): x is string => !!x))];
   const tocaVaciar = (L ?? []).filter((m) => { const v = estadoVaciado(m); return v && (v.k === 'bad' || v.k === 'warn'); });
   const q = buscar.trim().toLowerCase();
-  const V = (vaciar ? tocaVaciar : (L ?? []).filter((m) => !tipo || m.tipo === tipo)).filter((m) => !q || `${m.codigo} ${m.nombre ?? ''}`.toLowerCase().includes(q));
+  // lo más urgente primero (atrasado, toca hoy), como la vieja; el resto por código
+  const urg = (m: EstadoMaquina) => { const l = estadoLimpieza(m, frec[m.activo_id]); return l.k === 'bad' ? 0 : l.k === 'warn' ? 1 : 2; };
+  const V = (vaciar ? tocaVaciar : (L ?? []).filter((m) => !tipo || m.tipo === tipo)).filter((m) => !q || `${m.codigo} ${m.nombre ?? ''}`.toLowerCase().includes(q))
+    .sort((a, b) => urg(a) - urg(b));
   return (
     <Ventana titulo="Inyectoras y hornos" alCerrar={alCerrar}>
       {error ? <p className="error" role="alert">{error}</p> : !L ? <p className="cargando" aria-busy="true">Cargando…</p> : <>
@@ -189,7 +209,7 @@ export function Maquinas({ alCerrar, alGuardar }: { alCerrar: () => void; alGuar
           {tipos.map((t) => <button key={t} type="button" className="chip" aria-pressed={tipo === t && !vaciar} onClick={() => { setTipo(t); setVaciar(false); }}>{t}</button>)}
           {L.some((m) => m.horno_id) && <button type="button" className="chip" aria-pressed={vaciar} onClick={() => setVaciar((x) => !x)}>Toca vaciar ({tocaVaciar.length})</button>}
         </div>
-        <div className="lista">{V.map((m) => { const l = estadoLimpieza(m), v = estadoVaciado(m);
+        <div className="lista">{V.map((m) => { const l = estadoLimpieza(m, frec[m.activo_id]), v = estadoVaciado(m);
           return <button key={m.activo_id} type="button" className="fila" onClick={() => setFicha(m.activo_id)}>
             <span className="fila-txt"><b>{m.nombre || m.codigo}</b>
               <small>{[m.nombre ? m.codigo : null, m.nave, m.ult_limpieza_quien ? `último: ${m.ult_limpieza_quien.split(' ')[0]}` : null, m.abiertos ? `${m.abiertos} abierta${m.abiertos > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')}</small></span>
@@ -256,6 +276,7 @@ export function FichaMaquina({ activo, alVolver, alGuardar }: { activo: string; 
         <p className="nota" style={{ marginTop: 0 }}>{[F.nombre ? F.codigo : null, F.tipo, F.nave, F.horno?.modelo ? `Modelo ${F.horno.modelo}` : null,
           F.horno?.capacidad_kg ? `${F.horno.capacidad_kg} kg` : null, F.horno?.maquina ? `horno de la ${F.horno.maquina}` : null].filter(Boolean).join(' · ')}</p>
         {v && <p className={`cuadre ${v.k === 'bad' ? 'cuadre-mal' : v.k === 'warn' ? 'cuadre-ojo' : 'cuadre-ok'}`}>{v.t}{F.horno?.vaciar_dias ? ` (se vacía cada ${F.horno.vaciar_dias} días)` : ''}</p>}
+        <Frecuencia activo={F.activo} ultima={ultimo('Limpieza')?.fin?.slice(0, 10) ?? null} />
         {abiertos.length > 0 && <section aria-label="Abiertas"><h3 className="subtitulo">Abiertas ({abiertos.length})</h3>
           <div className="lista">{abiertos.map((r) => <div key={r.id} className="fila cuadre-ojo"><span className="fila-txt"><b>{r.accion ?? r.titulo}</b><small>{[r.quien ? `para ${r.quien}` : null, linea(r)].filter(Boolean).join(' · ')}</small></span></div>)}</div></section>}
         <section aria-label="Lo último"><h3 className="subtitulo">Lo último</h3>
@@ -518,4 +539,25 @@ export function ElegirCambios({ horno, alCambiar }: { horno: string; alCambiar: 
             </div>)}</div>)}</>}</>}
     </section>
   );
+}
+
+/** La frecuencia de limpieza de una máquina («cada día / semanal / cada 2 semanas / mensual»), con «Toca hoy» o «Atrasado»; la cambia quien
+ *  prepara Limpieza (como la vieja). */
+function Frecuencia({ activo, ultima }: { activo: string; ultima: string | null }) {
+  const { empresa, puede } = useSesion();
+  const { F, cargar } = useFrecuencias();
+  const cada = F[activo] ?? null, l = estadoLimpieza({ ult_limpieza: ultima, ult_otra: null }, cada);
+  const edita = puede('limpieza.plan.editar');
+  async function poner(d: number | null) {
+    const { error } = d === null ? await limp().from('frecuencias').delete().eq('activo_id', activo)
+      : await limp().from('frecuencias').upsert({ activo_id: activo, empresa_id: empresa!.id, dias: d, actualizado: new Date().toISOString() }, { onConflict: 'activo_id' });
+    if (error) return aviso(textoError(error.message));
+    aviso(d === null ? 'Frecuencia quitada' : 'Frecuencia puesta'); cargar();
+  }
+  if (!cada && !edita) return null;
+  return <section aria-label="Frecuencia de limpieza">
+    {cada && <p className={`cuadre ${l.k === 'bad' ? 'cuadre-mal' : l.k === 'warn' ? 'cuadre-ojo' : 'cuadre-ok'}`}>{l.t} (se limpia {FRECUENCIAS.find((x) => x[0] === cada)?.[1].toLowerCase() ?? `cada ${cada} días`})</p>}
+    {edita && <div className="campo"><span>Cada cuánto se limpia</span><div className="chips" role="group" aria-label="Cada cuánto se limpia">
+      {FRECUENCIAS.map(([d, t]) => <button key={t} type="button" className="chip" aria-pressed={cada === d} onClick={() => void poner(d)}>{t}</button>)}</div></div>}
+  </section>;
 }

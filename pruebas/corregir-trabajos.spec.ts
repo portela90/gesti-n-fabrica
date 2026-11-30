@@ -55,6 +55,24 @@ test('lo urgente se ve en la lista y dentro; quién lo abrió', async ({ page })
   expect(err).toEqual([]);
 });
 
+test('abrir un problema: si hubo algo parecido en el mismo sitio, «¿Es la misma o es otra cosa?» (cotejo, 30/11)', async ({ page }) => {
+  const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(), rpc: { ...rpc(),
+    parecido: () => ({ id: 'tx', que: 'trabajo', titulo: 'Derrame de aceite', fecha: hoy, quien: 'Ana Prueba', fotos: [] }) } });
+  await page.goto('./#/m/limpieza');
+  await page.getByRole('button', { name: '+ Trabajo' }).click();
+  const v = page.getByRole('dialog', { name: 'Nuevo trabajo' });
+  await v.getByLabel('¿Dónde?').fill('F30');
+  await v.getByLabel('¿No está? Escríbelo').fill('Hay aceite');
+  await v.getByRole('button', { name: 'Crear' }).click();
+  const q = page.getByRole('dialog', { name: '¿Es la misma o es otra cosa?' });
+  await expect(q).toContainText('ya hubo «Derrame de aceite» en el mismo sitio (Ana Prueba)');
+  expect(cuerpo(sim, 'crear_trabajo')).toHaveLength(0);
+  await q.getByRole('button', { name: 'No, es otra cosa' }).click();
+  await expect.poll(() => cuerpo(sim, 'crear_trabajo').length).toBe(1);
+  expect(cuerpo(sim, 'crear_trabajo')[0]).toMatchObject({ p_titulo: 'Hay aceite', p_lugar: 'F30', p_nota: expect.stringMatching(/^No es lo mismo que «Derrame de aceite» del /) });
+  expect(cuerpo(sim, 'parecido')[0]).toMatchObject({ p_texto: 'Hay aceite', p_lugar: 'F30' });
+});
+
 test('abrir un trabajo con dónde, zona, detalles, urgente y fotos', async ({ page }) => {
   const sim = await simular(page, { dentro: true, sesion: sesion(), tablas: tablas(), rpc: rpc() });
   await page.goto('./#/m/limpieza');

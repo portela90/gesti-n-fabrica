@@ -1073,3 +1073,7 @@ a.problemas-repetidos { display: block; text-decoration: none; color: inherit; m
 .cb-res { display: grid; gap: 4px; margin: 8px 0; padding: 8px; border-radius: var(--radio); background: color-mix(in srgb, var(--suave) 8%, transparent); }
 .cb-res-l { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .cb-res-l.falta { color: #b45309; }
 .cb-grupo { border-top: 1px solid var(--linea); padding-top: 8px; margin-top: 8px; }
+
+/* Mis trabajos */
+.mis-cols { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.mis-col { min-width: 0; }

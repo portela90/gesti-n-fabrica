@@ -337,3 +337,15 @@ test('terminar la limpieza de un horno diciendo que se cambió el cono: lo hecho
   expect(sim.find((l) => l.ruta.includes('/rpc/terminar'))!.cuerpo).toMatchObject({ p_trabajo: 't10', p_cambios: ['Cambio de cono'], p_motivo: 'Tolva atascada',
     p_piezas: [{ articulo_id: 'a-cono', cantidad: 1, grupo: 'Cono' }] });
 });
+
+test('máquinas con frecuencia de limpieza: «Atrasado», «Toca hoy» o «Al día», lo más urgente primero (cotejo, 30/11)', async ({ page }) => {
+  const hace = (d: number) => new Date(Date.now() - d * 864e5).toISOString();
+  const m = (id: string, codigo: string, d: number) => ({ activo_id: id, codigo, nombre: null, tipo: 'Inyectora', nave: 'Nave 1', horno_id: null, vaciar_dias: null, vaciado_excepcion: null,
+    ult_limpieza: hace(d), ult_limpieza_quien: 'Ana Prueba', ult_vaciado: null, ult_otra: null, ult_otra_que: null, ult_otra_quien: null, abiertos: 0 });
+  const t = { ...tablas(), frecuencias: [{ activo_id: 'a1', empresa_id: UNIDAD, dias: 7 }, { activo_id: 'a2', empresa_id: UNIDAD, dias: 2 }, { activo_id: 'a3', empresa_id: UNIDAD, dias: 3 }] };
+  await simular(page, { dentro: true, sesion: sesion(), tablas: t, rpc: { ...rpc([]), maquinas_estado: () => [m('a1', 'F10', 1), m('a2', 'F20', 3), m('a3', 'F30', 3), m('a4', 'F40', 5)] } });
+  await page.goto('./#/m/limpieza');
+  await page.getByRole('button', { name: 'Máquinas', exact: true }).click();
+  const lista = page.getByRole('dialog', { name: 'Inyectoras y hornos' });
+  await expect(lista.locator('.lista .fila')).toHaveText([/F20.*Atrasado 1 día/, /F30.*Toca hoy/, /F10.*Al día · toca en 6 d/, /F40.*Limpiado hace 5 días/]);
+});

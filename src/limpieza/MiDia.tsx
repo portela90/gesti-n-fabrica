@@ -571,6 +571,7 @@ function CorregirTiempo({ t, alVolver, alGuardar }: { t: Trabajo; alVolver: () =
 }
 
 // ---------- crear un trabajo: de la lista o a mano ----------
+interface Parecido { id: string; que: string; titulo: string; fecha: string; quien: string | null; fotos: string[] }
 export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraInicial }: { alCerrar: () => void; alCrear: (id: string, hecho?: boolean, sinRed?: Trabajo) => void;
   personas?: { id: string; nombre: string; baja?: string | null }[]; fechaInicial?: string; paraInicial?: string }) {
   const { empresa } = useSesion();
@@ -609,16 +610,23 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraIn
   }, [empresa]); // eslint-disable-line react-hooks/exhaustive-deps
   const quien = para === '*varios' ? varios : para ? [para] : null;
   const puedeHecho = !quien && fecha === hoy();
-  async function crear(tarea: string | null) {
+  const [parecido, setParecido] = useState<Parecido | null>(null);
+  async function crear(tarea: string | null, nota: string | null = null) {
     setError(null);
     if (!tarea && !titulo.trim()) return setError('Escribe qué has hecho o elige uno de la lista.');
     if (para === '*varios' && !varios.length) return setError('Elige para quién es.');
+    // «¿Es la misma o es otra cosa?» (como la vieja): si es un problema y hubo algo parecido en el mismo sitio en 6 días, se pregunta antes
+    if (!tarea && nota === null && navigator.onLine) {
+      const { data } = await limp().rpc('parecido', { p_empresa: empresa!.id, p_texto: `${titulo.trim()} ${desc.trim()}`.trim(), p_activo: maquina || null,
+        p_ubicacion: zona || null, p_lugar: lugar.trim() || null });
+      if (data) { setParecido(data as Parecido); return; }
+    }
     setOcupado(true);
     // el id lo pone el móvil: sin red se guarda en la cola y se manda solo al volver la red (si llega dos veces, no se repite)
     let id: string = crypto.randomUUID();
     const args = { p_empresa: empresa!.id, p_fecha: fecha, p_tarea: tarea, p_titulo: tarea ? null : titulo.trim(),
       ...(maquina ? { p_activo: maquina } : {}), ...(quien ? { p_para: quien } : {}),
-      ...(lugar.trim() ? { p_lugar: lugar.trim() } : {}), ...(zona ? { p_ubicacion: zona } : {}), ...(desc.trim() ? { p_descripcion: desc.trim() } : {}), ...(urgente ? { p_urgente: true } : {}), p_id: id };
+      ...(lugar.trim() ? { p_lugar: lugar.trim() } : {}), ...(nota ? { p_nota: nota } : {}), ...(zona ? { p_ubicacion: zona } : {}), ...(desc.trim() ? { p_descripcion: desc.trim() } : {}), ...(urgente ? { p_urgente: true } : {}), p_id: id };
     let sinRed = !navigator.onLine;
     if (!sinRed) {
       const { data, error: e } = await limp().rpc('crear_trabajo', args);
@@ -647,6 +655,19 @@ export function NuevoTrabajo({ alCerrar, alCrear, personas, fechaInicial, paraIn
   }
   const vistas = (lista ?? []).filter((h) => !buscar.trim() || h.titulo.toLowerCase().includes(buscar.trim().toLowerCase()));
   const sitios = [...new Set((lista ?? []).map((h) => h.lugar).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'es'));
+  if (parecido) {
+    const f = new Date(`${parecido.fecha}T12:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'numeric' });
+    return (
+      <Ventana titulo="¿Es la misma o es otra cosa?" alCerrar={() => setParecido(null)} pie={<button type="button" className="boton sec" onClick={() => setParecido(null)}>Volver</button>}>
+        <p style={{ marginTop: 0 }}>El {f} ya hubo <b>«{parecido.titulo}»</b> en el mismo sitio{parecido.quien ? ` (${parecido.quien})` : ''}. ¿Es lo mismo, que vuelve a pasar, o es otra cosa?</p>
+        {parecido.fotos.length > 0 && <FotosTrabajo rutas={parecido.fotos} />}
+        <div className="acciones-cal">
+          <button type="button" className="boton" onClick={() => { const n = `Vuelve a pasar (lo del ${f})`; setParecido(null); void crear(null, n); }}>Sí, vuelve a pasar</button>
+          <button type="button" className="boton sec" onClick={() => { const n = `No es lo mismo que «${parecido.titulo}» del ${f}`; setParecido(null); void crear(null, n); }}>No, es otra cosa</button>
+        </div>
+      </Ventana>
+    );
+  }
   return (
     <Ventana titulo="Nuevo trabajo" alCerrar={alCerrar}>
       {personas && <>
