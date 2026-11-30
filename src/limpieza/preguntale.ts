@@ -11,6 +11,8 @@ import {
   DIAS_LARGOS, type Ajustes, type DatosInv, type Investigacion, type Repetido,
 } from './investigar';
 import { fichas, mesAMes, MOTIVO, nombreMes, type DiaHoras, type Ficha, type Motivo } from '../componentes/horasPersonas';
+import type { Sust } from './informe';
+import { bolsa, extraPorDia, festivos, frenteHorario, horario, reparto, sustituciones, type DatosHoras } from './preguntaleHoras';
 
 // ---------- datos ----------
 export interface DicEntrada { id: string; tipo: 'persona' | 'lugar' | 'problema' | 'frase' | 'grupo' | 'favorita'; palabra: string; valor: string | null }
@@ -20,7 +22,9 @@ export interface DatosPreg extends DatosInv {
   temas: { nombre: string; palabras: string[] }[];
   naves: string[]; maquinas: string[];
 }
-export interface Contexto { D: DatosPreg; dias: DiaHoras[] | null; dic: DicEntrada[]; aj: Ajustes; hoy: string; pantalla: { d0: string; d1: string; t: string } }
+export interface Contexto { D: DatosPreg; dias: DiaHoras[] | null; dic: DicEntrada[]; aj: Ajustes; hoy: string; pantalla: { d0: string; d1: string; t: string };
+  /** Quién cubre a quién y desde qué lunes cuenta la bolsa (para las preguntas de horas). */
+  sust?: Sust[]; bolsaInicio?: string | null }
 export interface Periodo { d0: string; d1: string; t: string }
 export type Intencion = 'personas' | 'res' | 'pend' | 'naves' | 'pasar' | 'mejora' | 'ahorro' | 'vuelto' | 'avisos' | 'sobra' | 'sat' | 'evo' | 'rep' | 'cal' | 'gen';
 export type Grupo = 'hora' | 'semmes' | 'turno' | 'per' | 'sit' | 'dsem' | 'sem' | 'mes' | 'trab' | 'tipo' | null;
@@ -111,15 +115,22 @@ export function periodoQ(t: string, h: string): Periodo | null {
 }
 
 // ---------- qué se quiere saber ----------
-export type Medida = 'baja' | 'vacaciones' | 'permiso' | 'faltas' | 'extra' | 'fuera' | 'dias' | 'horas';
+export type Medida = 'baja' | 'vacaciones' | 'permiso' | 'faltas' | 'extra' | 'fuera' | 'dias' | 'horas' | 'sust' | 'bolsa' | 'difh' | 'horario' | 'festivo';
 /** De personas: bajas, vacaciones, permisos, faltas, extra, fuera de presupuesto, días y horas trabajadas. */
 export function medidaQ(t: string): Medida | null {
+  // las de la parte 9 del cotejo, antes que las demás (llevan palabras de ellas)
+  if (/(sustitu|ha cubierto|han cubierto|cubriendo a|cubrir a)/.test(t)) return 'sust';
+  if (/\bbolsa\b/.test(t)) return 'bolsa';
+  if (/(horas de mas|horas de menos|de mas o de menos|(mas|menos) (horas )?(de|que) (su|el) horario|frente a su horario|sobre su horario)/.test(t)) return 'difh';
+  if (/((que|cual es (el|su)) (horario|turno)|horario (tiene|hace|lleva)|horario de\b)/.test(t)) return 'horario';
   if (/\b(bajas?|enferm\w*|incapacidad)\b/.test(t) && !/\bdados? de baja\b/.test(t)) return 'baja';
   if (/vacacion/.test(t)) return 'vacaciones';
   if (/\bpermisos?\b/.test(t)) return 'permiso';
   if (/\b(faltas?|ausencias?|absentismo|ha faltado|han faltado|falto|faltaron)\b/.test(t)) return 'faltas';
   if (/fuera de presupuesto/.test(t)) return 'fuera';
   if (/\b(horas? extras?|extras)\b/.test(t)) return 'extra';
+  if (/\bfestivos?\b/.test(t) && /(trabaj|venido|horas)/.test(t)) return 'festivo';
+  if (/cuant[oa]s (sabados|domingos|lunes|martes|miercoles|jueves|viernes|findes|fines de semana) (ha |han )?(trabajado|venido|ido)/.test(t)) return 'dias';
   if (/(dias (ha |han )?trabajad|cuantos dias (ha |han )?(trabajado|venido|ido))/.test(t)) return 'dias';
   if (/(horas (ha |han )?trabajad|horas (ha |han )?hecho|cuanto (ha |han )?trabajado|ha trabajado|han trabajado|horas de trabajo)/.test(t)) return 'horas';
   return null;
@@ -579,7 +590,7 @@ export function contesta(E: Entendido, C: Contexto, A: Ayudas): Respuesta {
 }
 
 // ---------- personas (nuevo) ----------
-const MEDIDA: Record<Medida, { t: string; unidad: 'dias' | 'h'; v: (f: Ficha) => number; motivos?: Motivo[] }> = {
+const MEDIDA: Record<Exclude<Medida, 'sust' | 'bolsa' | 'difh' | 'horario' | 'festivo'>, { t: string; unidad: 'dias' | 'h'; v: (f: Ficha) => number; motivos?: Motivo[] }> = {
   baja: { t: 'días de baja', unidad: 'dias', v: (f) => f.faltas.baja, motivos: ['baja'] },
   vacaciones: { t: 'días de vacaciones', unidad: 'dias', v: (f) => f.faltas.vacaciones, motivos: ['vacaciones'] },
   permiso: { t: 'días de permiso', unidad: 'dias', v: (f) => f.faltas.permiso, motivos: ['permiso'] },
@@ -593,19 +604,28 @@ const num = (x: number, u: 'dias' | 'h') => (u === 'h' ? `${(Math.round(x * 100)
 function personas(E: Entendido, C: Contexto): Respuesta {
   const r: Respuesta = { frase: '', cols: null, filas: [], L: [] };
   if (!C.dias) { r.frase = 'Para preguntar por bajas, vacaciones u horas de las personas hace falta tener Personal y poder ver las horas.'; return r; }
-  const m = MEDIDA[E.medida!];
-  const F = fichas(C.dias, E.per.d0, E.per.d1, C.hoy);
+  const DS = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
+  const dTxt = E.dsem ? ` (los ${E.dsem.map((d) => DS[d]).join(' y ')})` : '';
+  const X: DatosHoras = { dias: C.dias, sust: C.sust ?? [], bolsaInicio: C.bolsaInicio ?? null, d0: E.per.d0, d1: E.per.d1, t: E.per.t + dTxt, hoy: C.hoy, pers: E.pers, menos: E.menos };
+  const nuevas: Partial<Record<Medida, (x: DatosHoras) => { frase: string; cols: string[] | null; filas: (string | number)[][] }>> = { sust: sustituciones, bolsa, difh: frenteHorario, horario, festivo: festivos };
+  if (nuevas[E.medida!]) {
+    const dsF = E.dsem && E.medida !== 'bolsa' && E.medida !== 'horario' ? C.dias.filter((d) => E.dsem!.includes(d.dow)) : C.dias;
+    return { ...r, ...nuevas[E.medida!]!({ ...X, dias: dsF }) };
+  }
+  const dias = E.dsem ? C.dias.filter((d) => E.dsem!.includes(d.dow)) : C.dias;
+  const m = MEDIDA[E.medida as keyof typeof MEDIDA];
+  const F = fichas(dias, E.per.d0, E.per.d1, C.hoy);
   const Fp = E.pers.length ? F.filter((f) => E.pers.includes(f.nombre)) : F;
   const persTxt = E.pers.length ? E.pers.join(' y ') : null;
   if (E.grupo === 'mes' || /mes a mes/.test(E.t)) {
     const id = Fp.length === 1 && E.pers.length ? Fp[0].persona_id : null;
-    const Ms = mesAMes(C.dias, E.per.d0, E.per.d1, C.hoy, id);
+    const Ms = mesAMes(dias, E.per.d0, E.per.d1, C.hoy, id);
     const vm = (x: typeof Ms[number]) => (E.medida === 'baja' ? x.baja : E.medida === 'vacaciones' ? x.vacaciones : E.medida === 'permiso' ? x.permiso
       : E.medida === 'faltas' ? x.baja + x.vacaciones + x.permiso + x.otro : E.medida === 'extra' ? x.extra : E.medida === 'fuera' ? x.fuera : E.medida === 'dias' ? x.diasTrab : x.horas);
     r.cols = ['Mes', mayus(m.t), ...(E.medida === 'baja' ? ['Bajas nuevas'] : [])];
     r.filas = Ms.map((x) => [nombreMes(x.mes), num(vm(x), m.unidad), ...(E.medida === 'baja' ? [x.bajas] : [])]);
     const top = [...Ms].sort((a, b) => vm(b) - vm(a))[0];
-    r.frase = `${mayus(m.t)} mes a mes ${E.per.t}${id ? ` de ${Fp[0].nombre}` : ' (todos)'}: ${num(Ms.reduce((s, x) => s + vm(x), 0), m.unidad)} en total` + (top && vm(top) ? `; el mes con más, ${nombreMes(top.mes)} (${num(vm(top), m.unidad)}).` : '.');
+    r.frase = `${mayus(m.t)} mes a mes ${X.t}${id ? ` de ${Fp[0].nombre}` : ' (todos)'}: ${num(Ms.reduce((s, x) => s + vm(x), 0), m.unidad)} en total` + (top && vm(top) ? `; el mes con más, ${nombreMes(top.mes)} (${num(vm(top), m.unidad)}).` : '.');
     return r;
   }
   if (E.pers.length && Fp.length === 1) {
@@ -614,30 +634,33 @@ function personas(E: Entendido, C: Contexto): Respuesta {
     const pTxt = (p: typeof per[number]) => `${p.desde === p.hasta ? `el ${fDM(p.desde)}` : `del ${fDM(p.desde)} al ${fDM(p.hasta)}`}${p.notas.length ? ` (${p.notas.join(', ')})` : ''}`;
     if (m.motivos) {
       r.cols = ['Qué', 'Desde', 'Hasta', 'Días', 'Nota']; r.filas = per.map((p) => [MOTIVO[p.motivo], fDMA(p.desde), fDMA(p.hasta), p.dias, p.notas.join(' · ')]);
-      r.frase = `${f.nombre} ${E.per.t}: ${v} ${m.t}` + (per.length ? `${E.medida === 'baja' ? ` en ${per.length} ${per.length === 1 ? 'baja' : 'bajas'}` : ''}: ${lista(per.map(pTxt), 4)}.` : '.');
+      r.frase = `${f.nombre} ${X.t}: ${v} ${m.t}` + (per.length ? `${E.medida === 'baja' ? ` en ${per.length} ${per.length === 1 ? 'baja' : 'bajas'}` : ''}: ${lista(per.map(pTxt), 4)}.` : '.');
     } else if (E.medida === 'extra' || E.medida === 'fuera') {
       const ds = f.extras.filter((e) => (E.medida === 'extra' ? e.extra : e.fuera) > 0);
       r.cols = ['Día', mayus(m.t), 'Motivo']; r.filas = ds.map((e) => [fCorta(e.fecha), num(E.medida === 'extra' ? e.extra : e.fuera, 'h'), e.nota ?? '']);
-      r.frase = `${f.nombre} ${E.per.t}: ${num(v, 'h')} ${m.t.replace(/^horas /, '')}` + (ds.length ? ` en ${ds.length} ${ds.length === 1 ? 'día' : 'días'}.` : '.');
+      r.frase = `${f.nombre} ${X.t}: ${num(v, 'h')} ${m.t.replace(/^horas /, '')}` + (ds.length ? ` en ${ds.length} ${ds.length === 1 ? 'día' : 'días'}.` : '.');
     } else if (E.medida === 'dias') {
       // «qué días ha trabajado»: cada día, con sus horas (pedido por Cristian en la app vieja: «bien especificado»)
       const ds = f.dias.filter((d) => Number(d.horas) > 0);
       r.cols = ['Día', 'Horas', 'Calendario']; r.filas = ds.map((d) => [fCorta(d.fecha), num(Number(d.horas), 'h'), d.nombre_dia ?? (d.tipo_dia === 'festivo' ? 'Festivo' : '')]);
-      r.frase = `${f.nombre} ${E.per.t}: ${f.diasTrab} días trabajados (${num(f.horas, 'h')})` + (ds.length ? `: ${lista(ds.map((d) => fCorta(d.fecha)), 6)}.` : '.');
+      r.frase = `${f.nombre} ${X.t}: ${f.diasTrab} días trabajados (${num(f.horas, 'h')})` + (ds.length ? `: ${lista(ds.map((d) => fCorta(d.fecha)), 6)}.` : '.');
     } else {
       r.cols = ['', 'Días', 'Horas']; r.filas = (['entre', 'sabado', 'domingo', 'festivo'] as const).map((c) => [({ entre: 'Entre semana', sabado: 'Sábados', domingo: 'Domingos', festivo: 'Festivos' })[c], f.porClase[c].dias, num(f.porClase[c].horas, 'h')]);
       r.filas.push(['Total', f.diasTrab, num(f.horas, 'h')]);
-      r.frase = `${f.nombre} ${E.per.t}: ${f.diasTrab} días trabajados y ${num(f.horas, 'h')} (previstas ${num(f.previstas, 'h')}).`;
+      r.frase = `${f.nombre} ${X.t}: ${f.diasTrab} días trabajados y ${num(f.horas, 'h')} (previstas ${num(f.previstas, 'h')}).`;
     }
     return r;
   }
-  if (E.pers.length && !Fp.length) { r.frase = `No hay horas de ${persTxt} ${E.per.t}.`; return r; }
+  if (E.pers.length && !Fp.length) { r.frase = `No hay horas de ${persTxt} ${X.t}.`; return r; }
   const L = [...Fp].sort((a, b) => (E.menos ? m.v(a) - m.v(b) : m.v(b) - m.v(a)) || a.nombre.localeCompare(b.nombre, 'es'));
-  r.cols = ['Persona', mayus(m.t), ...(E.medida === 'baja' ? ['Bajas'] : [])];
-  r.filas = L.map((f) => [f.nombre, num(m.v(f), m.unidad), ...(E.medida === 'baja' ? [f.periodos.filter((p) => p.motivo === 'baja').length] : [])]);
+  const rep3 = E.medida === 'dias' || E.medida === 'horas', ext3 = E.medida === 'extra';
+  r.cols = ['Persona', mayus(m.t), ...(E.medida === 'baja' ? ['Bajas'] : []), ...(rep3 || ext3 ? ['Entre semana', 'Sábados', ext3 ? 'Festivos y domingos' : 'Domingos y festivos'] : [])];
+  r.filas = L.map((f) => { const R3 = rep3 ? reparto(f.dias, E.medida === 'horas') : ext3 ? extraPorDia(f.dias) : null;
+    return [f.nombre, num(m.v(f), m.unidad), ...(E.medida === 'baja' ? [f.periodos.filter((p) => p.motivo === 'baja').length] : []),
+      ...(R3 ? [R3.entre, R3.sab, R3.dom].map((x) => num(x, m.unidad)) : [])]; });
   const tot = L.reduce((s, f) => s + m.v(f), 0), top = L[0];
-  r.frase = !L.length ? `No hay horas ${E.per.t}.` : !tot && m.unidad === 'dias' && E.medida !== 'dias' ? `Nadie tiene ${m.t} ${E.per.t}.`
-    : `Quien ${E.menos ? 'menos' : 'más'} ${m.t} ${E.per.t}: ${top.nombre} (${num(m.v(top), m.unidad)}`
+  r.frase = !L.length ? `No hay horas ${X.t}.` : !tot && m.unidad === 'dias' && E.medida !== 'dias' ? `Nadie tiene ${m.t} ${X.t}.`
+    : `Quien ${E.menos ? 'menos' : 'más'} ${m.t} ${X.t}: ${top.nombre} (${num(m.v(top), m.unidad)}`
       + (E.medida === 'baja' ? `, ${top.periodos.filter((p) => p.motivo === 'baja').length} ${top.periodos.filter((p) => p.motivo === 'baja').length === 1 ? 'baja' : 'bajas'}` : '') + `). En total, ${num(tot, m.unidad)} entre ${L.length} personas.`;
   return r;
 }
@@ -649,5 +672,7 @@ export const EJEMPLOS = ['¿Cuántas veces ha perdido aceite la F19 este año?',
   '¿A qué hora hay más derrames?', '¿Qué se ha quedado sin hacer esta semana?', 'Saturación de cada uno el mes pasado', '¿Qué días hay más derrames?', 'Tiempo perdido en problemas por semana',
   '¿Quién no pulsa Empezar?', '¿En qué se va el tiempo los sábados?',
   '¿Quién ha tenido más días de baja este año?', '¿Quién ha hecho más horas extra este mes?', 'Vacaciones de cada uno este año', 'Horas trabajadas mes a mes este año',
-  '¿Cuántas horas fuera de presupuesto este mes?'];
+  '¿Cuántas horas fuera de presupuesto este mes?', '¿Quién tarda más en los derrames de taladrina?', '¿Cuántos días ha trabajado cada uno el mes pasado?',
+  '¿Dónde se repiten las fugas de agua?', '¿Cuántas horas por sustitución este mes?', '¿Cómo va la bolsa de horas este mes?', '¿Quién ha trabajado en festivo este año?',
+  '¿Cuántos sábados ha trabajado cada uno este año?', '¿Quién ha hecho horas de más frente a su horario este mes?'];
 export { fDMA as fechaLarga };

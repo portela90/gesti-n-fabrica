@@ -1163,6 +1163,15 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   guardan en el móvil, el móvil pone el id del trabajo, sale al momento en la lista y se manda solo al volver la red (si llega dos veces,
   no se repite). Migración **0078** (`crear_trabajo` con `p_id`, `problema_quitar` con motivo obligatorio, `problemas_lista` para el
   encargado con fotos y `gestiona`); pruebas: BD 121 (14), 70 ajustada; `limpieza-problemas.spec.ts` (6), `incidencias.spec.ts` ajustada.
+- **PREGÚNTALE: «ENSÉÑALE» Y LAS PREGUNTAS DE HORAS (30/11, parte 9 del cotejo; sin migración, PUBLICADO).** Como la vieja. **Arreglado:**
+  «Enséñale» sacaba las personas y los temas de la última pregunta y, si no se había preguntado nada, salían vacíos; ahora salen de la lista
+  de personas y de los temas. **Entiende además:** horas por **sustitución** (cuántas, días y a quién cubre; las mismas cuentas que el
+  Resumen), la **bolsa de horas** (al empezar, variación y ahora, por semanas enteras, como el Excel mensual; carga los días desde que
+  empieza la bolsa), horas **de más o de menos frente a su horario** (día a día con la nota), **qué horario tiene** (jornada, horas a la
+  semana y horas de cada día), **quién ha trabajado en festivo**, y **filtrar por día de la semana** («cuántos sábados ha trabajado»,
+  «horas los domingos»). Al preguntar de todos, los días y horas salen **repartidos** (entre semana, sábados, domingos y festivos) y la
+  extra **separada** como en el Excel. Ejemplos nuevos (los 3 que faltaban de la vieja y los de horas). Las cuentas, en
+  `src/limpieza/preguntaleHoras.ts`; pruebas: `limpieza-preguntale-horas.spec.ts` (6), `preguntale.spec.ts` ajustada.
 
 - Al exponer `nucleo` en «Exposed schemas» (12/11) el esquema por defecto de la API de colada-mapri dejó de ser
   `public`: las llamadas que no dicen esquema (pg_net desde limpieza-cie) daban 404. Arreglado en Limpieza con la cabecera

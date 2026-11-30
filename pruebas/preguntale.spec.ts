@@ -104,7 +104,7 @@ test('motor: personas — días de baja de una persona y quién ha hecho más ho
   expect(a.r.frase).toBe('Bea Prueba este mes: 3 días de baja en 1 baja: del 09/11 al 11/11 (Gripe).');
   const b = pregunta('¿Quién ha hecho más horas extra este mes?');
   expect(b.r.frase).toBe('Quien más horas extra este mes: Ana Prueba (1 h). En total, 1 h entre 2 personas.');
-  expect(b.r.filas).toEqual([['Ana Prueba', '1 h'], ['Bea Prueba', '0 h']]);
+  expect(b.r.filas).toEqual([['Ana Prueba', '1 h', '1 h', '0 h', '0 h'], ['Bea Prueba', '0 h', '0 h', '0 h', '0 h']]);   // con la extra separada (parte 9 del cotejo)
   const c = pregunta('días de baja mes a mes desde el 1/10');
   expect(c.r.filas).toEqual([['octubre 2026', '0', 0], ['noviembre 2026', '3', 1]]);
 });

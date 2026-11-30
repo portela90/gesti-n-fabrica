@@ -1,7 +1,7 @@
 // «Pregúntale» (arriba de Investigar, solo el administrador): la caja de la pregunta, la respuesta y lo que aprende.
 // El motor (entender y contestar) está en preguntale.ts.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase } from '../nucleo/supabase';
+import { nucleo, supabase } from '../nucleo/supabase';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { bajarArchivo, cab, libro, neg } from '../componentes/informes';
@@ -9,8 +9,8 @@ import type { DiaHoras } from '../componentes/horasPersonas';
 import { limp, textoError } from './MiDia';
 import { fCorta, sumaD } from './informe';
 import { anterior, horasTxt, type Ajustes } from './investigar';
-import { Ayudas, contesta, EJEMPLOS, entiende, plano, type Contexto, type DatosPreg, type DicEntrada, type Entendido, type Periodo, type Respuesta } from './preguntale';
-import type { TrabInf } from './informe';
+import { Ayudas, contesta, EJEMPLOS, entiende, medidaQ, plano, type Contexto, type DatosPreg, type DicEntrada, type Entendido, type Periodo, type Respuesta } from './preguntale';
+import type { Sust, TrabInf } from './informe';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const QUE: Partial<Record<Entendido['int'], [string, string]>> = {
@@ -20,7 +20,8 @@ const QUE: Partial<Record<Entendido['int'], [string, string]>> = {
   cal: ['Quiero saber', 'quién no pulsa «Empezar»'],
 };
 const MEDIDA_TXT: Record<string, string> = { baja: 'las bajas', vacaciones: 'las vacaciones', permiso: 'los permisos', faltas: 'las faltas', extra: 'las horas extra',
-  fuera: 'las horas fuera de presupuesto', dias: 'los días trabajados', horas: 'las horas trabajadas' };
+  fuera: 'las horas fuera de presupuesto', dias: 'los días trabajados', horas: 'las horas trabajadas', sust: 'las horas por sustitución', bolsa: 'la bolsa de horas',
+  difh: 'las horas de más o de menos frente a su horario', horario: 'qué horario tiene', festivo: 'quién ha trabajado en festivo' };
 const TIPOS: [DicEntrada['tipo'], string, string, string][] = [
   ['persona', 'Una persona', 'Cuando escriba…', 'Es…'], ['lugar', 'Un lugar como se apunta', 'Lugar apuntado en los trabajos', 'Se llama…'],
   ['problema', 'Un tipo de problema', 'Cuando escriba…', 'Es un problema de…'], ['frase', 'Otras palabras', 'Cuando escriba…', 'Quiero decir…'],
@@ -65,6 +66,21 @@ export function Preguntale({ pantalla, aj }: { pantalla: Periodo; aj: Ajustes })
   const [lista, setLista] = useState<{ titulo: string; L: TrabInf[] } | null>(null);
   const [servido, setServido] = useState<'' | 'si' | 'no' | 'pidiendo'>('');
   const cache = useRef(new Map<string, { D: DatosPreg; dias: DiaHoras[] | null }>());
+  // quién cubre a quién y desde qué lunes cuenta la bolsa (para las preguntas de horas); personas y temas para «Enséñale»
+  const [extra, setExtra] = useState<{ sust: Sust[]; bolsaInicio: string | null; nombres: string[]; temas: string[] }>({ sust: [], bolsaInicio: null, nombres: [], temas: [] });
+  useEffect(() => {
+    const e = empresa!.id;
+    void Promise.all([
+      conHoras ? limp().from('sustituciones').select('ausente, sustituto, desde, hasta, nota').eq('empresa_id', e) : Promise.resolve({ data: [] }),
+      conHoras ? nucleo().from('ajustes').select('valor').eq('empresa_id', e).eq('modulo', 'personal').eq('clave', 'bolsa_inicio').is('centro_id', null).maybeSingle() : Promise.resolve({ data: null }),
+      puede('nucleo.persona.ver') ? nucleo().from('personas').select('nombre').eq('empresa_id', e).is('baja', null) : Promise.resolve({ data: [] }),
+      limp().from('temas').select('nombre').eq('empresa_id', e).is('baja', null).order('orden'),
+    ]).then(([s, b, p, t]) => {
+      const bi = (b.data as { valor: unknown } | null)?.valor;
+      setExtra({ sust: (s.data ?? []) as Sust[], bolsaInicio: typeof bi === 'string' ? bi : null,
+        nombres: ((p.data ?? []) as { nombre: string }[]).map((x) => x.nombre), temas: ((t.data ?? []) as { nombre: string }[]).map((x) => x.nombre) });
+    });
+  }, [empresa, conHoras, puede]);
   const ultimo = useRef<{ D: DatosPreg; dias: DiaHoras[] | null } | null>(null);
   const cargarDic = useCallback(async () => {
     const { data } = await limp().from('preguntas_dic').select('id, tipo, palabra, valor').eq('empresa_id', empresa!.id).order('creado');
@@ -80,10 +96,12 @@ export function Preguntale({ pantalla, aj }: { pantalla: Periodo; aj: Ajustes })
       // primero, el periodo que dice la pregunta (con el anterior para comparar y 4 meses para los tiempos)
       const base: Contexto = { D: { trabajos: [], problemas: [], tareas: [], horarios: [], detalles: [], temas: [], naves: [], maquinas: [], unidad: '' }, dias: null, dic: dicAhora, aj, hoy: hoy(), pantalla };
       const E0 = entiende(pregunta, base, new Ayudas(base));
-      const A = anterior(E0.per.d0, E0.per.d1), d4 = sumaD(hoy(), -120), ini = A.d0 < d4 ? A.d0 : d4, k = `${ini}|${E0.per.d1}`;
+      const A = anterior(E0.per.d0, E0.per.d1), d4 = sumaD(hoy(), -120), ini0 = A.d0 < d4 ? A.d0 : d4;
+      // la bolsa se cuenta desde que empieza
+      const ini = medidaQ(E0.t) === 'bolsa' && extra.bolsaInicio && extra.bolsaInicio < ini0 ? extra.bolsaInicio : ini0, k = `${ini}|${E0.per.d1}`;
       const datos = cache.current.get(k) ?? await cargar(empresa!.id, ini, E0.per.d1, conHoras);
       cache.current.set(k, datos); ultimo.current = datos;
-      const C: Contexto = { ...base, D: datos.D, dias: datos.dias };
+      const C: Contexto = { ...base, D: datos.D, dias: datos.dias, sust: extra.sust, bolsaInicio: extra.bolsaInicio };
       const Ay = new Ayudas(C), E = entiende(pregunta, C, Ay), r = contesta(E, C, Ay);
       const { data } = await limp().from('preguntas').insert({ empresa_id: empresa!.id, q: pregunta, respuesta: r.frase.slice(0, 4000),
         entendido: { periodo: E.per, personas: E.pers, sitio: E.sitio, problema: E.cat, dia: E.dsem, palabras: E.libres, ignoradas: E.ignoradas, que: E.int, grupo: E.grupo, medida: E.medida } })
@@ -115,8 +133,9 @@ export function Preguntale({ pantalla, aj }: { pantalla: Periodo; aj: Ajustes })
   }
 
   const favoritas = dic.filter((d) => d.tipo === 'favorita');
-  const nombres = [...new Set([...(ultimo.current?.D.horarios.map((h) => h.nombre) ?? []), ...(ultimo.current?.dias?.map((d) => d.nombre) ?? [])])].sort((a, b) => a.localeCompare(b, 'es'));
-  const temas = ultimo.current?.D.temas.map((t) => t.nombre) ?? [];
+  // de la lista de personas y de temas (como la vieja), aunque aún no se haya preguntado nada
+  const nombres = [...new Set([...extra.nombres, ...(ultimo.current?.D.horarios.map((h) => h.nombre) ?? []), ...(ultimo.current?.dias?.map((d) => d.nombre) ?? [])])].sort((a, b) => a.localeCompare(b, 'es'));
+  const temas = [...new Set([...extra.temas, ...(ultimo.current?.D.temas.map((t) => t.nombre) ?? [])])];
   return (
     <section className="res-tarjeta">
       <div className="res-cab"><h3>Pregúntale</h3><button type="button" className="boton sec peq" onClick={() => setVerDic(true)}>Enséñale</button></div>
