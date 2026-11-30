@@ -20,6 +20,7 @@ import { evaluar, PantallaReglas } from '../componentes/Reglas';
 import { Generador } from '../componentes/Generador';
 import { EJEMPLOS, filtrosColadas, leerIr, metricasColadas } from './avisos';
 import { confColadas } from './generador';
+import { Buscador } from './Buscador';
 import { Incidencias, incidAbiertas, IncidMes, ProveedoresAno, Trazabilidad } from './Incidencias';
 import { aprobLista, Graficos, InformeAnual, PorAprobar, Registro, RegistroMes, Repaso } from './Informes2';
 import {
@@ -33,6 +34,7 @@ const PILL = { ok: 'chapa firmado', bad: 'chapa sin-cuadrar', warn: 'chapa pendi
 export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
   const [vista, setVista] = useState(() => leerIr('informes'));
   const [gen, setGen] = useState(false);
+  const [buscando, setBuscando] = useState(false);
   const [mesSel, setMesSel] = useState('');
   const ms = mesesConApuntes(D), act = mesDe(hoy());
   const [cierreMes, setCierreMes] = useState(() => ms.find((m) => m < act) || ms[0] || act);
@@ -59,6 +61,8 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
   const irMes = (m: string) => { setMesSel(m); if (m) { setF({ ...f, desde: `${m}-01`, hasta: finDeMes(m) }); if (ms.includes(m)) setCierreMes(m); } else setF({ ...f, desde: '', hasta: '' }); };
   return (
     <>
+      <Buscador D={D} recargar={recargar} activo={setBuscando} />
+      {!buscando && <>
       <AvisoCierre D={D} recargar={recargar} revisar={(m) => { setMesSel(''); setCierreMes(m); setVista('cierre'); }} />
       <BarraMeses D={D} sel={mesSel} ir={irMes} />
       {mesSel ? <FichaMes D={D} m={mesSel} recargar={recargar} alCierre={() => { setCierreMes(mesSel); setMesSel(''); setVista('cierre'); }} />
@@ -75,6 +79,7 @@ export function Informes({ D, recargar }: { D: DatosColadas; recargar: () => voi
           {vista === 'traza' && <Trazabilidad D={D} />}
           {vista === 'reglas' && <ReglasColadas D={D} recargar={recargar} />}
         </Panel>}
+      </>}
       {gen && <GeneradorColadas D={D} alCerrar={() => setGen(false)} recargar={recargar} />}
     </>
   );

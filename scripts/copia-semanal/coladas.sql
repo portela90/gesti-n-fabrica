@@ -386,6 +386,24 @@ begin
   on conflict (empresa_id, centro_id, modulo, clave) do nothing;
   insert into r_resumen select 22, 'Reglas e informes especiales', coalesce(sum(jsonb_array_length(valor)), 0), null from nucleo.ajustes where empresa_id = v_emp and modulo = 'coladas' and clave in ('reglas', 'informes');
 
+  -- ---------- el buscador (tanda 6c): las palabras enseñadas y las preguntas hechas (tablas sinonimos y consultas_log de la vieja, app «coladas») ----------
+  if to_regclass('public.sinonimos') is not null then
+    insert into coladas.sinonimos (empresa_id, palabra, significa, creado, creado_por)
+    select distinct on (lower(trim(palabra))) v_emp, left(lower(trim(palabra)), 80), left(trim(significa), 200), coalesce(creado, now()),
+           (select u.id from auth.users u where u.id = s.por)
+      from public.sinonimos s where s.app = 'coladas' and coalesce(trim(palabra), '') <> '' and coalesce(trim(significa), '') <> ''
+     order by lower(trim(palabra)), creado desc
+    on conflict (empresa_id, palabra) do update set significa = excluded.significa;
+  end if;
+  if to_regclass('public.consultas_log') is not null then
+    insert into coladas.preguntas (empresa_id, q, modo, entendida, ignoradas, util, origen, creado, creado_por)
+    select v_emp, left(c.q, 300), left(c.modo, 80), coalesce(c.entendida, true), coalesce(c.ignoradas, '{}'), case when c.util in (-1, 1) then c.util end,
+           'pregunta-vieja:' || c.id, coalesce(c.creado, now()), (select u.id from auth.users u where u.id = c.usuario)
+      from public.consultas_log c where c.app = 'coladas' and coalesce(trim(c.q), '') <> ''
+    on conflict (origen) do update set util = excluded.util;
+  end if;
+  insert into r_resumen select 23, 'Buscador: palabras enseñadas y preguntas', (select count(*) from coladas.sinonimos where empresa_id = v_emp) + (select count(*) from coladas.preguntas where empresa_id = v_emp), null;
+
   -- ---------- comprobación: fardos de cada colada (inventario + entra − sale, sin los históricos), vieja frente a nueva ----------
   insert into r_resumen
   select 8, 'Coladas con fardos distintos vieja / nueva', count(*), string_agg(nombre, ', ')

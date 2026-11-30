@@ -12,6 +12,10 @@ insert into nucleo.personas (empresa_id, nombre) values ('c7c7c7c7-0000-0000-000
 insert into nucleo.tipos_activo (id, empresa_id, codigo, nombre) values ('c7c7c7c7-0000-0000-0000-0000000000b1', 'c7c7c7c7-0000-0000-0000-000000000001', 'inyectora', 'Inyectora');
 insert into nucleo.activos (empresa_id, tipo_id, codigo) values ('c7c7c7c7-0000-0000-0000-000000000001', 'c7c7c7c7-0000-0000-0000-0000000000b1', 'F7');
 create table if not exists public.docs (col text, id text, data jsonb, primary key (col, id));
+create table if not exists public.sinonimos (app text, palabra text, significa text, por uuid, creado timestamptz default now());
+create table if not exists public.consultas_log (id bigint, app text, q text, modo text, entendida boolean, ignoradas text[], util smallint, usuario uuid, creado timestamptz default now());
+insert into public.sinonimos (app, palabra, significa, por) values ('coladas', 'Blancas', 'alsi9', '00000000-0000-0000-0000-00000000dead'), ('coladas', 'blancas', 'alsi 9', null), ('almacen', 'tornillo', 'perno', null);
+insert into public.consultas_log (id, app, q, modo, entendida, ignoradas, util) values (1, 'coladas', 'consumo de este mes', 'mov', true, '{}', 1), (2, 'coladas', 'cuántas blancas', 'col', false, '{cuantas}', -1), (3, 'almacen', 'tornillos', null, true, '{}', null);
 insert into public.docs values
   ('cfg', 'app', '{"minimos": {"Nave 1|L-2630": {"fardosNave": 30}}, "granalla": {"inicial": 1400, "min": 500}, "proveedores": ["Aluminios Uno", "Metales Dos"],
                    "candado": {"2026-09": {"ts": "2026-10-02T09:00:00Z", "por": "Jefa"}},
@@ -112,6 +116,8 @@ select pruebas.ok((select jsonb_array_length(valor) = 1 and valor->0->>'m' = 'fa
 select pruebas.ok((select (valor->0->'f'->>'nave')::uuid = (select id from r_nave where vieja = 'nave1') from nucleo.ajustes where modulo = 'coladas' and clave = 'reglas'), 'la regla, con la nave de la base de datos');
 select pruebas.ok((select (valor->0->'f'->>'mat')::uuid = (select id from coladas.aleaciones where codigo = 'L-2630') from nucleo.ajustes where modulo = 'coladas' and clave = 'reglas'), 'la regla, con la aleación de la base de datos');
 select pruebas.ok((select valor->0->>'nom' = 'Para gerencia' and valor->0->'opts' = '{}' from nucleo.ajustes where modulo = 'coladas' and clave = 'informes'), 'los informes especiales');
+select pruebas.ok((select count(*) = 1 and max(significa) in ('alsi9', 'alsi 9') and max(palabra) = 'blancas' from coladas.sinonimos), 'las palabras enseñadas de Coladas (una vez cada una)');
+select pruebas.ok((select count(*) = 2 and sum(util) = 0 and bool_and(creado_por is null) from coladas.preguntas), 'las preguntas de Coladas, con su voto');
 -- lo cambiado en la nueva se respeta al repetir
 update coladas.horneros_semana set personas = '{}', origen = null where puesto = 'cuchara';
 -- otra vez: no duplica; y lo quitado en la vieja se quita
