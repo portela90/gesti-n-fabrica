@@ -5,7 +5,7 @@ import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { Tabla, useOrdenador } from '../componentes/Tabla';
 import {
-  alm, almacenPorDefecto, almCorto, RELEVOS, relevoDeGestor, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, nomAlmacen, nomMes, plano, relevoAhora, signo, stockDe, textoError, todas, TIPOS,
+  alm, almacenPorDefecto, almCorto, RELEVOS, relevoDeGestor, codMaq, esArticuloPiston, fCorta, fLarga, fmt, hoy, nombreDe, nomAlmacen, nomMes, plano, relevoAhora, signo, stockDe, textoError, todas, TIPOS,
   type Catalogo, type Mov,
 } from './datos';
 import { libro, bajarArchivo, cab, type Celda } from '../componentes/informes';
@@ -104,8 +104,7 @@ export function FormMovimiento({ c, inicial, editar, alCerrar, alGuardar, soloSa
 
   const a = c.articulos.find((x) => x.id === art);
   // los pistones se apuntan como cambio de pistón (Almacén → Pistones), no como consumo suelto
-  const famPiston = c.familias.find((f) => f.codigo === ((c.ajustesCrudos.get('pistones') as { familia?: string } | undefined)?.familia ?? ''))?.id;
-  const esDePiston = !!a && !!famPiston && a.familia_id === famPiston;
+  const esDePiston = esArticuloPiston(c, art);
   const n = Number(String(cant).replace(',', '.'));
   const hay = art && desde ? stockDe(c, art, desde) - (editar ? signo(editar, desde) : 0) : 0;
   const teorico = art && desde && tipo === 'ajuste' ? stockEnFecha(c, art, desde, fecha) - (editar?.tipo === 'ajuste' ? editar.cantidad : 0) : 0;

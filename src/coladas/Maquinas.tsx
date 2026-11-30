@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso } from '../componentes/basicos';
 import { bloques, col, colorAl, dmy, fmt, granallaKg, hoy, key, lineas, mesDe, nombreAl, nombreLinea, nombreNave, nombreTurno, nomMes, type DatosColadas } from './datos';
+import { pendientesPlan } from './plan';
 import {
   CARG, cargadorRoto, cuentaMaq, desdeCargador, estadoMaq, faseCargador, finDeMes, laborables, mediaCamion, mesSig, prevision, primerEvMaq, relevosDia, turnoAhora,
 } from './dia';
@@ -76,7 +77,9 @@ export function Prevision({ D, naveF, matF }: { D: DatosColadas; naveF?: string;
   const filas = lineas(D).filter(([n, m]) => (!naveF || naveF === n) && (!matF || matF === m)).map(([n, m]) => {
     const k = key(n, m), x = P.lineas[k], b = B[k], mc = mediaCamion(D, m);
     const kgf = b && b.fa > 0 ? b.kg / b.fa : mc.kg && mc.fa ? mc.kg / mc.fa : 25000 / 37;
-    return { k, b, kgf, prev: 0, resto: x.dia * restan, sg: x.dia * diasSig, ...x };
+    // los camiones del Plan de este mes que aún no han llegado (como la vieja)
+    const prev = pendientesPlan(D).filter((e) => e.k === k && e.f > h && e.f.slice(0, 7) === mes).reduce((t, e) => t + (Number(e.fa) || 0), 0);
+    return { k, b, kgf, prev, resto: x.dia * restan, sg: x.dia * diasSig, ...x };
   }).filter((x) => x.maq > 0 || (x.b && x.b.fa > 0));
   const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('es-ES');
   const cam = (f: number, mt: string) => (f > 0 ? ` ≈ ${(Math.round((f / mediaCamion(D, mt).fa) * 10) / 10).toLocaleString('es-ES')} cam.` : '');

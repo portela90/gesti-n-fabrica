@@ -17,7 +17,7 @@ export type TipoUsado = 'cuenta' | 'clasif' | 'envio' | 'recep' | 'chat' | 'saca
 type PorD = Record<string, number>;
 export interface Usado { id: string; fecha: string; tipo: TipoUsado; datos: Record<string, unknown>; movimientos: string[]; creado: string; creado_por: string | null }
 export interface DatosPistones { conf: ConfPistones; cambios: Cambio[]; sap: Marca[]; usados: Usado[]; chatarra: { eur_kg_ref: number | null; pesos: PorD };
-  informe: { nombre?: string; email?: string; telefono?: string; ultimo?: string } }
+  informe: { nombre?: string; email?: string; telefono?: string; ultimo?: string; enviado_en?: string } }
 
 export const CONF_VACIA: ConfPistones = { familia: 'piston', diametros: [], motivos: [], destinos: [], rebaje: {}, taller: null, plazo_defecto: 28 };
 

@@ -4,13 +4,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
+import { waLink } from '../componentes/whatsapp';
 import { useOrdenador } from '../componentes/Tabla';
 import { PreguntaAveria, preguntaPor } from './Averias';
 import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, NIVEL, relevoAhora, relevoDeGestor, RELEVOS, stockDe, sumarDias, textoError, type Catalogo } from './datos';
 import {
   articuloDe, cambiosZona, cargarPistones, estadoUsados, eurKg, faltasAnio, filasDiametro, naveDe, pendientesSap, rebajeAlEnviar, rebajeAlRecibir, rebajes,
-  ultimoDiametro, urgeRecuperar, valorPiston, type Cambio, type DatosPistones, type EstadoUsados, type TipoUsado,
+  esPiston, ultimoDiametro, urgeRecuperar, valorPiston, type Cambio, type DatosPistones, type EstadoUsados, type TipoUsado,
 } from './pistones';
 
 export function usePistones(c: Catalogo | null) {
@@ -553,22 +554,31 @@ function Sap({ c, P, alCambiar }: { c: Catalogo; P: DatosPistones; alCambiar: ()
 function InformeDiario({ c, P, alCerrar, alGuardar }: { c: Catalogo; P: DatosPistones; alCerrar: () => void; alGuardar: () => void }) {
   const { empresa } = useSesion();
   const I = P.informe;
-  const ult = I.ultimo ?? null;
-  const pendAtras = P.cambios.filter((x) => ult && x.fecha <= ult && x.creado.slice(0, 10) > ult).map((x) => x.fecha).sort()[0];
+  const ult = I.ultimo ?? null, env = I.enviado_en ?? null;
+  // apuntado tarde: con fecha ya enviada, pero apuntado después de enviar (se guarda la hora del envío, como la vieja)
+  const tarde = (creado: string, fecha: string) => !!ult && fecha <= ult && (env ? creado > env : creado.slice(0, 10) > ult);
+  const pendAtras = P.cambios.filter((x) => tarde(x.creado, x.fecha)).map((x) => x.fecha).sort()[0];
+  const [repetir, setRepetir] = useState(false);
   const [desde, setDesde] = useState(pendAtras ?? (ult ? sumarDias(ult, 1) : hoy()));
   const [hasta, setHasta] = useState(hoy());
   const [nombre, setNombre] = useState(I.nombre ?? '');
   const [email, setEmail] = useState(I.email ?? '');
   const [tel, setTel] = useState(I.telefono ?? '');
   const [detalle, setDetalle] = useState(true);
-  const L = P.cambios.filter((x) => x.fecha >= desde && x.fecha <= hasta);
+  // lo ya enviado no se repite (salvo que se pida)
+  const nuevo = (creado: string, fecha: string) => repetir || !ult || fecha > ult || tarde(creado, fecha);
+  const L = P.cambios.filter((x) => x.fecha >= desde && x.fecha <= hasta && nuevo(x.creado, x.fecha));
+  // los pistones perdidos o robados: SAP los tiene que dar como consumidos (como la vieja)
+  const Lp = c.movs.filter((m) => m.perdida && m.tipo === 'salida' && esPiston(c, P.conf, m.articulo_id) && m.fecha >= desde && m.fecha <= hasta && nuevo(m.creado, m.fecha));
+  const diamDe = (art: string) => String(c.fichas.get(art)?.atributos?.diametro ?? c.articulos.find((a) => a.id === art)?.nombre ?? '');
   const porD = new Map<string, number>(); L.forEach((x) => porD.set(x.diametro, (porD.get(x.diametro) ?? 0) + x.cantidad));
   const codigo = (d: string) => { const a = articuloDe(c, P.conf, d); return a && /\d/.test(a.codigo) ? ` [${a.codigo}]` : ''; };
   const texto = [`Pistones consumidos del ${fLarga(desde)} al ${fLarga(hasta)}${nombre ? ` (para ${nombre})` : ''}`, '',
     'RESUMEN POR DIÁMETRO', ...[...porD].map(([d, n]) => `- ${d}${codigo(d)}: ${n}`), ...(porD.size ? [] : ['- Ninguno']),
+    ...(Lp.length ? ['', 'PERDIDOS O ROBADOS (dar como consumidos)', ...Lp.map((m) => `- ${fCorta(m.fecha)} · ${diamDe(m.articulo_id)}: ${m.cantidad}${m.nota ? ` · ${m.nota}` : ''}`)] : []),
     ...(detalle && L.length ? ['', 'DETALLE', ...L.map((x) => `- ${fCorta(x.fecha)} · ${codMaq(c, x.activo_id)} · ${x.diametro}${x.cantidad > 1 ? ` ×${x.cantidad}` : ''} · ${x.motivo ?? 'sin motivo'} · ${quien(c, x)} · ${dest(P, x.destino)}${x.nota ? ` · ${x.nota}` : ''}`)] : [])].join('\n');
   async function guardarAjuste(extra: Record<string, unknown> = {}) {
-    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'informe_pistones', p_valor: { nombre, email, telefono: tel, ultimo: ult, ...extra } });
+    const { error } = await alm().rpc('guardar_ajuste', { p_empresa: empresa!.id, p_clave: 'informe_pistones', p_valor: { nombre, email, telefono: tel, ultimo: ult, enviado_en: env, ...extra } });
     if (error) { aviso(textoError(error.message)); return false; }
     return true;
   }
@@ -577,20 +587,23 @@ function InformeDiario({ c, P, alCerrar, alGuardar }: { c: Catalogo; P: DatosPis
     const R: Celda[][] = [cab(['Material', 'Descripción', 'Cantidad'])]; [...porD].forEach(([d, n]) => { const a = articuloDe(c, P.conf, d); R.push([a?.codigo ?? '', `Pistón ${d}`, n]); });
     const D: Celda[][] = [cab(['Fecha', 'Máquina', 'Diámetro', 'Cantidad', 'Motivo', 'Responsable', 'Pistón usado', 'Nota'])];
     L.forEach((x) => D.push([fLarga(x.fecha), codMaq(c, x.activo_id), x.diametro, x.cantidad, x.motivo ?? '', quien(c, x), dest(P, x.destino), x.nota ?? '']));
+    Lp.forEach((m) => { const a = c.articulos.find((z) => z.id === m.articulo_id); R.push([a?.codigo ?? '', `Pistón ${diamDe(m.articulo_id)} (perdido o robado)`, m.cantidad]);
+      D.push([fLarga(m.fecha), '', diamDe(m.articulo_id), m.cantidad, 'PÉRDIDA O ROBO', '', '', m.nota ?? '']); });
     bajarArchivo(await libro([{ nombre: 'Consumo por material', filas: R, anchos: [14, 24, 10] }, { nombre: 'Detalle', filas: D, anchos: [11, 9, 10, 8, 22, 18, 26, 30] }]), `Pistones ${desde} a ${hasta}.xlsx`);
   }
   return (
     <Ventana titulo="Informe diario de pistones" alCerrar={alCerrar} pie={<>
       <button type="button" className="boton sec" onClick={copiar}>Copiar</button>
       <a className="boton sec" href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Pistones consumidos')}&body=${encodeURIComponent(texto)}`}>Correo</a>
-      <a className="boton sec" href={`https://wa.me/${tel.replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+      <a className="boton sec" href={waLink(tel, texto)} target="_blank" rel="noreferrer">WhatsApp</a>
       <button type="button" className="boton sec" onClick={excel}>Excel para SAP</button>
-      <button type="button" className="boton" onClick={async () => { if (await guardarAjuste({ ultimo: hasta })) { aviso('Marcado como enviado'); alGuardar(); } }}>Marcar como enviado</button></>}>
+      <button type="button" className="boton" onClick={async () => { if (await guardarAjuste({ ultimo: hasta > (ult ?? '') ? hasta : ult, enviado_en: new Date().toISOString() })) { aviso('Marcado como enviado'); alGuardar(); } }}>Marcar como enviado</button></>}>
       <div className="fila-campos">
         <label className="campo"><span>Desde</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label className="campo"><span>Hasta</span><input type="date" value={hasta} max={hoy()} onChange={(e) => setHasta(e.target.value)} /></label>
       </div>
-      {ult && <p className="nota">Último enviado: hasta el {fLarga(ult)}.{pendAtras ? ' Hay cambios apuntados después con fecha anterior: se incluyen.' : ''}</p>}
+      {ult && <p className="nota">Último enviado: hasta el {fLarga(ult)}.{pendAtras ? ' Hay cambios apuntados después con fecha anterior: se incluyen.' : ''} Lo ya enviado no se repite.</p>}
+      {ult && <label className="check"><input type="checkbox" checked={repetir} onChange={(e) => setRepetir(e.target.checked)} /> Incluir también lo ya enviado</label>}
       <details><summary>A quién se manda</summary>
         <label className="campo"><span>Nombre</span><input value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>
         <label className="campo"><span>Correo</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>

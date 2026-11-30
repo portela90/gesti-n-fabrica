@@ -25,7 +25,7 @@ function granallaDia(D: DatosColadas, ud: string | null) {
 }
 
 export function textoParte(D: DatosColadas, P: Record<string, Bloque>, ud: string | null) {
-  const gk = granallaKg(D), gc = granallaDia(D, ud);
+  const gk = granallaKg(D, ud), gc = granallaDia(D, ud);   // lo que quedaba al cierre de ese día (como el aluminio)
   const L = [`PARTE ${ud ? dmy(ud) : '—'}`];
   lineas(D).map(([n, m]) => P[key(n, m)]).filter((x) => x && (x.fa > 0 || x.kg > 0 || x.cUdFa > 0)).forEach((x) => {
     L.push(''); L.push(`${mayus(nombreNave(D, x.nave))} · ${nombreAl(D, x.mat)}`);
@@ -46,7 +46,7 @@ export function ParteDia({ D, pasaF, ubi, recargar }: { D: DatosColadas; pasaF: 
   const [copiar, setCopiar] = useState(false);
   const h = hoy(), ud = dia && dia <= h ? dia : diaParte(D);
   const P = ud ? bloques(D, ud, ud).B : bloques(D).B, ahora = bloques(D).B;
-  const gk = granallaKg(D), gc = granallaDia(D, ud);
+  const gk = granallaKg(D, ud), gc = granallaDia(D, ud);   // lo que quedaba al cierre de ese día (como el aluminio)
   const filas = lineas(D).map(([n, m]) => P[key(n, m)]).filter((x) => x && (x.fa > 0 || x.kg > 0 || x.cUdFa > 0) && pasaF(x.nave, x.mat));
   const despues = !!ud && ud < h && D.movs.some((r) => !r.h && r.f > ud && ['C', 'A', 'E', 'T'].includes(r.t));
   const dual = (fa: number, kg: number, fuerte?: boolean, cls = '') => <td className={`r num ${cls}`}><div style={fuerte ? { fontWeight: 600 } : undefined}>{fmt(fa)} f</div><div className="nota" style={{ margin: 0 }}>{fmt(kg)} kg</div></td>;
@@ -104,7 +104,7 @@ export function textoParteCompras(D: DatosColadas) {
     L.push(`Queda en externo: ${fmt(sum(ext))} f · ${fmt(sumK(ext))} kg`); ext.forEach((l) => L.push(`  ${l.nombre}: ${fmt(S[l.id].fa)} f · ${fmt(S[l.id].kg)} kg`));
     L.push(`Total ${nombreNave(D, n)} · ${nombreAl(D, m)}: ${fmt(sum(nave) + sum(ext))} f · ${fmt(sumK(nave) + sumK(ext))} kg`);
   });
-  const gk = granallaKg(D); L.push(''); L.push('GRANALLA DE COBRE');
+  const gk = granallaKg(D, fa); L.push(''); L.push('GRANALLA DE COBRE');
   const gc = D.movs.filter((r) => r.t === 'G' && !r.aj && r.f === fa && typeof r.kg === 'number' && r.kg < 0).reduce((s, r) => s - (r.kg ?? 0), 0);
   L.push(`Consumo del ${NOMDIAL[fDate(fa).getDay()]} ${dmy(fa)}: ${fmt(gc)} kg`); L.push(`Quedan: ${fmt(gk)} kg`);
   return L.join('\n');

@@ -35,7 +35,8 @@ const tablas = (conRelevos = true) => { k = 0; return ({
   'almacen.gestores': [], 'almacen.sinonimos': [], 'almacen.notas': [], 'almacen.dotacion': [], 'almacen.bajar': [],
   'almacen.precios': [{ empresa_id: U, articulo_id: P80, precio: 25, recuperado: null }, { empresa_id: U, articulo_id: TOL, precio: 100, recuperado: null }],
   'almacen.fichas': [{ articulo_id: P80, empresa_id: U, atributos: { diametro: 'Ø 80' }, maquinas: [], almacen_principal_id: GEN }],
-  'almacen.stock': [], 'almacen.movimientos': [salida(DA, TOL, 'Tarde'), salida(DB, TOL, null)],
+  'almacen.stock': [], 'almacen.movimientos': [salida(DA, TOL, 'Tarde'), salida(DB, TOL, null),
+    { ...salida(DB, TOL, 'Mañana'), perdida: true }],   // una pérdida no es gasto de la nave ni de nadie (cotejo, 30/11)
   // Ana: la rotura de su relevo (seguro) y el desgaste del día B (aprox.); Bea: el del día B. El de la Nave 2 no cuenta a nadie (no hay relevos ahí).
   'almacen.pistones': [pc(DA, 'ROTURA', 'Mañana'), pc(DB, 'DESGASTE', null), pc(DB, 'DESGASTE', 'Mañana', F70)],
   'almacen.sap': [], 'almacen.usados': [], 'almacen.eje_modelos': [], 'almacen.ejes': [], 'almacen.eje_reparaciones': [], 'almacen.eje_cuarentena': [],

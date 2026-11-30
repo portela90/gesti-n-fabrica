@@ -122,7 +122,7 @@ test('pedir al taller: el WhatsApp lleva los ejes y «Ya lo he enviado» apunta 
   await page.getByRole('button', { name: 'Pedir al taller que traiga' }).click();
   const v = page.getByRole('dialog', { name: 'Pedir al taller que traiga' });
   await expect(v.locator('.texto-pedido')).toContainText('2.7.A-3');
-  await expect(v.getByRole('link', { name: /WhatsApp a Taller Inventado/ })).toHaveAttribute('href', /wa\.me\/600000000/);
+  await expect(v.getByRole('link', { name: /WhatsApp a Taller Inventado/ })).toHaveAttribute('href', /wa\.me\/34600000000\?/);   // con el 34 delante (cotejo, 30/11)
   await v.getByRole('button', { name: /Ya lo he enviado/ }).click();
   await expect.poll(() => llamadas(ll, 'PATCH', '/rest/v1/eje_reparaciones').length).toBeGreaterThan(0);
   expect(llamadas(ll, 'PATCH', '/rest/v1/eje_reparaciones')[0]).toMatchObject({ traer: hoy(), a_pedir: false });

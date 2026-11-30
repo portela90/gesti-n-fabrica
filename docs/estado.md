@@ -1093,6 +1093,29 @@ Plan: 6 trozos hasta el 9/12 (1 base y stock, 2 el día a día, 3 entradas, 4 el
   vez que la producción y solo si ha cambiado). El relevo del Almacén se busca por el nombre del turno. Migración **0079**; pruebas: BD 122
   (11); `almacen-cruces.spec.ts` (4), `coladas-incidencias.spec.ts` (+1).
 
+## Cotejo de Coladas y Almacén (30/11)
+Cinco revisores compararon las apps viejas de Coladas y del Almacén con la nueva (363 cosas; página: https://claude.ai/artifact/GXqumMgvBv3aetrijRwVdv).
+Coladas está casi completa; al Almacén le falta más. **Decidido por Cristian (30/11):** antes del 9/12 los fallos, la hoja del cobre de
+Coladas, los precios y la ficha del artículo, los plazos y el Almacén sin red; lo grande del Almacén que avisaba solo (desviaciones de
+consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y su buscador de preguntas, **después del cambio**.
+- **ARREGLOS DEL COTEJO, TANDA 1 (30/11, sin migración, PUBLICADO).**
+  - Almacén · **Apuntar**: un pistón escrito o dictado ya no se guarda como consumo suelto (sale «es un pistón: apúntalo con Registrar
+    cambio»); `esArticuloPiston` en `datos.ts`, común con el formulario.
+  - Almacén · **Investigar y los cruces**: las pérdidas (robo, caducado…) ya no cuentan como gasto de máquina ni de nave.
+  - Almacén · **WhatsApp al taller** (ejes y el informe de pistones): con el 34 delante (`waLink` común).
+  - Almacén · **Informe diario de pistones**: guarda la hora del envío (`enviado_en`); lo apuntado después con fecha ya enviada sale en el
+    siguiente, lo ya enviado no se repite («Incluir también lo ya enviado» para repetirlo), y lleva los **perdidos o robados** (también
+    en el Excel para SAP).
+  - Almacén · **Ficha del eje**: «Mover…» usa los mismos pasos que el recuento (crear la reparación al pasar a «Preparado», no contar como
+    reparación de verdad al volver a planta) y con fecha; «Recuperado en planta» de un preparado suma en el ahorro y en lo aprendido
+    de los agarrotados.
+  - Coladas · **Por kilos** con el relevo ya apuntado: sustituir, sumar o **no guardar nada** (antes Cancelar sumaba).
+  - Coladas · **Recuento diario**: lo escrito se guarda mientras tanto; «Ha llegado un camión» y volver ya no lo borra.
+  - Coladas · **Previsión de gasto**: cuenta los camiones del Plan de este mes que aún no han llegado.
+  - Coladas · **Parte del día**: la granalla que queda es la del cierre de ese día.
+  Pruebas: `pistones.spec.ts` (+1), `investigar-almacen.spec.ts` (+1), `coladas-consumo.spec.ts` (+1), `almacen-cruces.spec.ts` y
+  `ejes.spec.ts` ajustadas.
+
 ## Avisos
 - **COTEJO DE LIMPIEZA CON LA APP VIEJA (29/11, pedido por Cristian):** dos revisores leyeron toda la Limpieza vieja (más Hornos, el checklist
   del encargado y «Mis trabajos») y la buscaron en la nueva: 230 cosas, 73 iguales, 74 distintas, 46 que no estaban y 37 distintas a propósito.

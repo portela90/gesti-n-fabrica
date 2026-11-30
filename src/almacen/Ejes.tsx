@@ -4,10 +4,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
+import { waLink } from '../componentes/whatsapp';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, plano, textoError, type Catalogo } from './datos';
 import {
   abiertaDe, abiertas, avisosEjes, cargarEjes, cuarentenaDeGrupo, ESTADOS, estadoGrupos, grupo, laborables, limPedido, modelosDeMaquina, nombreGrupo, plazoTaller,
-  repsDe, tasaRecup, textoPedirTaller, ejeEnMaquina, type Cuarentena, type DatosEjes, type Eje, type EstadoEje, type Modelo,
+  pasosEstado, repsDe, tasaRecup, textoPedirTaller, ejeEnMaquina, type Cuarentena, type DatosEjes, type Eje, type EstadoEje, type Modelo,
 } from './ejes';
 import { AlbaranTaller, AnalisisEjes, CostesEjes, RecuentoEjes, RevisarEjes } from './EjesRecuento';
 import { usePistones } from './Pistones';
@@ -314,7 +315,7 @@ function PedirTaller({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: DatosEjes;
     .sort((a, b) => Number(urgentes.has(b.id)) - Number(urgentes.has(a.id)) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   const [sel, setSel] = useState<Set<string>>(new Set(L.filter((e) => urgentes.has(e.id) || abiertaDe(D, e.id)?.a_pedir).map((e) => e.id)));
   const taller = c.proveedores.find((p) => p.id === ((c.ajustesCrudos.get('pistones') as { taller?: string } | undefined)?.taller ?? ''));
-  const tel = String(taller?.contacto?.whatsapp ?? taller?.contacto?.telefono ?? '').replace(/\D/g, '');
+  const tel = String(taller?.contacto?.whatsapp ?? taller?.contacto?.telefono ?? '');
   const texto = textoPedirTaller(D, L.filter((e) => sel.has(e.id)));
   async function marcar() {
     if (!sel.size) return aviso('Marca los ejes que pides.');
@@ -323,7 +324,7 @@ function PedirTaller({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: DatosEjes;
   }
   return (
     <Ventana titulo="Pedir al taller que traiga" alCerrar={alCerrar} pie={<>
-      <a className="boton sec" href={`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">WhatsApp{taller ? ` a ${taller.nombre}` : ''}</a>
+      <a className="boton sec" href={waLink(tel, texto)} target="_blank" rel="noreferrer">WhatsApp{taller ? ` a ${taller.nombre}` : ''}</a>
       <button type="button" className="boton" onClick={marcar}>Ya lo he enviado ({sel.size})</button></>}>
       <p className="nota" style={{ marginTop: 0 }}>Salen primero los de los modelos que están en el mínimo.</p>
       {L.map((e) => <label key={e.id} className="check"><input type="checkbox" checked={sel.has(e.id)} onChange={(x) => setSel((s) => { const n = new Set(s); if (x.target.checked) n.add(e.id); else n.delete(e.id); return n; })} />
@@ -422,6 +423,7 @@ function FichaEje({ c, D, e, alCerrar, alCambiar }: { c: Catalogo; D: DatosEjes;
   const [desp, setDesp] = useState('');
   const [maq, setMaq] = useState(e.maquina_id ?? '');
   const [destino, setDestino] = useState<EstadoEje>('planta');
+  const [fMover, setFMover] = useState(hoy());
   const apunta = puede('almacen.movimiento.apuntar');
   const m = mod(D, e), R = repsDe(D, e.id), r = abiertaDe(D, e.id);
   const coste = R.filter((x) => x.resultado === 'ok').reduce((s, x) => s + (x.importe ?? m?.precio_reparacion ?? 0), 0);
@@ -441,15 +443,9 @@ function FichaEje({ c, D, e, alCerrar, alCambiar }: { c: Catalogo; D: DatosEjes;
   }
   /** Mover a mano (como cambiarEstadoEje de la vieja): mantiene las reparaciones coherentes. */
   async function mover() {
-    const pasos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
-    if (destino === 'planta' && r) pasos.push(() => alm().from('eje_reparaciones').update(r.enviado ? { resultado: 'ok', recibido: hoy() } : { resultado: 'anulada' }).eq('id', r.id));
-    if (destino === 'reparacion') {
-      if (r && !r.enviado) pasos.push(() => alm().from('eje_reparaciones').update({ enviado: hoy() }).eq('id', r.id));
-      if (!r) pasos.push(() => alm().from('eje_reparaciones').insert({ empresa_id: empresa!.id, eje_id: e.id, alta: hoy(), enviado: hoy(), desperfecto: 'SIN DATOS (REVISIÓN)', creado_por: yo }));
-    }
-    if (destino === 'baja' && r) pasos.push(() => alm().from('eje_reparaciones').update({ resultado: 'anulada' }).eq('id', r.id));
-    pasos.push(() => alm().from('ejes').update({ estado: destino, ...(destino !== 'planta' ? { maquina_id: null, maquina_desde: null } : {}) }).eq('id', e.id));
-    if (await hacer(pasos)) listo(ESTADOS[destino]);
+    // los mismos pasos que el recuento y la revisión: «preparado» crea la reparación; pasar a planta desde el taller no cuenta como
+    // reparación de verdad en la previsión (va marcada «de recuento»); con la fecha que se elija
+    if (await hacer(pasosEstado(D, e, destino as 'planta' | 'preparado' | 'reparacion' | 'baja', fMover, {}, empresa!.id, yo ?? null, 'cambio a mano'))) listo(ESTADOS[destino]);
   }
   async function simple(cambio: Record<string, unknown>, rep: Record<string, unknown> | null, t: string) {
     const pasos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
@@ -472,7 +468,7 @@ function FichaEje({ c, D, e, alCerrar, alCambiar }: { c: Catalogo; D: DatosEjes;
         {e.estado === 'preparado' && <>
           <button type="button" className="boton peq" onClick={() => simple({ estado: 'reparacion' }, { enviado: hoy() }, 'Enviado al taller')}>Enviar a reparar (hoy)</button>
           <button type="button" className="boton sec peq" onClick={() => simple({ estado: 'planta' }, { resultado: 'anulada' }, 'Vuelve a planta')}>Vuelve a planta</button>
-          <button type="button" className="boton sec peq" onClick={() => simple({ estado: 'planta' }, { resultado: 'anulada', recuperado: true }, 'Recuperado en planta')}>Recuperado en planta</button></>}
+          <button type="button" className="boton sec peq" onClick={() => simple({ estado: 'planta' }, { resultado: 'anulada', recuperado: true, recibido: hoy() }, 'Recuperado en planta')}>Recuperado en planta</button></>}
         {(e.estado === 'reparacion' || e.estado === 'devuelto') && <>
           <button type="button" className="boton sec peq" onClick={() => simple({ estado: 'revisar' }, { llegado: hoy() }, 'Llegado: por revisar')}>Ha llegado (por revisar)</button>
           {r && !r.traer && <button type="button" className="boton sec peq" onClick={() => simple({}, { a_pedir: !r.a_pedir }, r.a_pedir ? 'Quitado de la lista' : 'Añadido a la lista para pedir')}>{r.a_pedir ? 'Quitar de la lista para pedir' : 'Añadir a la lista para pedir'}</button>}</>}
@@ -492,6 +488,7 @@ function FichaEje({ c, D, e, alCerrar, alCambiar }: { c: Catalogo; D: DatosEjes;
       {accion === 'mover' && <div className="panel-mas">
         <label className="campo"><span>Mover a</span><select value={destino} onChange={(x) => setDestino(x.target.value as EstadoEje)}>
           {(['planta', 'preparado', 'reparacion', 'baja'] as EstadoEje[]).map((k) => <option key={k} value={k}>{ESTADOS[k]}</option>)}</select></label>
+        <label className="campo"><span>Fecha</span><input type="date" value={fMover} max={hoy()} onChange={(x) => setFMover(x.target.value)} /></label>
         <button type="button" className="boton peq" onClick={mover}>Mover</button></div>}
       <h3 className="titulo-ir">Reparaciones</h3>
       <ul className="lista-simple">{[...R].reverse().map((x) => (

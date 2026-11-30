@@ -47,6 +47,17 @@ async function panelF55(page: Page) {
   return page.getByRole('dialog', { name: 'Investigar: F55' });
 }
 
+test('apuntar escribiendo un pistón: no se guarda como consumo suelto (cotejo, 30/11)', async ({ page }) => {
+  await abrir(page, 'apuntar');
+  await page.getByLabel('¿Qué ha pasado? Escríbelo o díctalo como lo dirías').fill('1 pistón Ø 80 para la F55');
+  await page.getByRole('button', { name: 'Entender' }).click();
+  const t = page.locator('.tarjeta-apunte');
+  await expect(t).toHaveCount(1);
+  await expect(t.getByLabel('Artículo', { exact: true })).toHaveValue(P80);
+  await expect(t).toContainText('es un pistón: apúntalo con «Registrar cambio» en Almacén → Pistones');
+  await expect(page.getByRole('button', { name: /Faltan datos en 1 de 1/ })).toBeDisabled();
+});
+
 test('el panel de una máquina: total, lo que llama la atención, repartos y bajar por motivo', async ({ page }) => {
   const err = vigilar(page);
   await abrir(page);

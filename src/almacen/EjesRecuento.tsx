@@ -244,7 +244,7 @@ async function excelCostes(c: Catalogo, D: DatosEjes, X: DatosCostes) {
   [...X.recib].sort((a, b) => a.r.recibido!.localeCompare(b.r.recibido!)).forEach((x) => det.push([D.ejes.find((e) => e.id === x.r.eje_id)?.codigo ?? '', cod(x.mod), ref(x.mod), x.r.desperfecto ?? '',
     x.r.enviado ? fLarga(x.r.enviado) : '', fLarga(x.r.recibido!), x.r.albaran ?? '', x.c.v || '', x.c.o]));
   const rc: Celda[][] = [cab(['Fecha recuperado', 'Inyectora', 'Modelo', 'Referencia', 'Cambio de pistón', 'Ahorro (€)'])];
-  X.recu.forEach((x) => rc.push([fLarga(x.f), x.q.maquina_id ? codMaq(c, x.q.maquina_id) : '', cod(x.mod), ref(x.mod), fLarga(x.q.fecha), x.ah || '']));
+  X.recu.forEach((x) => rc.push([fLarga(x.f), x.maq ? codMaq(c, x.maq) : '', cod(x.mod), ref(x.mod), fLarga(x.ini), x.ah || '']));
   const ps: Celda[][] = [cab(['Fecha', 'Inyectora', 'Ø', 'Pistones', 'Valor (€)'])];
   X.sal.forEach((x) => ps.push([fLarga(x.fecha), x.maquina ? codMaq(c, x.maquina) : '', x.d, x.n, r2(x.eur) || '']));
   const pp: Celda[][] = [cab(['Enviado al taller', 'Eje', 'Modelo', 'Ø', 'Valor (€)', 'Desperfecto'])];

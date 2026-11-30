@@ -6,7 +6,7 @@
 // solos: en cada relevo se escribe el total de la hoja. Los fardos gastados sin etiqueta en la hoja quedan «pendientes de etiqueta».
 // «¿Hay fardos que no salen en la lista?»: «Ha subido del externo» (de esa nave y aleación) y «Ha llegado un camión» (abre la Entrada ya
 // rellena, con el camión previsto del Plan si se elige, y al guardar se vuelve aquí).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import {
@@ -194,11 +194,15 @@ export function planRD(D: DatosColadas, S: Record<string, Saldo>, R: Rel[], d: B
 }
 
 const vacio = (): Borrador => ({ R: {}, C: {}, K: {}, M: {}, PR: {} });
+const BORRADOR_RD = 'coladas.rdiario.borrador';
 export function RecuentoDiario({ D, recargar }: { D: DatosColadas; recargar: () => void }) {
   const { puede } = useSesion();
   const apunta = puede('coladas.apunte.apuntar');
-  const [d, setD] = useState<Borrador>(vacio);
-  const [naveSel, setNaveSel] = useState('');
+  // lo escrito se guarda en el móvil mientras tanto: si se va a «Ha llegado un camión» y se vuelve, sigue ahí (como la vieja)
+  const guardado = (() => { try { return JSON.parse(sessionStorage.getItem(BORRADOR_RD) ?? 'null') as { d: Borrador; nave: string } | null; } catch { return null; } })();
+  const [d, setD] = useState<Borrador>(() => guardado?.d ?? vacio());
+  const [naveSel, setNaveSel] = useState(guardado?.nave ?? '');
+  useEffect(() => { try { sessionStorage.setItem(BORRADOR_RD, JSON.stringify({ d, nave: naveSel })); } catch { /* sin almacenamiento */ } }, [d, naveSel]);
   const [pend, setPend] = useState<Mov | null>(null);
   const [parte, setParte] = useState(false);
   const [yendo, setYendo] = useState(false);

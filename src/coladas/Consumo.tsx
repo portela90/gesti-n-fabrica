@@ -265,8 +265,10 @@ function PorKilos({ D, alGuardar }: { D: DatosColadas; alGuardar: () => void }) 
     if (!recs.length) return;
     let quitar: Mov[] = [];
     if (ya.length) {
-      const s = confirm(`${dmy(f)} · ${nombreTurno(D, u)} ya tiene ${ya.length} apunte(s):\n${textoYa(D, ya).split(' · ').join('\n')}\n\n¿Lo nuevo SUSTITUYE a eso (se borran esos apuntes y quedan solo los nuevos)?\n\nAceptar = sustituir · Cancelar = sumar`);
-      if (s) quitar = ya;
+      // como la vieja: sustituir, sumar o cancelar (Cancelar no guarda nada)
+      const cab = `${dmy(f)} · ${nombreTurno(D, u)} ya tiene ${ya.length} apunte(s):\n${textoYa(D, ya).split(' · ').join('\n')}`;
+      if (confirm(`${cab}\n\n¿Lo nuevo SUSTITUYE a eso? (se borran esos apuntes y quedan solo los nuevos)\n\nAceptar = sustituir`)) quitar = ya;
+      else if (!confirm(`${cab}\n\n¿Lo SUMO a lo que ya hay?\n\nAceptar = sumar · Cancelar = no guardar nada`)) return;
     } else if (!confirm(`${dmy(f)} · ${nombreTurno(D, u)}\n\n${res.join('\n')}`)) return;
     setOcupado(true);
     const bien = await guardarMovs(D, recs, quitar);

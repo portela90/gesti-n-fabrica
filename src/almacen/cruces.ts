@@ -59,7 +59,7 @@ export function porHornero(c: Catalogo, P: DatosPistones | null, conf: ConfRecam
   const turnoDe = (relevo: unknown) => (relevo ? turnos.find((t) => plano(t.nombre) === plano(relevo))?.id ?? null : null);
   const ev: { fecha: string; nave: string | null; turno: string | null; n: number }[] = [];
   if (que === 'tol') c.movs.forEach((m) => {
-    if (m.tipo !== 'salida' || m.fecha < d0 || m.fecha > d1) return;
+    if (m.tipo !== 'salida' || m.perdida || m.fecha < d0 || m.fecha > d1) return;
     const a = c.articulos.find((x) => x.id === m.articulo_id); if (!a || !esTolva(c, conf, a)) return;
     ev.push({ fecha: m.fecha, nave: naveMaq(c, m.activos?.[0]) ?? m.centro_id, turno: turnoDe(m.extra?.relevo), n: Number(m.cantidad) || 1 });
   });

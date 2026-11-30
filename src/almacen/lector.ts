@@ -1,7 +1,7 @@
 // Lector de «Apuntar» (decidido por Cristian el 22/11: gratis, por reglas, como la app vieja, y además aprende palabras).
 // Convierte «ayer cogí 2 guantes para la F27 y 10 l de aceite en nave 2» en movimientos para revisar antes de guardar.
 // No sabe de pistones ni ejes (eso llega con el trozo 2): esas frases las lee como consumos normales.
-import { almacenPorDefecto, plano, stockDe, sumarDias, type Catalogo, type Mov } from './datos';
+import { almacenPorDefecto, esArticuloPiston, plano, stockDe, sumarDias, type Catalogo, type Mov } from './datos';
 
 export interface Propuesta {
   texto: string;
@@ -211,8 +211,10 @@ export function leer(texto: string, c: Catalogo, hoy: string): Propuesta[] {
 }
 
 /** Lo que falta para poder guardar una propuesta. */
-export function faltan(p: Propuesta): string[] {
+export function faltan(p: Propuesta, c?: Catalogo): string[] {
   const f: string[] = [];
+  // un pistón no se guarda como consumo suelto (no quedaría como cambio de pistón: ni SAP, ni informe, ni usados)
+  if (c && p.tipo === 'salida' && esArticuloPiston(c, p.articulo_id)) f.push('es un pistón: apúntalo con «Registrar cambio» en Almacén → Pistones');
   if (!p.articulo_id) f.push('artículo');
   if (!(p.cantidad !== null && (p.tipo === 'ajuste' ? p.cantidad >= 0 : p.cantidad > 0))) f.push('cantidad');
   if (!p.almacen_id) f.push('almacén');

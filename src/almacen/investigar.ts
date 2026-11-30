@@ -27,7 +27,8 @@ export function apuntes(c: Catalogo, P: DatosPistones | null, E: DatosEjes | nul
     L.push({ k: 'p', id: x.id, fecha: x.fecha, maq: x.activo_id, centro: null, art: a?.id ?? null, ref: `Pistón ${x.diametro}`, fam: 'Pistones', cant: n, ud: 'ud', eur: n * precio(c, a?.id ?? null),
       mot: (x.motivo ?? '').trim(), quien: (x.quien_texto ?? '').trim() || persona(x.persona_id), nota: x.nota ?? '', pideMotivo: true }); });
   c.movs.forEach((m) => {
-    if (m.tipo !== 'salida' || deCambio.has(m.id)) return;
+    // las pérdidas (robo, caducado, rotura al manipular) no son gasto de la máquina ni de la nave (como la vieja)
+    if (m.tipo !== 'salida' || m.perdida || deCambio.has(m.id)) return;
     const a = c.articulos.find((x) => x.id === m.articulo_id); if (!a) return;
     L.push({ k: 'm', id: m.id, fecha: m.fecha, maq: m.activos?.[0] ?? null, centro: m.centro_id, art: a.id, ref: a.nombre, fam: nombreDe(c.familias, a.familia_id) || 'Sin familia',
       cant: m.cantidad, ud: a.unidad, eur: m.cantidad * precio(c, a.id), mot: (m.motivo ?? '').trim(), quien: persona(m.persona_id), nota: m.nota ?? '', pideMotivo: famRec.has(a.familia_id ?? '') });

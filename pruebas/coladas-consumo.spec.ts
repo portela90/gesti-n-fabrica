@@ -114,6 +114,23 @@ test('por kilos: los kilos de cada fardo, los raros y el registro con la lista d
   await expect.poll(() => cuerpos(sim, 'POST', '/rest/v1/apuntes')[0]).toMatchObject([{ tipo: 'C', colada_o: 'L1', fardos: 3, kg: 2305, extra: { pk: [700, 705, 900] } }]);
 });
 
+test('por kilos en un relevo que ya tiene consumo: Cancelar no guarda nada (cotejo, 30/11)', async ({ page }) => {
+  const t = tablas();
+  t['coladas.apuntes'].push(apunte('C', '2026-11-18', { turno_id: 'M', colada_o: 'L1', fardos: 1 }));
+  const vistos: string[] = [];
+  page.on('dialog', (d) => { vistos.push(d.message()); void d.dismiss(); });   // las dos preguntas, «no»
+  await page.clock.install({ time: AHORA });
+  const sim = await simular(page, { dentro: true, sesion, tablas: t, rpc: RPC });
+  await page.goto('./#/m/coladas/consumo');
+  await page.getByRole('button', { name: 'Por kilos' }).click();
+  await page.getByRole('group', { name: 'Relevo' }).getByRole('button', { name: 'Mañana' }).click();
+  await page.getByRole('region', { name: 'Nave Uno · AlSiNueve' }).getByLabel('Kilos de los fardos').fill('700');
+  await page.getByRole('button', { name: 'Registrar relevo' }).click();
+  await expect.poll(() => vistos.length).toBe(2);
+  expect(vistos[0]).toContain('SUSTITUYE'); expect(vistos[1]).toContain('SUMO');
+  expect(cuerpos(sim, 'POST', '/rest/v1/apuntes')).toEqual([]);
+});
+
 test('apunte suelto: avisa si hay una colada más antigua', async ({ page }) => {
   const sim = await abrir(page);
   await page.getByRole('button', { name: 'Apunte suelto' }).click();

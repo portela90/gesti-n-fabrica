@@ -60,8 +60,10 @@ export const minimoGrupo = (D: DatosEjes, m: Modelo) => Math.max(0, ...grupo(D, 
 export function tasaRecup(D: DatosEjes) {
   const ag = D.conf.agarrotado;
   const nuevos = D.cuarentena.filter((q) => !q.origen && q.motivo === ag && q.resuelta);
-  const rec = (D.conf.agarr_base.rec ?? 0) + nuevos.filter((q) => q.resuelta === 'recuperado').length;
-  const rep = (D.conf.agarr_base.rep ?? 0) + nuevos.filter((q) => q.resuelta === 'preparado').length;
+  // un agarrotado que se preparó para el taller y al final se recuperó en planta cuenta como recuperado
+  const recDespues = (q: Cuarentena) => q.resuelta === 'preparado' && D.reps.some((r) => r.id === q.reparacion_id && r.recuperado);
+  const rec = (D.conf.agarr_base.rec ?? 0) + nuevos.filter((q) => q.resuelta === 'recuperado' || recDespues(q)).length;
+  const rep = (D.conf.agarr_base.rep ?? 0) + nuevos.filter((q) => q.resuelta === 'preparado' && !recDespues(q)).length;
   return (rec + 3) / (rec + rep + 10);
 }
 
@@ -197,7 +199,9 @@ export function datosCostes(D: DatosEjes, k: Periodo, salvados: Salvado[], diame
   const recib = reps.filter((r) => r.resultado === 'ok' && en(r.recibido)).map((r) => ({ r, mod: modeloDeEje(D, r.eje_id), c: costeRep(D, r) }));
   const env = reps.filter((r) => en(r.enviado));
   const taller = reps.filter((r) => r.enviado && !r.resultado).map((r) => ({ r, mod: modeloDeEje(D, r.eje_id), c: costeRep(D, r) }));
-  const recu = D.cuarentena.filter((q) => q.resuelta === 'recuperado' && en(q.resuelta_en ?? q.fecha)).map((q) => ({ q, f: q.resuelta_en ?? q.fecha, mod: q.modelos[0], ah: precioModelo(D, q.modelos[0]) }));
+  const recu = [...D.cuarentena.filter((q) => q.resuelta === 'recuperado' && en(q.resuelta_en ?? q.fecha)).map((q) => ({ f: q.resuelta_en ?? q.fecha, mod: q.modelos[0], ah: precioModelo(D, q.modelos[0]), maq: q.maquina_id, ini: q.fecha })),
+    // un eje preparado que al final se arregla en planta («Recuperado en planta» en su ficha) también es ahorro
+    ...D.reps.filter((r) => r.recuperado && r.resultado === 'anulada' && en(r.recibido ?? r.alta)).map((r) => { const mod = modeloDeEje(D, r.eje_id); return { f: r.recibido ?? r.alta, mod, ah: mod ? precioModelo(D, mod) : 0, maq: r.maquina_id, ini: r.alta }; })];
   const vacio = (): PorX => ({ rep: 0, coste: 0, rec: 0, ahorro: 0 });
   const porMod = new Map<string, PorX>(), porMes = new Map<string, PorX>();
   const de = (M: Map<string, PorX>, k2: string) => { if (!M.has(k2)) M.set(k2, vacio()); return M.get(k2)!; };

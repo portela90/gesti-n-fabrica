@@ -54,7 +54,7 @@ export function Apuntar({ c, recargar }: { c: Catalogo; recargar: () => void }) 
   }
 
   const cambiar = (i: number, p: Partial<Propuesta>) => setProps((l) => l!.map((x, k) => (k === i ? { ...x, ...p, auto: (p.auto ?? x.auto).filter((a) => !Object.keys(p).includes(a)) } : x)));
-  const conFaltas = (props ?? []).filter((p) => faltan(p).length).length;
+  const conFaltas = (props ?? []).filter((p) => faltan(p, c).length).length;
 
   async function guardarTodo() {
     if (!props?.length || conFaltas) return;
@@ -166,7 +166,7 @@ export function Apuntar({ c, recargar }: { c: Catalogo; recargar: () => void }) 
 
 /** Una tarjeta del lector: lo que ha entendido, con todo cambiable. */
 function TarjetaPropuesta({ c, p, alCambiar, alQuitar }: { c: Catalogo; p: Propuesta; alCambiar: (x: Partial<Propuesta>) => void; alQuitar: () => void }) {
-  const f = faltan(p);
+  const f = faltan(p, c);
   const a = c.articulos.find((x) => x.id === p.articulo_id);
   const hay = p.articulo_id && p.almacen_id ? stockDe(c, p.articulo_id, p.almacen_id) : null;
   const queda = hay === null || p.cantidad === null ? null : p.tipo === 'entrada' ? hay + p.cantidad : p.tipo === 'ajuste' ? p.cantidad : hay - p.cantidad;

@@ -211,6 +211,11 @@ export const relevoDeGestor = (c: Catalogo, persona: string, f: string) => RELEV
 /** Para cuándo llega lo pedido (fecha del pedido + plazo), o null si no hay plazo. */
 export const llegaEl = (c: Catalogo, a: Articulo) => { const f = c.fichas.get(a.id); const p = plazoDe(c, a.id); return f?.pedido_en && p ? sumarDias(f.pedido_en, p) : null; };
 
+/** ¿Es de la familia de los pistones? Los pistones se apuntan como cambio de pistón (Almacén → Pistones), no como consumo suelto. */
+export function esArticuloPiston(c: Catalogo, articulo: string | null | undefined) {
+  const fam = c.familias.find((f) => f.codigo === ((c.ajustesCrudos.get('pistones') as { familia?: string } | undefined)?.familia ?? ''))?.id;
+  return !!articulo && !!fam && c.articulos.find((x) => x.id === articulo)?.familia_id === fam;
+}
 export const nombreDe = <T extends { id: string; nombre: string }>(l: T[], id: string | null | undefined) => (id ? l.find((x) => x.id === id)?.nombre ?? '' : '');
 export const codMaq = (c: Catalogo, id: string) => c.maquinas.find((m) => m.id === id)?.codigo ?? '';
 export const nomAlmacen = (c: Catalogo, id: string | null | undefined) => nombreDe(c.almacenes, id);

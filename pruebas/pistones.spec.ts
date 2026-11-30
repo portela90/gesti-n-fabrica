@@ -156,6 +156,29 @@ test('SAP: los pendientes, marcarlos y el informe diario', async ({ page }) => {
   expect(posts(ll, '/rest/v1/rpc/guardar_ajuste')[0]).toMatchObject({ p_clave: 'informe_pistones', p_valor: { ultimo: hoy() } });
 });
 
+test('informe diario: lo apuntado tarde sí sale, lo ya enviado no se repite, y lleva las pérdidas (cotejo, 30/11)', async ({ page }) => {
+  const t = tablas();
+  t.ajustes.push({ empresa_id: U, modulo: 'almacen', centro_id: null, clave: 'informe_pistones', valor: { ultimo: antes(5), enviado_en: `${antes(5)}T12:00:00.000Z` } } as never);
+  t['almacen.pistones'].push(cambio({ diametro: 'Ø 90', creado: `${antes(5)}T15:00:00Z` }));   // con fecha ya enviada, apuntado después de enviar
+  t['almacen.movimientos'].push({ id: 'mp', empresa_id: U, fecha: antes(2), tipo: 'salida', articulo_id: P80, almacen_id: GEN, destino_id: null, cantidad: 1, contado: null, teorico: null,
+    centro_id: null, activos: [], persona_id: null, gestor_id: null, proveedor_id: null, albaran: null, pedido_en: null, motivo: null, perdida: true, nota: 'robado', origen: null, extra: {},
+    creado: `${antes(2)}T09:00:00Z`, creado_por: null } as never);
+  const ll = await abrir(page, t);
+  await page.getByRole('button', { name: '⋯ Más' }).click();
+  await page.getByRole('button', { name: 'Informe diario' }).click();
+  const v = page.getByRole('dialog', { name: 'Informe diario de pistones' });
+  await expect(v.locator('.texto-pedido')).toContainText('- Ø 90 [PIST-90]: 1');
+  await expect(v.locator('.texto-pedido')).not.toContainText('Ø 80 [PIST-80]');
+  await expect(v.locator('.texto-pedido')).toContainText('PERDIDOS O ROBADOS (dar como consumidos)');
+  await expect(v.locator('.texto-pedido')).toContainText('Ø 80: 1 · robado');
+  await v.getByLabel('Incluir también lo ya enviado').check();
+  await expect(v.locator('.texto-pedido')).toContainText('- Ø 80 [PIST-80]: 2');
+  await v.getByRole('button', { name: 'Marcar como enviado' }).click();
+  await expect.poll(() => posts(ll, '/rest/v1/rpc/guardar_ajuste').length).toBeGreaterThan(0);
+  const g = posts(ll, '/rest/v1/rpc/guardar_ajuste')[0] as { p_valor: { ultimo: string; enviado_en: string } };
+  expect(g.p_valor.ultimo).toBe(hoy()); expect(Date.parse(g.p_valor.enviado_en)).toBeGreaterThan(Date.now() - 60000);
+});
+
 test('ajustes de pistones: diámetros, motivos, destinos, rebaje y chatarra', async ({ page }) => {
   const ll = await simular(page, { dentro: true, sesion: sesion(ENCARGADO), tablas: tablas(), rpc });
   await page.goto('./#/m/almacen/ajustes');
