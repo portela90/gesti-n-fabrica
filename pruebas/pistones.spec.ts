@@ -217,3 +217,35 @@ test('por inyectora: cambios en 3 meses con «Alto» o «Vigilar» frente a la m
   await expect(page.locator('.fila', { hasText: 'F27' }).first()).toContainText('2 en 3 meses');
   await expect(page.getByRole('region', { name: 'Consumo por máquina' }).or(page.locator('[aria-label="Consumo por máquina"]'))).toContainText('F27');
 });
+
+// ---------- sin red (1/12; como la vieja) ----------
+test('sin red: el cambio de pistón se guarda en el móvil y se manda solo al volver la red, con su id (no se repite)', async ({ page }) => {
+  const ll = await abrir(page);
+  await page.route('**/rest/v1/rpc/apuntar_cambio_piston*', (r) => r.abort('internetdisconnected'));
+  await page.getByRole('button', { name: /Registrar cambio/ }).first().click();
+  const v = page.getByRole('dialog', { name: 'Cambio de pistón' });
+  await v.getByRole('button', { name: 'No se sabe' }).click();
+  await v.getByLabel('Inyectora').selectOption({ label: 'F30' });
+  await expect(v.getByRole('group', { name: 'Diámetro' }).getByRole('button', { name: 'Ø 80' })).toHaveAttribute('aria-pressed', 'true');   // el último de la F30
+  await v.getByRole('group', { name: 'Qué ha sido del pistón usado' }).getByRole('button', { name: 'Desechado' }).click();
+  await v.getByRole('group', { name: 'Motivo del cambio' }).getByRole('button', { name: 'DESGASTE' }).click();
+  await v.getByRole('button', { name: 'Guardar' }).click();
+  await expect(v).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: '1 cosa por enviar' })).toBeVisible();
+  expect(posts(ll, '/rest/v1/rpc/apuntar_cambio_piston')).toHaveLength(0);
+  await page.unroute('**/rest/v1/rpc/apuntar_cambio_piston*');
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.getByText('por enviar')).toHaveCount(0);
+  const p = (posts(ll, '/rest/v1/rpc/apuntar_cambio_piston')[0] as { p: Record<string, unknown> }).p;
+  expect(p).toMatchObject({ activo: F30, diametro: 'Ø 80', motivo: 'DESGASTE', destino: 'desechado' });
+  expect(String(p.id)).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test('sin red: Pistones se abre con lo último leído', async ({ page }) => {
+  await abrir(page);
+  await page.waitForTimeout(500);   // la copia se guarda en el móvil
+  await page.route('**/rest/v1/pistones?**', (r) => r.abort('internetdisconnected'));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Stock de pistones' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Sin conexión' })).toBeVisible();
+});

@@ -10,9 +10,12 @@ import {
   type DatosCostes, type DatosEjes, type Eje, type EstadoEje, type Paso, type Periodo, type Salvado,
 } from './ejes';
 import { valorPiston, type DatosPistones } from './pistones';
+import { alta, cambio, hacerOps } from './cola';
 
-async function hacer(pasos: Paso[]) {
-  for (const p of pasos) { const { error } = await p(); if (error) { aviso(textoError(error.message)); return false; } }
+/** Hace los pasos; sin red se guardan en el móvil y se mandan luego (cola del almacén). */
+async function hacer(pasos: Paso[], texto = 'Ejes') {
+  const e = await hacerOps(pasos, texto);
+  if (e) { aviso(textoError(e)); return false; }
   return true;
 }
 const porCodigo = (a: { codigo: string }, b: { codigo: string }) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true });
@@ -67,7 +70,7 @@ export function RecuentoEjes({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: Da
       pasos.push(...pasosEstado(D, e, final(e) as 'planta' | 'preparado' | 'reparacion' | 'baja', fecha, { contado: fecha }, empresa!.id, yo, 'recuento'));
     });
     nuevos.forEach((x) => { const mo = D.modelos.find((z) => z.id === x.modelo)!;
-      pasos.push(() => alm().from('ejes').insert({ empresa_id: empresa!.id, modelo_id: mo.id, numero: x.numero, codigo: `${mo.codigo}-${x.numero}`, marcado: true, obs: 'Alta en recuento', alta: fecha, contado: fecha })); });
+      pasos.push(alta('ejes', { empresa_id: empresa!.id, modelo_id: mo.id, numero: x.numero, codigo: `${mo.codigo}-${x.numero}`, marcado: true, obs: 'Alta en recuento', alta: fecha, contado: fecha })); });
     const ok = await hacer(pasos);
     setOcupado(false);
     if (ok) { aviso(t ? `Recuento guardado: ${pl(t, 'eje ajustado', 'ejes ajustados')}` : 'Recuento guardado: todo cuadraba'); alGuardar(); }
@@ -129,8 +132,8 @@ export function RevisarEjes({ c, D, alCerrar, alCambiar, alEmpezar }: { c: Catal
   }
   const ponerEn = (e: Eje, maq: string | null) => async () => {
     const pasos: Paso[] = [];
-    if (maq) { const otro = D.ejes.find((x) => x.estado === 'planta' && x.maquina_id === maq && x.id !== e.id); if (otro) pasos.push(() => alm().from('ejes').update({ maquina_id: null, maquina_desde: null }).eq('id', otro.id)); }
-    pasos.push(() => alm().from('ejes').update({ maquina_id: maq, maquina_desde: maq ? hoy() : null }).eq('id', e.id));
+    if (maq) { const otro = D.ejes.find((x) => x.estado === 'planta' && x.maquina_id === maq && x.id !== e.id); if (otro) pasos.push(cambio('ejes', { maquina_id: null, maquina_desde: null }, otro.id)); }
+    pasos.push(cambio('ejes', { maquina_id: maq, maquina_desde: maq ? hoy() : null }, e.id));
     if (await hacer(pasos)) { setMsg({ niv: 'ok', t: maq ? `✓ ${e.codigo} revisado y puesto en la ${codMaq(c, maq)}.` : `✓ ${e.codigo} revisado · de repuesto.` }); listo(); }
   };
   async function marcar() {
@@ -140,7 +143,7 @@ export function RevisarEjes({ c, D, alCerrar, alCambiar, alEmpezar }: { c: Catal
       const mo = b.modelo, n = b.numero;
       setMsg({ niv: 'ojo', t: `«${raw}» no existe en la app.${mo && n ? ` ¿Es un eje nuevo del modelo ${mo.referencia ?? ''} (${mo.codigo})?` : ' Revisa el código.'}`,
         botones: mo && n ? [{ t: `Dar de alta ${mo.codigo}-${n}`, fn: async () => {
-          if (await hacer([() => alm().from('ejes').insert({ empresa_id: empresa!.id, modelo_id: mo.id, numero: n, codigo: `${mo.codigo}-${n}`, marcado: true, obs: 'Alta en revisión', alta: hoy(), contado: hoy(), revisado: new Date().toISOString() })])) {
+          if (await hacer([alta('ejes', { empresa_id: empresa!.id, modelo_id: mo.id, numero: n, codigo: `${mo.codigo}-${n}`, marcado: true, obs: 'Alta en revisión', alta: hoy(), contado: hoy(), revisado: new Date().toISOString() })])) {
             setMsg({ niv: 'ok', t: `✓ ${mo.codigo}-${n} dado de alta y revisado.` }); listo(); } } }] : undefined });
       return;
     }
@@ -349,9 +352,9 @@ export function AlbaranTaller({ D, alCerrar, alGuardar }: { D: DatosEjes; alCerr
     const pasos: Paso[] = [];
     lista.forEach((e) => {
       const r = D.reps.filter((x) => x.eje_id === e.id && !x.resultado).pop();
-      if (r) pasos.push(() => alm().from('eje_reparaciones').update({ llegado: fecha, albaran: albaran.trim() || r.albaran }).eq('id', r.id));
-      else pasos.push(() => alm().from('eje_reparaciones').insert({ empresa_id: empresa!.id, eje_id: e.id, alta: fecha, enviado: fecha, llegado: fecha, desperfecto: '—', albaran: albaran.trim() || null, creado_por: yo }));
-      pasos.push(() => alm().from('ejes').update({ estado: 'revisar', maquina_id: null, maquina_desde: null }).eq('id', e.id));
+      if (r) pasos.push(cambio('eje_reparaciones', { llegado: fecha, albaran: albaran.trim() || r.albaran }, r.id));
+      else pasos.push(alta('eje_reparaciones', { empresa_id: empresa!.id, eje_id: e.id, alta: fecha, enviado: fecha, llegado: fecha, desperfecto: '—', albaran: albaran.trim() || null, creado_por: yo }));
+      pasos.push(cambio('ejes', { estado: 'revisar', maquina_id: null, maquina_desde: null }, e.id));
     });
     const ok = await hacer(pasos);
     setOcupado(false);

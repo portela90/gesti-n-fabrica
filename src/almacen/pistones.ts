@@ -2,6 +2,7 @@
 // Diámetros, motivos, destinos, rebajes y taller vienen del ajuste «pistones» (Almacén → Ajustes), nunca del código.
 import { alm, dias, hoy, nivel, plazoDe, stockDe, sumarDias, todas, type Articulo, type Catalogo } from './datos';
 import { laborables } from './ejes';
+import type { Guardada } from './cola';
 
 export interface Destino { codigo: string; nombre: string; zona?: boolean; en_eje?: boolean }
 export interface ConfPistones {
@@ -34,6 +35,31 @@ export async function cargarPistones(emp: string, ajustes: Map<string, unknown>)
     cambios, sap, usados, chatarra: { eur_kg_ref: ch.eur_kg_ref ?? null, pesos: ch.pesos ?? {} },
     informe: (ajustes.get('informe_pistones') ?? {}) as DatosPistones['informe'],
   };
+}
+
+/** Lo apuntado sin red (cambios de pistón y usados), ya puesto en los datos para que se vea como si se hubiera mandado. */
+export function conColaPistones(P: DatosPistones, G: Guardada[]): DatosPistones {
+  const ya = new Set(P.cambios.map((x) => x.id)), yaU = new Set(P.usados.map((x) => x.id));
+  const cambios = [...P.cambios], usados = [...P.usados];
+  for (const a of G) {
+    if (a.tipo !== 'rpc') continue;
+    if (a.fn === 'apuntar_cambio_piston') {
+      const p = a.args.p as Record<string, unknown>, id = String(p.id);
+      if (ya.has(id)) continue;
+      cambios.push({ id, fecha: String(p.fecha), activo_id: String(p.activo), diametro: String(p.diametro), cantidad: Number(p.cantidad) || 1,
+        motivo: (p.motivo as string) || null, destino: (p.destino as string) || null, persona_id: (p.persona as string) || null, quien_texto: null,
+        relevo: (p.relevo as string) || null, gestor_id: (p.gestor as string) || null, nota: (p.nota as string) || null,
+        movimiento_id: p.descontar ? `cola-${id}` : null, origen: null, extra: { ...((p.extra as Record<string, unknown>) ?? {}), sin_enviar: true }, creado: a.en, creado_por: null });
+    } else if (a.fn === 'apuntar_usados') {
+      const id = String(a.args.p_id);
+      if (yaU.has(id)) continue;
+      usados.push({ id, fecha: String(a.args.p_fecha), tipo: a.args.p_tipo as TipoUsado, datos: { ...((a.args.p_datos as Record<string, unknown>) ?? {}), sin_enviar: true },
+        movimientos: ((a.args.p_entradas as unknown[]) ?? []).map((_, i) => `cola-${id}-${i}`), creado: a.en, creado_por: null });
+    }
+  }
+  if (cambios.length === P.cambios.length && usados.length === P.usados.length) return P;
+  const ord = (x: { fecha: string; creado: string }, y: { fecha: string; creado: string }) => x.fecha.localeCompare(y.fecha) || x.creado.localeCompare(y.creado);
+  return { ...P, cambios: cambios.sort(ord), usados: usados.sort(ord) };
 }
 
 const n = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0);

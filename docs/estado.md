@@ -1138,7 +1138,8 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   móvil (IndexedDB) y, si no hay red, se abre con ella («Sin conexión: estás viendo lo último que se leyó»). Lo apuntado sin red desde el
   formulario (consumo, entrada, traslado, recuento) y desde «Apuntar» se guarda en una cola del móvil con su id puesto ahí, **ya cuenta en el
   stock y los movimientos** de la pantalla, y se manda solo al volver la red (si llega dos veces, no se repite); arriba sale «N cosas por
-  enviar». **Aún no van sin red:** el cambio de pistón, los ejes y corregir o borrar un movimiento (necesitan red). Para abrir la app entera
+  enviar». **Desde el 1/12 también van sin red el cambio de pistón, los usados y los ejes** (ver abajo). **Aún necesitan red:** corregir o
+  borrar un movimiento, borrar un cambio de pistón o un usado, y SAP. Para abrir la app entera
   sin red hace falta que la sesión del móvil siga abierta. Archivo `src/almacen/cola.ts`; pruebas: `almacen.spec.ts` (+2).
 - **LO MENOR DEL COTEJO, TANDA 1: COLADAS (30/11; sin migración, PUBLICADO).** Como la vieja: el aviso «El cierre de … está listo» sale
   también en **Stock** (lleva al cierre); la **ficha del albarán** enseña su foto o «Este albarán no tiene foto»; al **editar una entrada** se
@@ -1270,6 +1271,15 @@ consumo, ABC y recuento semanal, avisos al móvil, reglas e informes de serie) y
   guardan en el móvil, el móvil pone el id del trabajo, sale al momento en la lista y se manda solo al volver la red (si llega dos veces,
   no se repite). Migración **0078** (`crear_trabajo` con `p_id`, `problema_quitar` con motivo obligatorio, `problemas_lista` para el
   encargado con fotos y `gestiona`); pruebas: BD 121 (14), 70 ajustada; `limpieza-problemas.spec.ts` (6), `incidencias.spec.ts` ajustada.
+- **PISTONES Y EJES SIN RED (1/12, elegido por Cristian; 0083 APLICADA por Claude con su «sí» el 1/12, comprobada).** Como la vieja. **Pistones y Ejes se abren sin red** con lo
+  último leído (copia en el móvil). **Sin red se guardan en el móvil y se mandan solos** al volver la red: el **cambio de pistón** (con su salida
+  del almacén, que ya cuenta en el stock), los **usados** (contar, retirar, taller, recibir…, con sus entradas) y **todo lo de los ejes**
+  (cuarentena, preparar, enviar, recibir, pedir al taller, recuento, revisión, mover a mano, alta). Se ven ya hechos en la pantalla y salen en
+  «N cosas por enviar». Si se va la red a mitad de varios pasos, se guarda lo que falta. Cada cosa lleva su id puesto por el móvil: si llega
+  dos veces, no se repite. Sin red, tras un cambio de pistón no se pregunta por la avería (se puede apuntar luego en Averías). Migración
+  **0083** (`apuntar_cambio_piston` acepta `id`; `apuntar_usados` con `p_id`, se quita la versión sin él); código en `src/almacen/cola.ts`
+  (`hacerOps`, `llamar`, `alta`/`cambio`, `cargarOCopia`), `conColaPistones` y `conColaEjes`; pruebas: BD 125 (10); `pistones.spec.ts` (+2),
+  `ejes.spec.ts` (+1); `almacen.spec.ts` ajustada (un movimiento «de hace 10 días» caía el mes pasado los días 1 y 2).
 - **PREGÚNTALE: «ENSÉÑALE» Y LAS PREGUNTAS DE HORAS (30/11, parte 9 del cotejo; sin migración, PUBLICADO).** Como la vieja. **Arreglado:**
   «Enséñale» sacaba las personas y los temas de la última pregunta y, si no se había preguntado nada, salían vacíos; ahora salen de la lista
   de personas y de los temas. **Entiende además:** horas por **sustitución** (cuántas, días y a quién cubre; las mismas cuentas que el

@@ -2,6 +2,7 @@
 // limPedido, «pedir al taller»…). Los motivos y lo aprendido de los agarrotados vienen del ajuste «ejes».
 import { alm, hoy, todas } from './datos';
 import { cuantil } from './reponer';
+import { aplicarOps, opsPendientes, alta, cambio as cambioFila, type Guardada, type Op } from './cola';
 
 export type EstadoEje = 'planta' | 'preparado' | 'reparacion' | 'devuelto' | 'revisar' | 'baja';
 export const ESTADOS: Record<EstadoEje, string> = { planta: 'En planta', preparado: 'Preparado para enviar', reparacion: 'En el taller', devuelto: 'Devuelto a reparar (NO-OK)',
@@ -28,6 +29,17 @@ export async function cargarEjes(emp: string, ajustes: Map<string, unknown>): Pr
   const conf = { motivos_cuarentena: [], agarrotado: '', motivos_manual: [], agarr_base: {}, ...((ajustes.get('ejes') ?? {}) as Partial<ConfEjes>) } as ConfEjes;
   return { modelos: modelos.map((m) => ({ ...m, minimo: m.minimo == null ? null : Number(m.minimo), precio_reparacion: m.precio_reparacion == null ? null : Number(m.precio_reparacion) })),
     ejes, reps: reps.map((r) => ({ ...r, importe: r.importe == null ? null : Number(r.importe) })), cuarentena, conf };
+}
+
+/** Lo apuntado sin red en los ejes, ya puesto en los datos (altas y cambios guardados en el móvil). */
+export function conColaEjes(D: DatosEjes, G: Guardada[]): DatosEjes {
+  const O = opsPendientes(G, ['ejes', 'eje_reparaciones', 'eje_cuarentena']);
+  if (!O.length) return D;
+  const rep0: Partial<Reparacion> = { maquina_id: null, desperfecto: null, enviado: null, llegado: null, recibido: null, albaran: null, importe: null, resultado: null, nook: false,
+    devuelto: null, obs: null, traer: null, a_pedir: false, recuperado: false, recuento: false, cuarentena_id: null, creado: new Date().toISOString() };
+  const q0: Partial<Cuarentena> = { maquina_id: null, modelos: [], piston_id: null, diametro: null, motivo: null, nota: null, manual: true, resuelta: null, resuelta_en: null, reparacion_id: null, origen: null };
+  const e0: Partial<Eje> = { maquina_id: null, maquina_desde: null, marcado: false, contado: null, revisado: null, alta: null, obs: null, extra: {}, estado: 'planta' };
+  return { ...D, ejes: aplicarOps(D.ejes, O, 'ejes', e0), reps: aplicarOps(D.reps, O, 'eje_reparaciones', rep0), cuarentena: aplicarOps(D.cuarentena, O, 'eje_cuarentena', q0) };
 }
 
 const vivos = (D: DatosEjes) => D.modelos.filter((m) => !m.baja);
@@ -122,7 +134,7 @@ export function textoPedirTaller(D: DatosEjes, ejes: Eje[]) {
 }
 
 // ===== Tanda 2: cambiar de estado dejando las reparaciones coherentes (recuento y revisión), costes y análisis =====
-export type Paso = () => PromiseLike<{ error: { message: string } | null }>;
+export type Paso = Op;
 /** Los «devueltos» cuentan como en el taller en el recuento y la revisión. */
 export const estR = (e: Eje): EstadoEje => (e.estado === 'devuelto' ? 'reparacion' : e.estado);
 /** Pasos para pasar un eje a otro estado (como cambiarEstadoEje de la vieja). */
@@ -132,18 +144,18 @@ export function pasosEstado(D: DatosEjes, e: Eje, nu: 'planta' | 'preparado' | '
   if (ant !== nu) {
     cambio.estado = nu;
     if (nu !== 'planta') { cambio.maquina_id = null; cambio.maquina_desde = null; }
-    if (nu === 'baja' && ab) P.push(() => alm().from('eje_reparaciones').update({ resultado: 'anulada', recibido: f, obs: `Baja en ${porque}` }).eq('id', ab.id));
-    if (nu === 'planta' && ab) P.push(() => alm().from('eje_reparaciones').update(ant === 'reparacion' || ant === 'revisar' ? { resultado: 'ok', recibido: f, recuento: true } : { resultado: 'anulada', recibido: f }).eq('id', ab.id));
+    if (nu === 'baja' && ab) P.push(cambioFila('eje_reparaciones', { resultado: 'anulada', recibido: f, obs: `Baja en ${porque}` }, ab.id));
+    if (nu === 'planta' && ab) P.push(cambioFila('eje_reparaciones', ant === 'reparacion' || ant === 'revisar' ? { resultado: 'ok', recibido: f, recuento: true } : { resultado: 'anulada', recibido: f }, ab.id));
     if (nu === 'reparacion') {
-      if (ab && !ab.enviado) P.push(() => alm().from('eje_reparaciones').update({ enviado: f }).eq('id', ab.id));
-      if (!ab) P.push(() => alm().from('eje_reparaciones').insert({ empresa_id: emp, eje_id: e.id, alta: f, enviado: f, desperfecto: `SIN DATOS (${porque.toUpperCase()})`, recuento: true, creado_por: yo }));
+      if (ab && !ab.enviado) P.push(cambioFila('eje_reparaciones', { enviado: f }, ab.id));
+      if (!ab) P.push(alta('eje_reparaciones', { empresa_id: emp, eje_id: e.id, alta: f, enviado: f, desperfecto: `SIN DATOS (${porque.toUpperCase()})`, recuento: true, creado_por: yo }));
     }
     if (nu === 'preparado') {
-      if (!ab) P.push(() => alm().from('eje_reparaciones').insert({ empresa_id: emp, eje_id: e.id, alta: f, desperfecto: `SIN DATOS (${porque.toUpperCase()})`, recuento: true, creado_por: yo }));
-      else if (ab.enviado) P.push(() => alm().from('eje_reparaciones').update({ enviado: null }).eq('id', ab.id));
+      if (!ab) P.push(alta('eje_reparaciones', { empresa_id: emp, eje_id: e.id, alta: f, desperfecto: `SIN DATOS (${porque.toUpperCase()})`, recuento: true, creado_por: yo }));
+      else if (ab.enviado) P.push(cambioFila('eje_reparaciones', { enviado: null }, ab.id));
     }
   }
-  if (Object.keys(cambio).length) P.push(() => alm().from('ejes').update(cambio).eq('id', e.id));
+  if (Object.keys(cambio).length) P.push(cambioFila('ejes', cambio, e.id));
   return P;
 }
 

@@ -7,10 +7,11 @@ import { aviso, Ventana } from '../componentes/basicos';
 import { waLink } from '../componentes/whatsapp';
 import { useOrdenador } from '../componentes/Tabla';
 import { PreguntaAveria, preguntaPor } from './Averias';
+import { cargarOCopia, llamar, pendientes } from './cola';
 import { bajarArchivo, cab, libro, type Celda } from '../componentes/informes';
 import { alm, codMaq, fCorta, fLarga, fmt, hoy, nombreDe, NIVEL, relevoAhora, relevoDeGestor, RELEVOS, stockDe, sumarDias, textoError, type Catalogo } from './datos';
 import {
-  articuloDe, cambiosZona, cargarPistones, estadoUsados, eurKg, faltasAnio, filasDiametro, naveDe, pendientesSap, rebajeAlEnviar, rebajeAlRecibir, rebajes,
+  articuloDe, cambiosZona, cargarPistones, conColaPistones, estadoUsados, eurKg, faltasAnio, filasDiametro, naveDe, pendientesSap, rebajeAlEnviar, rebajeAlRecibir, rebajes,
   esPiston, porInyectora, ultimoDiametro, urgeRecuperar, valorPiston, type Cambio, type DatosPistones, type EstadoUsados, type TipoUsado,
 } from './pistones';
 
@@ -19,7 +20,8 @@ export function usePistones(c: Catalogo | null) {
   const [P, setP] = useState<DatosPistones | null>(null);
   const cargar = useCallback(async () => {
     if (!c) return;
-    try { setP(await cargarPistones(empresa!.id, c.ajustesCrudos)); } catch (e) { aviso(textoError((e as Error).message)); }
+    try { setP(conColaPistones(await cargarOCopia(`pistones:${empresa!.id}`, () => cargarPistones(empresa!.id, c.ajustesCrudos)), await pendientes())); }
+    catch (e) { aviso(textoError((e as Error).message)); }
   }, [empresa, c]);
   useEffect(() => { cargar(); }, [cargar]);
   return { P, cargar };
@@ -170,16 +172,17 @@ export function FormCambio({ c, P, alCerrar, alGuardar, inicial }: { c: Catalogo
     if (!motivo && !avisado) { setAvisado(true); return setError('Falta el motivo. Si no se sabe, pulsa «Guardar» otra vez y quedará sin motivo.'); }
     if (descontar && art && !almacen) return setError('Elige de qué almacén sale.');
     setOcupado(true);
-    const { data: idCambio, error: e } = await alm().rpc('apuntar_cambio_piston', { p: {
-      empresa: empresa!.id, fecha, activo, diametro: diam, cantidad: n, motivo: motivo === 'OTRO' ? otro.trim() : motivo, destino, persona: persona || null,
+    const idCambio = crypto.randomUUID();
+    const { error: e, enCola } = await llamar('apuntar_cambio_piston', { p: {
+      id: idCambio, empresa: empresa!.id, fecha, activo, diametro: diam, cantidad: n, motivo: motivo === 'OTRO' ? otro.trim() : motivo, destino, persona: persona || null,
       relevo: relevo || null, gestor: gestor || null, nota: nota.trim() || null, extra: noSeSabe ? { quien_no_se_sabe: true } : {},
-      descontar: descontar && art ? { articulo: art.id, almacen } : null } });
+      descontar: descontar && art ? { articulo: art.id, almacen } : null } }, `Cambio de pistón (${diam})`);
     setOcupado(false);
-    if (e) return setError(textoError(e.message));
+    if (e) return setError(textoError(e));
     try { localStorage.setItem('gf-piston-destino', destino); } catch { /* sin almacenamiento */ }
-    aviso('Cambio de pistón apuntado');
+    aviso(enCola ? 'Sin conexión: guardado en el móvil, se manda solo' : 'Cambio de pistón apuntado');
     const mot = motivo === 'OTRO' ? otro.trim() : motivo;
-    if (idCambio && preguntaPor(c, mot)) { setAveria({ id: String(idCambio), que: `Pistón ${mot.toLowerCase()}` }); return; }
+    if (!enCola && preguntaPor(c, mot)) { setAveria({ id: String(idCambio), que: `Pistón ${mot.toLowerCase()}` }); return; }
     alGuardar();
   }
   const botones = (lista: string[], valor: string, poner: (v: string) => void, etiqueta: string) => (
@@ -330,10 +333,11 @@ function FormUsado({ c, P, E, tipo, nave, alCerrar, alGuardar }: { c: Catalogo; 
 
   async function guardar(datos: Record<string, unknown>, entradas: unknown[] = []) {
     setOcupado(true);
-    const { error: e } = await alm().rpc('apuntar_usados', { p_empresa: empresa!.id, p_fecha: fecha, p_tipo: tipo, p_datos: datos, p_entradas: entradas });
+    const { error: e, enCola } = await llamar('apuntar_usados', { p_empresa: empresa!.id, p_fecha: fecha, p_tipo: tipo, p_datos: datos, p_entradas: entradas, p_id: crypto.randomUUID() },
+      'Pistones usados');
     setOcupado(false);
-    if (e) return setError(textoError(e.message));
-    aviso('Guardado'); alGuardar();
+    if (e) return setError(textoError(e));
+    aviso(enCola ? 'Sin conexión: guardado en el móvil, se manda solo' : 'Guardado'); alGuardar();
   }
   async function ok() {
     setError(null);

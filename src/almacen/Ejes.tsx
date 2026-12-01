@@ -5,21 +5,23 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSesion } from '../nucleo/sesion';
 import { aviso, Ventana } from '../componentes/basicos';
 import { waLink } from '../componentes/whatsapp';
-import { alm, codMaq, fCorta, fLarga, fmt, hoy, plano, textoError, type Catalogo } from './datos';
+import { codMaq, fCorta, fLarga, fmt, hoy, plano, textoError, type Catalogo } from './datos';
 import {
-  abiertaDe, abiertas, avisosEjes, cargarEjes, cuarentenaDeGrupo, ESTADOS, estadoGrupos, grupo, laborables, limPedido, modelosDeMaquina, nombreGrupo, plazoTaller,
+  abiertaDe, abiertas, avisosEjes, cargarEjes, conColaEjes, cuarentenaDeGrupo, ESTADOS, estadoGrupos, grupo, laborables, limPedido, modelosDeMaquina, nombreGrupo, plazoTaller,
   pasosEstado, repsDe, tasaRecup, textoPedirTaller, ejeEnMaquina, type Cuarentena, type DatosEjes, type Eje, type EstadoEje, type Modelo,
 } from './ejes';
 import { AlbaranTaller, AnalisisEjes, CostesEjes, RecuentoEjes, RevisarEjes } from './EjesRecuento';
 import { usePistones } from './Pistones';
 import { CajaPlano, objModelo, revTxt } from './Planos';
+import { alta, cambio, cargarOCopia, hacerOps, llamar, pendientes, type Op } from './cola';
 
 export function useEjes(c: Catalogo | null) {
   const { empresa } = useSesion();
   const [D, setD] = useState<DatosEjes | null>(null);
   const cargar = useCallback(async () => {
     if (!c) return;
-    try { setD(await cargarEjes(empresa!.id, c.ajustesCrudos)); } catch (e) { aviso(textoError((e as Error).message)); }
+    try { setD(conColaEjes(await cargarOCopia(`ejes:${empresa!.id}`, () => cargarEjes(empresa!.id, c.ajustesCrudos)), await pendientes())); }
+    catch (e) { aviso(textoError((e as Error).message)); }
   }, [empresa, c]);
   useEffect(() => { cargar(); }, [cargar]);
   return { D, cargar };
@@ -27,8 +29,10 @@ export function useEjes(c: Catalogo | null) {
 
 const mod = (D: DatosEjes, e: Eje) => D.modelos.find((m) => m.id === e.modelo_id);
 const ESTADO_CHAPA: Record<EstadoEje, string> = { planta: 'chapa firmado', preparado: 'chapa pendiente', reparacion: 'chapa sin', devuelto: 'chapa mal', revisar: 'chapa pendiente', baja: 'chapa sin' };
-async function hacer(pasos: (() => PromiseLike<{ error: { message: string } | null }>)[]) {
-  for (const p of pasos) { const { error } = await p(); if (error) { aviso(textoError(error.message)); return false; } }
+/** Hace los pasos; sin red se guardan en el móvil y se mandan luego (cola del almacén). */
+async function hacer(pasos: Op[], texto = 'Ejes') {
+  const e = await hacerOps(pasos, texto);
+  if (e) { aviso(textoError(e)); return false; }
   return true;
 }
 
@@ -95,7 +99,7 @@ export function Ejes({ c, recargar }: { c: Catalogo; recargar: () => void }) {
       {plegable('grabar', `Sin el código grabado (${D.ejes.filter((e) => !e.marcado && e.estado !== 'baja').length})`, () => (
         <div className="lista">{D.ejes.filter((e) => !e.marcado && e.estado !== 'baja').map((e) => (
           <div key={e.id} className="fila"><span className="fila-txt"><b>{e.codigo}</b><small>{ESTADOS[e.estado]}</small></span>
-            {apunta && <button type="button" className="boton sec peq" onClick={async () => { if (await hacer([() => alm().from('ejes').update({ marcado: true }).eq('id', e.id)])) { aviso('Marcado como grabado'); listo(); } }}>Ya grabado</button>}</div>))}</div>))}
+            {apunta && <button type="button" className="boton sec peq" onClick={async () => { if (await hacer([cambio('ejes', { marcado: true }, e.id)])) { aviso('Marcado como grabado'); listo(); } }}>Ya grabado</button>}</div>))}</div>))}
       {plegable('costes', 'Costes de reparación y ahorro', () => <CostesEjes c={c} D={D} P={P} />)}
       {plegable('analisis', 'Análisis de reparaciones', () => <AnalisisEjes D={D} alAbrir={setFicha} />)}
       <p className="nota">De los ejes con pistón agarrotado, se recupera en planta un {Math.round(tasaRecup(D) * 100)} % (se ajusta con lo que vas marcando).</p>
@@ -163,11 +167,10 @@ function PrepararCuarentena({ c, D, q, alCerrar, alGuardar }: { c: Catalogo; D: 
     if (!eje) return aviso('Elige el eje que se ha quitado.');
     if (!desp.trim()) return aviso('Pon el desperfecto.');
     const yo = estado.fase === 'dentro' ? estado.sesion.usuario?.id : null;
-    const { data, error } = await alm().from('eje_reparaciones').insert({ empresa_id: empresa!.id, eje_id: eje, maquina_id: q.maquina_id, alta: q.fecha, desperfecto: desp.trim().toUpperCase(),
-      cuarentena_id: q.id, creado_por: yo }).select('id').single();
-    if (error) return aviso(textoError(error.message));
-    const ok = await hacer([() => alm().from('ejes').update({ estado: 'preparado', maquina_id: null, maquina_desde: null }).eq('id', eje),
-      () => alm().from('eje_cuarentena').update({ resuelta: 'preparado', resuelta_en: hoy(), reparacion_id: (data as { id: string }).id }).eq('id', q.id)]);
+    const rep = alta('eje_reparaciones', { empresa_id: empresa!.id, eje_id: eje, maquina_id: q.maquina_id, alta: q.fecha, desperfecto: desp.trim().toUpperCase(),
+      cuarentena_id: q.id, creado_por: yo });
+    const ok = await hacer([rep, cambio('ejes', { estado: 'preparado', maquina_id: null, maquina_desde: null }, eje),
+      cambio('eje_cuarentena', { resuelta: 'preparado', resuelta_en: hoy(), reparacion_id: rep.valores.id }, q.id)]);
     if (ok) { aviso('Preparado para enviar'); alGuardar(); }
   }
   return (
@@ -190,11 +193,12 @@ function ResolverCuarentena({ c, D, q, como, alCerrar, alGuardar }: { c: Catalog
   async function guardar() {
     if (ag && sacado === null) return aviso('Di si habéis podido sacar el pistón.');
     if (sacado && !diam) return aviso('Elige el Ø del pistón.');
-    if (!(await hacer([() => alm().from('eje_cuarentena').update({ resuelta: como, resuelta_en: hoy() }).eq('id', q.id)]))) return;
+    if (!(await hacer([cambio('eje_cuarentena', { resuelta: como, resuelta_en: hoy() }, q.id)]))) return;
     if (sacado && q.maquina_id) {
       const nave = c.maquinas.find((m) => m.id === q.maquina_id)?.centro_id ?? null;
-      const { error } = await alm().rpc('apuntar_usados', { p_empresa: empresa!.id, p_fecha: hoy(), p_tipo: 'saca', p_datos: { centro: nave, d: diam, n: 1, maquina: q.maquina_id, cuarentena: q.id } });
-      if (error) aviso(textoError(error.message));
+      const { error } = await llamar('apuntar_usados', { p_empresa: empresa!.id, p_fecha: hoy(), p_tipo: 'saca', p_datos: { centro: nave, d: diam, n: 1, maquina: q.maquina_id, cuarentena: q.id },
+        p_entradas: [], p_id: crypto.randomUUID() }, 'Pistón sacado del eje');
+      if (error) aviso(textoError(error));
     }
     aviso(como === 'recuperado' ? 'Recuperado en planta' : 'Quitado de la cuarentena'); alGuardar();
   }
@@ -222,7 +226,7 @@ function PonerCuarentena({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: DatosE
   async function guardar() {
     if (!maq) return aviso('Elige la inyectora.');
     if (motivo === 'OTRO' && !nota.trim()) return aviso('Escribe el motivo en la nota.');
-    if (await hacer([() => alm().from('eje_cuarentena').insert({ empresa_id: empresa!.id, fecha, maquina_id: maq, modelos: mods.map((m) => m.id), motivo, nota: nota.trim() || null, manual: true,
+    if (await hacer([alta('eje_cuarentena', { empresa_id: empresa!.id, fecha, maquina_id: maq, modelos: mods.map((m) => m.id), motivo, nota: nota.trim() || null, manual: true,
       creado_por: estado.fase === 'dentro' ? estado.sesion.usuario?.id : null })])) { aviso('Eje en cuarentena'); alGuardar(); }
   }
   return (
@@ -251,11 +255,11 @@ function EnviarPreparados({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: Datos
   const [fecha, setFecha] = useState(hoy());
   async function guardar() {
     if (!sel.size) return aviso('Marca los que envías.');
-    const pasos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
+    const pasos: Op[] = [];
     for (const id of sel) {
       const r = abiertaDe(D, id);
-      if (r) pasos.push(() => alm().from('eje_reparaciones').update({ enviado: fecha }).eq('id', r.id));
-      pasos.push(() => alm().from('ejes').update({ estado: 'reparacion', maquina_id: null }).eq('id', id));
+      if (r) pasos.push(cambio('eje_reparaciones', { enviado: fecha }, r.id));
+      pasos.push(cambio('ejes', { estado: 'reparacion', maquina_id: null }, id));
     }
     if (await hacer(pasos)) { aviso(`Enviados (${sel.size})`); alGuardar(); }
   }
@@ -280,12 +284,12 @@ function RecibirTaller({ D, alCerrar, alGuardar }: { D: DatosEjes; alCerrar: () 
     if (!sel.size) return aviso('Marca los que han vuelto.');
     for (const id of sel) if (nook[id] !== undefined && !nook[id].trim()) return aviso('Escribe por qué no está bien (NO-OK).');
     const imp = Number(importe.replace(',', '.')) || null;
-    const pasos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
+    const pasos: Op[] = [];
     for (const id of sel) {
       const r = abiertaDe(D, id), mal = nook[id] !== undefined;
-      if (r) pasos.push(() => alm().from('eje_reparaciones').update(mal ? { nook: true, devuelto: fecha, obs: nook[id].trim(), llegado: r.llegado ?? fecha, albaran: albaran.trim() || r.albaran }
-        : { resultado: 'ok', recibido: fecha, llegado: r.llegado ?? fecha, albaran: albaran.trim() || r.albaran, importe: imp ?? r.importe, a_pedir: false }).eq('id', r.id));
-      pasos.push(() => alm().from('ejes').update({ estado: mal ? 'devuelto' : 'planta' }).eq('id', id));
+      if (r) pasos.push(cambio('eje_reparaciones', mal ? { nook: true, devuelto: fecha, obs: nook[id].trim(), llegado: r.llegado ?? fecha, albaran: albaran.trim() || r.albaran }
+        : { resultado: 'ok', recibido: fecha, llegado: r.llegado ?? fecha, albaran: albaran.trim() || r.albaran, importe: imp ?? r.importe, a_pedir: false }, r.id));
+      pasos.push(cambio('ejes', { estado: mal ? 'devuelto' : 'planta' }, id));
     }
     if (await hacer(pasos)) { aviso(`Recibidos (${sel.size})`); alGuardar(); }
   }
@@ -319,7 +323,7 @@ function PedirTaller({ c, D, alCerrar, alGuardar }: { c: Catalogo; D: DatosEjes;
   const texto = textoPedirTaller(D, L.filter((e) => sel.has(e.id)));
   async function marcar() {
     if (!sel.size) return aviso('Marca los ejes que pides.');
-    const pasos = [...sel].map((id) => { const r = abiertaDe(D, id)!; return () => alm().from('eje_reparaciones').update({ traer: hoy(), a_pedir: false }).eq('id', r.id); });
+    const pasos = [...sel].map((id) => { const r = abiertaDe(D, id)!; return cambio('eje_reparaciones', { traer: hoy(), a_pedir: false }, r.id); });
     if (await hacer(pasos)) { aviso('Apuntado que se han pedido hoy'); alGuardar(); }
   }
   return (
@@ -346,7 +350,7 @@ function NuevoEje({ D, alCerrar, alGuardar }: { D: DatosEjes; alCerrar: () => vo
     if (!m) return aviso('Elige el modelo.');
     const n = Number(num || numero);
     if (!(n >= 0)) return aviso('El número tiene que ser un número.');
-    if (await hacer([() => alm().from('ejes').insert({ empresa_id: empresa!.id, modelo_id: m.id, numero: n, codigo: `${m.codigo}-${n}`, marcado, alta: hoy() })])) { aviso(`Eje ${m.codigo}-${n} dado de alta`); alGuardar(); }
+    if (await hacer([alta('ejes', { empresa_id: empresa!.id, modelo_id: m.id, numero: n, codigo: `${m.codigo}-${n}`, marcado, alta: hoy() })])) { aviso(`Eje ${m.codigo}-${n} dado de alta`); alGuardar(); }
   }
   return (
     <Ventana titulo="Nuevo eje" alCerrar={alCerrar} pie={<button type="button" className="boton" onClick={guardar}>Dar de alta</button>}>
@@ -396,8 +400,8 @@ function EditarModelo({ c, m, alCerrar, alGuardar }: { c: Catalogo; m: Modelo; a
   const [referencia, setReferencia] = useState(m.referencia ?? '');
   const [iny, setIny] = useState<Set<string>>(new Set(m.inyectoras));
   async function guardar() {
-    if (await hacer([() => alm().from('eje_modelos').update({ minimo: minimo === '' ? null : Number(minimo), precio_reparacion: precio === '' ? null : Number(precio.replace(',', '.')),
-      referencia: referencia.trim() || null, inyectoras: [...iny], actualizado: new Date().toISOString() }).eq('id', m.id)])) { aviso('Modelo guardado'); alGuardar(); }
+    if (await hacer([cambio('eje_modelos', { minimo: minimo === '' ? null : Number(minimo), precio_reparacion: precio === '' ? null : Number(precio.replace(',', '.')),
+      referencia: referencia.trim() || null, inyectoras: [...iny], actualizado: new Date().toISOString() }, m.id)])) { aviso('Modelo guardado'); alGuardar(); }
   }
   return (
     <Ventana titulo={`Modelo ${m.codigo}`} alCerrar={alCerrar} pie={<button type="button" className="boton" onClick={guardar}>Guardar</button>}>
@@ -431,15 +435,15 @@ function FichaEje({ c, D, e, alCerrar, alCambiar }: { c: Catalogo; D: DatosEjes;
   const yo = estado.fase === 'dentro' ? estado.sesion.usuario?.id : null;
   const listo = (t: string) => { aviso(t); setAccion(null); alCambiar(); };
   async function ponerEnMaquina() {
-    const pasos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
-    if (maq) { const otro = ejeEnMaquina(D, maq); if (otro && otro.id !== e.id) pasos.push(() => alm().from('ejes').update({ maquina_id: null, maquina_desde: null }).eq('id', otro.id)); }
-    pasos.push(() => alm().from('ejes').update({ estado: 'planta', maquina_id: maq || null, maquina_desde: maq ? hoy() : null }).eq('id', e.id));
+    const pasos: Op[] = [];
+    if (maq) { const otro = ejeEnMaquina(D, maq); if (otro && otro.id !== e.id) pasos.push(cambio('ejes', { maquina_id: null, maquina_desde: null }, otro.id)); }
+    pasos.push(cambio('ejes', { estado: 'planta', maquina_id: maq || null, maquina_desde: maq ? hoy() : null }, e.id));
     if (await hacer(pasos)) listo(maq ? `Puesto en la ${codMaq(c, maq)}` : 'De repuesto');
   }
   async function preparar() {
     if (!desp.trim()) return aviso('Pon el desperfecto.');
-    if (await hacer([() => alm().from('eje_reparaciones').insert({ empresa_id: empresa!.id, eje_id: e.id, maquina_id: e.maquina_id, alta: hoy(), desperfecto: desp.trim().toUpperCase(), creado_por: yo }),
-      () => alm().from('ejes').update({ estado: 'preparado', maquina_id: null, maquina_desde: null }).eq('id', e.id)])) listo('Preparado para enviar');
+    if (await hacer([alta('eje_reparaciones', { empresa_id: empresa!.id, eje_id: e.id, maquina_id: e.maquina_id, alta: hoy(), desperfecto: desp.trim().toUpperCase(), creado_por: yo }),
+      cambio('ejes', { estado: 'preparado', maquina_id: null, maquina_desde: null }, e.id)])) listo('Preparado para enviar');
   }
   /** Mover a mano (como cambiarEstadoEje de la vieja): mantiene las reparaciones coherentes. */
   async function mover() {
@@ -447,10 +451,10 @@ function FichaEje({ c, D, e, alCerrar, alCambiar }: { c: Catalogo; D: DatosEjes;
     // reparación de verdad en la previsión (va marcada «de recuento»); con la fecha que se elija
     if (await hacer(pasosEstado(D, e, destino as 'planta' | 'preparado' | 'reparacion' | 'baja', fMover, {}, empresa!.id, yo ?? null, 'cambio a mano'))) listo(ESTADOS[destino]);
   }
-  async function simple(cambio: Record<string, unknown>, rep: Record<string, unknown> | null, t: string) {
-    const pasos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
-    if (rep && r) pasos.push(() => alm().from('eje_reparaciones').update(rep).eq('id', r.id));
-    if (Object.keys(cambio).length) pasos.push(() => alm().from('ejes').update(cambio).eq('id', e.id));
+  async function simple(nuevo: Record<string, unknown>, rep: Record<string, unknown> | null, t: string) {
+    const pasos: Op[] = [];
+    if (rep && r) pasos.push(cambio('eje_reparaciones', rep, r.id));
+    if (Object.keys(nuevo).length) pasos.push(cambio('ejes', nuevo, e.id));
     if (await hacer(pasos)) listo(t);
   }
   return (

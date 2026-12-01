@@ -300,3 +300,26 @@ test('albarán del taller con foto: el lector encuentra los códigos y quedan «
   expect(llamadas(ll, 'PATCH', '/rest/v1/ejes')[0]).toMatchObject({ estado: 'revisar' });
   expect(err).toEqual([]);
 });
+
+// ---------- sin red (1/12; como la vieja) ----------
+test('sin red: preparar el eje de la cuarentena se guarda en el móvil, ya se ve hecho y se manda solo al volver la red', async ({ page }) => {
+  const ll = await abrir(page);
+  await page.route(/\/rest\/v1\/(ejes|eje_reparaciones|eje_cuarentena)\?|\/rest\/v1\/eje_reparaciones$/, (r) => (r.request().method() === 'GET' ? r.fallback() : r.abort('internetdisconnected')));
+  await page.getByRole('button', { name: /1 eje en cuarentena sin número/ }).click();
+  await page.getByRole('button', { name: 'Poner número y preparar' }).click();
+  const v = page.getByRole('dialog', { name: 'Eje de la F27' });
+  await v.getByLabel('Desperfecto').fill('fuga de agua');
+  await v.getByRole('button', { name: 'Preparar para enviar' }).click();
+  await expect(v).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: '1 cosa por enviar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /eje en cuarentena sin número/ })).toHaveCount(0);   // ya se ve hecho
+  expect(llamadas(ll, 'POST', '/rest/v1/eje_reparaciones')).toHaveLength(0);
+  await page.unroute(/\/rest\/v1\/(ejes|eje_reparaciones|eje_cuarentena)\?|\/rest\/v1\/eje_reparaciones$/);
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.getByText('por enviar')).toHaveCount(0);
+  const rep = llamadas(ll, 'POST', '/rest/v1/eje_reparaciones')[0] as Record<string, unknown>;
+  expect(rep).toMatchObject({ eje_id: 'e1', desperfecto: 'FUGA DE AGUA', cuarentena_id: 'q1' });
+  expect(String(rep.id)).toMatch(/^[0-9a-f-]{36}$/);
+  expect(llamadas(ll, 'PATCH', '/rest/v1/eje_cuarentena')[0]).toMatchObject({ resuelta: 'preparado', reparacion_id: rep.id });
+  expect(llamadas(ll, 'PATCH', '/rest/v1/ejes')[0]).toMatchObject({ estado: 'preparado' });
+});

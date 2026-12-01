@@ -14,6 +14,8 @@ const ENCARGADO = ['nucleo.persona.ver', 'almacen.stock.ver', 'almacen.movimient
 const LECTURA = ['almacen.stock.ver'];
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const antes = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('sv-SE'); };
+/** Hace n días, pero sin salirse del mes en curso (Movimientos enseña el mes; los días 1 y 2 «hace 10 días» era el mes pasado). */
+const esteMes = (n: number) => antes(Math.min(n, new Date().getDate() - 1));
 
 const sesion = (permisos: string[]) => ({
   usuario: { id: USUARIO.id, nombre: 'Encargada Prueba', superadmin: false, empresa_actual: null },
@@ -63,7 +65,7 @@ const tablas = () => ({
   ],
   'almacen.movimientos': [
     mov({ fecha: antes(30), tipo: 'entrada', articulo_id: GUANTE, almacen_id: GEN, cantidad: 30 }),
-    mov({ fecha: antes(10), tipo: 'salida', articulo_id: GUANTE, almacen_id: GEN, cantidad: 2, activos: [F27], centro_id: N2, extra: { se_lo_llevo: 'KEPA' } }),
+    mov({ fecha: esteMes(10), tipo: 'salida', articulo_id: GUANTE, almacen_id: GEN, cantidad: 2, activos: [F27], centro_id: N2, extra: { se_lo_llevo: 'KEPA' } }),
     mov({ fecha: antes(5), tipo: 'salida', articulo_id: GUANTE, almacen_id: GEN, cantidad: 2, activos: [F27], centro_id: N2 }),
   ],
 });
